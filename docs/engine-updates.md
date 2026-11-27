@@ -1,5 +1,42 @@
 # Engine updates
 
+## November 27 update
+
+| Image | Previous | Current | Pinned digest |
+| --- | --- | --- | --- |
+| Halogen | 0.20.7 | 0.21.0, advertised revision `2672de41d92d` | `sha256:382e8296ff68fcd7deda7847a3bf4b55882d31041bec6bfb2dffe4ea9bb90de6` |
+| Gufo | 0.35.0 | 0.37.0, revision `684b716a` | `sha256:9548e9946c18cab9d135dd5dc2fad47e7bae0285d6240c100bb36a855bb1d4dc` |
+| Gufo LoRA fork | `f3f6d744` | `8f6504df`, based on `15a22338` after 0.37.0 | `sha256:2ee913061bbeca3d5fc45f5ca6a5bb323875000f06953b71184c245aa57cfa6d` |
+
+Halogen 0.21.0 adds Qwen3.8-27B with PEFT LoRA adapters and vision. The 27B path has yet to be tried here. The release also fixes spurious turns at the end of reasoning or tool calls and isolates prompt caches when multiple API keys are configured. Flash-Next keeps its existing checkpoints, HT4 draft head and companions. Regenerating the 166-file NPU manifest produced an identical file, and the tagged fabric-clock helper matched the installed copy by SHA-256. [Halogen changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/CHANGELOG.md)
+
+Gufo 0.36.0 changes how the server backs and restores session state and releases Flash-Next prefill scratch when idle. Version 0.37.0 moves HTTP serving, chat decoding and SSE encoding to Rust, updates tool-schema handling and exposes experimental Flash-Next extension headers. The fork built with the existing toolboxes pin `d6fc237b`. The separate IQ module `5e262be` built with the image's OpenSSL headers and reported `flash_next_iq 0.3.0 [installed, ready]` on API 0.3.47. [Gufo 0.36.0](https://github.com/gufo-org/gufo/releases/tag/v0.36.0) · [Gufo 0.37.0](https://github.com/gufo-org/gufo/releases/tag/v0.37.0) · [LoRA fork](https://github.com/bogdan-d/gufo/commit/8f6504df1068f18ad8376cc8eb8c8d0009bfd3c4)
+
+Each profile ran alone on balanced power with speculation enabled, a single session and its configured context (256K for Flash-Next, 128K for 27B). The default profiles also loaded their vision files. The first Gufo launch could not bind localhost:8080 because an existing Docker nginx container owned the port. For the Gufo checks, temporary copies of the launcher and live test used localhost:18080, mapped to the ordinary container port 8080. Once port 8080 was free, the default profile passed the full suite again through the checked-in launcher and unmodified live test. It reached readiness in 61.0 s and answered `Red` for the image.
+
+All eight profiles passed readiness, smoke generation, conversation recall, named and streamed tool calls, disconnect slot release, generation after cancellation and shutdown. Each streamed tool call delivered four argument fragments. Both default profiles answered `Red` for the synthetic 224×224 red PNG. Decode rates below are engine-reported single requests for a three-sentence explanation of the sky and an iterative Fibonacci function, at temperature zero, thinking off and a 600-token cap. GTT readings are host-wide.
+
+| Engine and profile | Ready (s) | Sky (tok/s) | Fibonacci (tok/s) | GTT before / ready / after stop (GiB) |
+| --- | ---: | ---: | ---: | --- |
+| Halogen `default` | 37.6 | 70.4 | 111.1 | 2.32 / 18.91 / 2.11 |
+| Halogen `abliterated-r2` | 52.9 | 78.3 | 110.8 | 2.11 / 17.80 / 1.28 |
+| Halogen `abliterated-ht43` | 26.2 | 83.1 | 120.8 | 1.28 / 17.77 / 1.28 |
+| Gufo `default` | 61.8 | 49.7 | 83.3 | 1.29 / 86.30 / 0.86 |
+| Gufo `lora` | 63.8 | 54.9 | 77.5 | 0.86 / 89.13 / 0.83 |
+| Gufo `iq4-xs` | 51.8 | 51.1 | 92.7 | 0.83 / 73.51 / 0.88 |
+| Gufo `iq4-xs-lora` | 51.7 | 57.6 | 78.0 | 0.88 / 73.50 / 0.90 |
+| Gufo `27b-heretic` | 14.7 | 30.6 | 58.0 | 0.90 / 30.23 / 0.84 |
+
+On Halogen default, all five NPU probes matched the November 17 record to three decimals. Spam scored 0.992 in 0.73 s. Both routers chose billing. Billing/refund scored 0.994/0.129 for decider-0.8b (0.08 s) and 0.687/0.796 for d3-lite (0.35 s). EmbeddingGemma-2 scored related/unrelated text 0.869/0.604 on 768 dimensions (0.07 s) and red/blue for a red image 0.719/0.622 (0.49 s). The fabric clock returned to auto. Each Flash-Next checkpoint loaded the same 54-tensor HT4 overlay as on November 18.
+
+Gufo's IQ profiles reported 72.66 and 72.68 GiB device use at load. The fork merged 96 Flash-Next tensors in 5.22 s (5.17 s on November 23). The 27B side path applied 128 tensors using 25,952,256 bytes. Fork loader times were 59.45 s for Flash-Next and 12.56 s for 27B, previously 59.83 and 10.66 s. The single sky/Fibonacci samples were lower than November 23 by 1.89/0.21 tok/s for Flash-Next and 0.18/0.43 tok/s for 27B. The prior Flash-Next result was a three-launch median. The short suites reproduced the previous functional results. The runs used existing caches and did not establish a throughput regression or repeat the November 17–18 prose/code workload.
+
+Halogen logged seven startup warnings across three launches. Two concerned pre-existing host RAM (12.3–13.3 GiB), two concerned pre-existing GTT (2.1–2.3 GiB), two concerned low counts of contiguous blocks (261 and 391), and one reported 3,440 compaction stalls, of which 100 failed. Each launch also reported low remaining contiguous memory. Host swap rose by 3.04 GiB on r2, the largest increase. Its 52.9 s readiness exceeded the 17–27 s range reported November 17. Part of the IQ compilation overlapped the default Halogen startup.
+
+The extension build emitted 212 compiler/linker warnings (45 initializer, 67 unused variable/function/parameter, 38 signedness, 22 variadic macro, 12 loop-unroll, 10 CUDA compatibility, eight internal declaration, six enum switch and four C++20 designator warnings). Installation warned once about unreviewed local source, and the offline listing warned once about registry access. Nix reported one lock-file notice for the fork input override. Gufo logged six HTTP warnings for six deliberate disconnects, including the default-port repeat. The launcher printed its runc supplementary-groups notice on all ten attempts, including the port conflict.
+
+After the last shutdown there were no managed containers. Host GTT was 0.84 GiB, VRAM 0.40 GiB, MemAvailable 120.12 GiB and swap used 1.25 GiB. Strixite stays at 0.7.1. This run covered short single-session requests. Deep prefill, near-capacity generation, Pi, other vision profiles, multi-key caches and Strixite were not exercised. The updater, launcher and model-policy tests passed. No model revisions changed, and the previous images and IQ stores were retained for review.
+
 ## November 24 image input
 
 All 17 starts reached readiness and returned `ready` to a text request. All five named Gufo profiles served their base and `-vision` IDs together when vision was on. At temperature zero each Gufo profile gave the same answers with and without speculation. Both IQ4_XS profiles passed with the pinned extension and now accept `VISION=on`. Flash-Next ran at 262144 tokens and 27B at 131072. The four optional projector manifests used in these runs passed SHA-256 verification.
