@@ -1,5 +1,28 @@
 # Engine updates
 
+## November 27 Halogen 27B trial
+
+The `27b` profile serves stock Qwen3.8-27B with optional image input. Its manifests pin the 12.84 GiB HT4 checkpoint, six tokenizer files (21.85 MiB) reflinked from Flash-Next and a separate 0.86 GiB tower. The initial trial also downloaded 46.37 MiB of Heretic PEFT files. Downloads totaled 13.74 GiB, and all 16 trial files passed SHA-256 verification. [Stock profile and adapter provenance](weight-profiles.md#halogen-stock-qwen38-27b)
+
+Halogen 0.21.0 rejected all four Heretic adapters because they target `linear_attn.out_proj`. The entrypoint exported the last diagnostic as `HALOGEN_ADAPTERS`, and the engine exited with a malformed-list error before opening its socket. The two stock Halogen runs in the table used an empty read-only bind mount over the adapter directory. The PEFT files were subsequently moved outside the checkpoint directory. Gufo’s `27b-heretic` remains the working Heretic profile. [Pinned entrypoint](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/deploy/entrypoint.sh#L784-L802)
+
+| Configuration | Ready (s) | Sky / Fibonacci (decode tok/s) | GTT before / ready / after stop (GiB) | VRAM before / ready / after stop (GiB) |
+| --- | ---: | --- | --- | --- |
+| Halogen HT4 with four adapters, text | Failed | Unavailable | 0.80 / — / 0.82 | 0.40 / — / 0.41 |
+| Halogen HT4 stock, text | 11.61 | 38.4 / 77.5 | 0.80 / 24.17 / 0.87 | 0.40 / 0.42 / 0.40 |
+| Halogen HT4 stock, vision | 11.57 | Image check only | 0.87 / 23.99 / 0.87 | 0.40 / 0.43 / 0.40 |
+| Gufo Heretic, earlier November 27 run | 14.7 | 30.6 / 58.0 | 0.90 / 30.23 / 0.84 | — |
+
+Each Halogen run used balanced power, one slot and a 262,144-position 8-bit KV pool. Gufo used 131,072 positions, UD-Q4_K_XL, Heretic and DFlash2. The two short samples used the earlier sky and iterative Fibonacci prompts, temperature zero, thinking off and a 600-token cap. Stock Halogen generated 79 and 76 tokens respectively. The comparison includes differences in weights, context and drafting. The startup ledger reported 36.0 GiB total for stock text and 36.9 GiB with vision, including a 10.1 GiB KV pool in each case.
+
+Stock listed `halogen-qwen3.8-27b` and reported healthy. Conversation recall, named and automatic streamed tools (four argument fragments), disconnect slot release and generation after cancellation passed. A short practice-lock probe had no refusal marker. The vision run identified the synthetic 224×224 red PNG as `red`. Adapter generation, its refusal comparison and decode overhead could not be measured. Pi, near-capacity prompts and deep-prefill cancellation were not exercised.
+
+Across three launch attempts the launcher issued three runc supplementary-group notices and Halogen disabled unqualified dense concurrency three times. The adapter attempt produced four target rejections and one fatal malformed-list error. Both stock starts had zero compaction stalls. Host swap measured 1.083 GiB before, at readiness where applicable, and after shutdown. Final MemAvailable was 119.09 GiB, and Podman and Docker had no running containers. Downloader, launcher, dashboard and desktop policy checks passed. The isolated desktop fixture logged one GTK portal fallback, three D-Bus systemd activation failures and one accessibility registry warning.
+
+The final stock `27b` profile passed SHA-256 verification for all seven text files and the optional tower. Two ordinary, unmasked starts returned healthy and listed only `halogen-qwen3.8-27b`. Text was ready in 15.76 s and generated 79 tokens at 37.5 tok/s on the sky prompt. Recall, forced and streamed automatic tools (four argument fragments), disconnect slot release and generation after cancellation passed. Vision was ready in 13.66 s and identified the 224×224 red image. Host GTT before start, at readiness and three seconds after stop was 0.89 / 23.97 / 0.79 GiB for text and 0.79 / 24.01 / 0.84 GiB for vision. Podman and Docker had no running containers before either start or after shutdown.
+
+With the 262,144-position pool, Halogen counted 1,688 compaction stalls during text KV reservation (84 failed) and 187 during vision KV reservation (4 failed). Text triggered the engine’s compaction warning. Both starts reported low contiguous host memory and disabled dense concurrency, and the launcher printed its runc supplementary-group notice twice. Host swap went from 1.045 GiB before the first start to 1.058 GiB after the last stop.
+
 ## November 27 update
 
 | Image | Previous | Current | Pinned digest |
@@ -8,7 +31,7 @@
 | Gufo | 0.35.0 | 0.37.0, revision `684b716a` | `sha256:9548e9946c18cab9d135dd5dc2fad47e7bae0285d6240c100bb36a855bb1d4dc` |
 | Gufo LoRA fork | `f3f6d744` | `8f6504df`, based on `15a22338` after 0.37.0 | `sha256:2ee913061bbeca3d5fc45f5ca6a5bb323875000f06953b71184c245aa57cfa6d` |
 
-Halogen 0.21.0 adds Qwen3.8-27B with PEFT LoRA adapters and vision. The 27B path has yet to be tried here. The release also fixes spurious turns at the end of reasoning or tool calls and isolates prompt caches when multiple API keys are configured. Flash-Next keeps its existing checkpoints, HT4 draft head and companions. Regenerating the 166-file NPU manifest produced an identical file, and the tagged fabric-clock helper matched the installed copy by SHA-256. [Halogen changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/CHANGELOG.md)
+Halogen 0.21.0 adds Qwen3.8-27B with PEFT LoRA adapters and vision. The [27B follow-up](#november-27-halogen-27b-trial) covers stock text, vision and the Heretic adapter failure. The release also fixes spurious turns at the end of reasoning or tool calls and isolates prompt caches when multiple API keys are configured. Flash-Next keeps its existing checkpoints, HT4 draft head and companions. Regenerating the 166-file NPU manifest produced an identical file, and the tagged fabric-clock helper matched the installed copy by SHA-256. [Halogen changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/CHANGELOG.md)
 
 Gufo 0.36.0 changes how the server backs and restores session state and releases Flash-Next prefill scratch when idle. Version 0.37.0 moves HTTP serving, chat decoding and SSE encoding to Rust, updates tool-schema handling and exposes experimental Flash-Next extension headers. The fork built with the existing toolboxes pin `d6fc237b`. The separate IQ module `5e262be` built with the image's OpenSSL headers and reported `flash_next_iq 0.3.0 [installed, ready]` on API 0.3.47. [Gufo 0.36.0](https://github.com/gufo-org/gufo/releases/tag/v0.36.0) · [Gufo 0.37.0](https://github.com/gufo-org/gufo/releases/tag/v0.37.0) · [LoRA fork](https://github.com/bogdan-d/gufo/commit/8f6504df1068f18ad8376cc8eb8c8d0009bfd3c4)
 

@@ -34,7 +34,7 @@ def profiles(engine: str) -> dict:
             raise ValueError(f'Unsupported adapter for {engine}/{name}')
         if entry.get('dflash') and (engine != 'gufo' or entry.get('mtp')):
             raise ValueError(f'dflash requires a Gufo profile without an MTP head: {name}')
-        if 'served_model' in entry and (engine != 'gufo' or not isinstance(entry['served_model'], str)
+        if 'served_model' in entry and (engine not in ('halogen', 'gufo') or not isinstance(entry['served_model'], str)
                                         or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', entry['served_model'])):
             raise ValueError(f'Invalid served model ID for {engine}/{name}')
         if 'context' in entry and not (type(entry['context']) is int and 1024 <= entry['context'] <= 262144):

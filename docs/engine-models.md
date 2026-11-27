@@ -1,12 +1,12 @@
 # Models each engine supports
 
-All three engines serve Qwen3.8 Flash-Next. Gufo also serves Qwen3.8 27B through the `27b-heretic` profile. This page lists the other models each engine can serve at the pinned release, from upstream documentation checked November 9, 2026, and rechecked for the release changes of November 17, and marks which ones this repo provisions. Upstream support is a publisher claim; only models marked as provisioned have files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
+All three engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B. Gufo’s `27b-heretic` profile serves the Heretic adapter. This page lists the other models each engine can serve at the pinned release, from upstream documentation checked November 9, 2026, and rechecked for the release changes of November 17, and marks which ones this repo provisions. Upstream support is a publisher claim; only models marked as provisioned have files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
 
 Abliterated Flash-Next builds for each engine, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
 
-## Halogen 0.20.7
+## Halogen 0.21.0
 
-Halogen runs one model on the GPU, Flash-Next, and small models on the NPU beside it, on the same port. The launcher passes NPU models with `NPU_MODELS`; see the [README](../README.md#npu-models).
+Halogen runs either Flash-Next or Qwen3.8 27B on the GPU. The [27B profile](weight-profiles.md#halogen-stock-qwen38-27b) pins HT4 weights and an optional vision tower. Halogen 0.21.0 rejects the four Heretic PEFT adapters because they target `linear_attn.out_proj`. Flash-Next can also serve small models on the NPU on the same port. The launcher passes NPU models with `NPU_MODELS`; see the [README](../README.md#npu-models).
 
 ### Flash-Next variants on the GPU
 

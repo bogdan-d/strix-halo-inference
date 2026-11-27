@@ -1,6 +1,6 @@
 # Weight profiles
 
-The CLI and dashboard share `config/weights.json`. Every engine has a `default`; other keys are explicit choices such as Gufo's `lora` and Halogen's `abliterated-r2`. Halogen's validated lower-memory `abliterated-ht43` profile shares r2's companion directory but has a separate prompt cache; see [trial results](engine-updates.md#november-15-ht43-abliterated-trial). Halogen r2 carries its own MTP head and reuses pinned stock n-gram, tokenizer and optional vision companions through reflink copies. A profile selects model files and their manifest, not arbitrary launch flags. The one exception to the image pins is a Gufo profile with an `adapter` and no `extension`, which runs the local fork image. Gufo profiles can select their served model ID, context limit and drafting method.
+The CLI and dashboard share `config/weights.json`. Every engine has a `default`; other keys are explicit choices such as Gufo's `lora` and Halogen's `abliterated-r2`. Halogen's validated lower-memory `abliterated-ht43` profile shares r2's companion directory but has a separate prompt cache; see [trial results](engine-updates.md#november-15-ht43-abliterated-trial). Halogen r2 carries its own MTP head and reuses pinned stock n-gram, tokenizer and optional vision companions through reflink copies. A profile selects model files and their manifest, not arbitrary launch flags. The one exception to the image pins is a Gufo profile with an `adapter` and no `extension`, which runs the local fork image. Gufo profiles can select their served model ID, context limit and drafting method. Halogen derives the served model ID from the checkpoint, and its profile records that ID for clients.
 
 ```bash
 bin/run.sh gufo weights
@@ -12,6 +12,40 @@ bin/run.sh gufo start --weights lora --wait
 Stop the running engine before switching. `status` reports the actual weight path and profile label from the container. A profile's writable cache is `CACHE_ROOT/ENGINE/PROFILE`; model storage stays read-only at `/models`. Cache clearing removes all profiles' prompt state for the chosen engine, including older caches directly in the engine directory. Changing a profile's weights should use a new profile name if its engine cannot guarantee cache invalidation by weight identity.
 
 For Halogen or Strixite, provision image input with `bin/models.sh download ENGINE PROFILE --projector`. The profile name defaults to `default`. Halogen’s two abliterated profiles share a tower in their checkpoint directory. Strixite uses both the encoder and its preprocessor configuration. Existing installations can verify these files in place with `bin/models.sh verify ENGINE PROFILE --projector`. Installed-profile listings check the base manifest. A vision-enabled start also checks the optional files.
+
+## Halogen stock Qwen3.8 27B
+
+The `27b` profile serves `halogen-qwen3.8-27b` with one slot at 262,144 tokens. Its text manifest provisions the 12.84 GiB HT4 checkpoint with its built-in draft head and six Flash-Next tokenizer companions (21.85 MiB), kept as reflink copies on this host. The entrypoint budgets 10.2 GiB for the default 8-bit KV cache at this context. [Halogen 0.21.0 model guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/docs/qwen3.8-27b.md)
+
+```bash
+bin/models.sh download halogen 27b
+bin/run.sh halogen start --weights 27b --wait
+```
+
+For image input, stop the text engine, download the optional 0.86 GiB tower, and restart. Text and vision use the same API model ID.
+
+```bash
+bin/run.sh halogen stop
+bin/models.sh download halogen 27b --projector
+VISION=on bin/run.sh halogen start --weights 27b --wait
+```
+
+To use this profile in Pi, register `halogen-qwen3.8-27b` on the existing `halogen` provider at `http://127.0.0.1:8731/v1`, with a context window matching the launch. Then select it with `pi --provider halogen --model halogen-qwen3.8-27b`. The checked-in Pi fragments register Flash-Next for Halogen. [Pi configuration](pi.md)
+
+### Heretic compatibility
+
+Halogen 0.21.0 scans the `adapters/` directory beside the checkpoint on every start. Its converter rejects all four Heretic PEFT adapters because they target `linear_attn.out_proj`, and the engine exits before readiness. Keep these files outside the checkpoint directory. Gufo’s `27b-heretic` profile serves the default Heretic adapter in GGUF format. [Local trial](engine-updates.md#november-27-halogen-27b-trial) · [Pinned entrypoint](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/deploy/entrypoint.sh#L765-L804)
+
+The four PEFT directories are unpinned local copies under `/home/bogdan/models/nchapman/Qwen3.8-27B-Heretic-LoRA/peft/`, outside all manifests. They came from publisher revision `dbbad6028a589c99a5316cc4c565c991c6f585c7`.
+
+| PEFT directory | Publisher trial | Refusals out of 100 | First-token KL (nats) |
+| --- | ---: | ---: | ---: |
+| `heretic` | 007 (publisher default) | 8 | 0.1253 |
+| `trial-003` | 003 | 45 | 0.1211 |
+| `trial-006` | 006 | 76 | 0.0636 |
+| `trial-007` | 007 | 8 | 0.1253 |
+
+The publisher measured 99 refusals out of 100 on the base model. Lower KL means the first-token distribution stayed closer to stock on its separate harmless evaluation set. The PEFT config and tensors for `heretic` and `trial-007` have identical hashes. [Adapter evaluation and Pareto trials](https://huggingface.co/nchapman/Qwen3.8-27B-Heretic-LoRA/blob/dbbad6028a589c99a5316cc4c565c991c6f585c7/README.md)
 
 ## Gufo image input
 
@@ -48,7 +82,7 @@ Add an entry under its engine in `config/weights.json`. Profile names use lowerc
 ```
 
 - Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head or `dflash` for a 27B DFlash2 drafter. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. An optional `adapter` names a GGUF LoRA merged at load, by the IQ extension when the profile also names an `extension` and otherwise by the [local fork image](#lora-merged-at-load); include it in the manifest too.
-- Halogen's `model` is the checkpoint file. Its n-gram companion, `tokenizer/` and optional `qwen38-flash-next-vision.hgn` live beside it. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
+- Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower and model-specific companions beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
 - Strixite's `model` is the complete model directory, including its n-gram table, tokenizer, and embedded MTP tensors. List the encoder and preprocessor configuration together in `projector_manifest`.
 
 A manifest has tab-separated columns: SHA-256, byte size and destination path. By default destinations are relative to the model root. Projector destinations are always relative to the model root. For the base manifest, an optional profile `directory` prefixes each path; the default profiles use their repository directory and existing manifests. Preserve the default profiles' directory and manifest mapping to the pins in `config/pins.env`.

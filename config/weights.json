@@ -20,6 +20,14 @@
       "directory": "Quat3rnion/halogen-qwen3.8-flash-next-v2-abliterated",
       "manifest": "weights/halogen-abliterated-ht43.tsv",
       "projector_manifest": "weights/halogen-abliterated-projector.tsv"
+    },
+    "27b": {
+      "label": "Qwen3.8 27B \u00b7 stock HT4",
+      "served_model": "halogen-qwen3.8-27b",
+      "model": "peonist-ai/halogen-qwen3.8-27b-ht4/qwen38-27b-ht4.hgn",
+      "directory": "peonist-ai/halogen-qwen3.8-27b-ht4",
+      "manifest": "weights/halogen-27b.tsv",
+      "projector_manifest": "weights/halogen-27b-projector.tsv"
     }
   },
   "gufo": {
