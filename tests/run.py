@@ -309,6 +309,17 @@ else:
     assert launch[launch.index("--model") + 1].startswith("/models/unsloth/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/")
     assert launch[launch.index("--lora") + 1] == "/models/nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf"
     calls.unlink()
+    for mode in ("on", "off"):
+        result = run("gufo", "start", "--weights", "inkling-2-mini", SPECULATIVE=mode)
+        assert result.returncode == 0, result
+        launch = next(call for call in recorded() if call[0] == "run")
+        assert launch[launch.index("--speculative") + 1] == ("dspark" if mode == "on" else "off")
+        if mode == "on":
+            assert launch[launch.index("--dspark-model") + 1] == "/models/unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf"
+        else:
+            assert "--dspark-model" not in launch
+        calls.unlink()
+
     result = run("gufo", "start", "--weights", "27b-heretic", "--wait", CONTEXT="")
     assert result.returncode == 0 and "pi --provider gufo --model qwen3.8-27b --thinking xhigh" in result.stdout, result
     launch = next(call for call in recorded() if call[0] == "run")

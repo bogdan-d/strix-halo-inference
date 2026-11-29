@@ -66,7 +66,10 @@ case "$ACTION" in
   smoke)
     curl --fail --silent --show-error --max-time 10 "$BASE$HEALTH" >/dev/null
     MODEL="$(curl --fail --silent --show-error --max-time 10 "$BASE/v1/models" | python -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])')"
-    PAYLOAD="$(python -c 'import json,sys; d={"model":sys.argv[1],"messages":[{"role":"user","content":"Reply with exactly: ready"}],"temperature":0,"max_tokens":32,"stream":False}; d.update({"reasoning_effort":"none"} if sys.argv[2]=="strixite" else {"chat_template_kwargs":{"enable_thinking":False}}); print(json.dumps(d))' "$MODEL" "$ENGINE")"
+    # Inkling can emit reasoning tokens even at its lowest effort.
+    SMOKE_TOKENS=32
+    [[ "$MODEL" != inkling-2-mini && "$MODEL" != inkling-2-mini-vision ]] || SMOKE_TOKENS=512
+    PAYLOAD="$(python -c 'import json,sys; d={"model":sys.argv[1],"messages":[{"role":"user","content":"Reply with exactly: ready"}],"temperature":0,"max_tokens":int(sys.argv[3]),"stream":False}; d.update({"reasoning_effort":"none"} if sys.argv[2]=="strixite" else {"chat_template_kwargs":{"enable_thinking":False}}); print(json.dumps(d))' "$MODEL" "$ENGINE" "$SMOKE_TOKENS")"
     RESPONSE="$(curl --fail --silent --show-error --max-time 180 "$BASE/v1/chat/completions" -H 'Content-Type: application/json' --data "$PAYLOAD")"
     printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["choices"][0]["message"].get("content"), d; print(json.dumps(d,indent=2))'
     exit ;;
@@ -215,6 +218,8 @@ elif [[ "$ENGINE" == gufo ]]; then
   fi
   if [[ "$SPECULATIVE" == off ]]; then
     ARGS+=(--speculative off)
+  elif [[ -n "${WEIGHT_PATHS[8]:-}" ]]; then
+    ARGS+=(--speculative dspark --dspark-model "/models/${WEIGHT_PATHS[8]}")
   elif [[ -n "$DFLASH_MODEL" ]]; then
     ARGS+=(--speculative dflash2 --dflash-model "/models/$DFLASH_MODEL")
   else
@@ -251,7 +256,7 @@ if [[ "$WAIT" == true ]]; then
     PROBE=$((REMAINING < 5 ? REMAINING : 5))
     if curl --fail --silent --max-time "$PROBE" "$BASE$HEALTH" >/dev/null; then
       echo "$ENGINE ready at $BASE/v1"
-      echo "With the installed Pi profile: pi --provider $ENGINE --model $PI_MODEL --thinking xhigh"
+      echo "With this model registered in Pi: pi --provider $ENGINE --model $PI_MODEL --thinking xhigh"
       [[ "$ENGINE" != strixite ]] || echo 'Normal Pi tools are not sandboxed. See docs/strixite.md for the guarded coding-test boundary.'
       exit
     fi

@@ -73,6 +73,15 @@
       "adapter": "nchapman/Qwen3.8-27B-Heretic-LoRA/Qwen3.8-27B-Heretic-LoRA.gguf",
       "manifest": "weights/gufo-27b-heretic.tsv",
       "projector_manifest": "weights/gufo-27b-projector.tsv"
+    },
+    "inkling-2-mini": {
+      "label": "Inkling 2 Mini \u00b7 UD-Q4_K_XL",
+      "served_model": "inkling-2-mini",
+      "model": "unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_XL.gguf",
+      "directory": "unsloth/Inkling-2-Mini-GGUF",
+      "dspark": "unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf",
+      "manifest": "weights/gufo-inkling-2-mini.tsv",
+      "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv"
     }
   },
   "strixite": {

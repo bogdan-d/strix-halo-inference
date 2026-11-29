@@ -61,6 +61,7 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 | --- | --- | --- |
 | `default` | Stock 0.37.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/qwen3.8-flash-next.md#images) |
 | `lora` | Fork `8f6504df`, Huihui merge, AR or MTP | The fork opens the projector and merges the adapter into the language trunk before serving. [Loader](https://github.com/bogdan-d/gufo/blob/8f6504df/src/models/qwen38_flash_next/engine.cpp#L130-L202), [model guide](https://github.com/bogdan-d/gufo/blob/8f6504df/docs/models/qwen3.8-flash-next.md#lora-adapter) |
+| `inkling-2-mini` | Stock 0.37.0, AR or DSpark, BF16 projector | [Gufo Inkling model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/inkling-2-mini.md) |
 | `27b-heretic` | Same fork, Heretic side path, AR or DFlash2 | The serving loader passes both the projector and the adapter to the target. Upstream image tests cover Q4 AR and DFlash2. [Serving loader](https://github.com/bogdan-d/gufo/blob/8f6504df/src/models/qwen/runner.cpp#L1372-L1408), [test matrix](https://github.com/bogdan-d/gufo/blob/8f6504df/tests/functional/impact.core.json#L30-L33) |
 | `iq4-xs`, `iq4-xs-lora` | Stock 0.37.0 with IQ extension `5e262be`, AR or MTP | Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
@@ -81,7 +82,7 @@ Add an entry under its engine in `config/weights.json`. Profile names use lowerc
 }
 ```
 
-- Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head or `dflash` for a 27B DFlash2 drafter. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. An optional `adapter` names a GGUF LoRA merged at load, by the IQ extension when the profile also names an `extension` and otherwise by the [local fork image](#lora-merged-at-load); include it in the manifest too.
+- Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head, `dflash` for a 27B DFlash2 drafter or `dspark` for Inkling 2 Mini. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. An optional `adapter` names a GGUF LoRA merged at load, by the IQ extension when the profile also names an `extension` and otherwise by the [local fork image](#lora-merged-at-load); include it in the manifest too.
 - Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower and model-specific companions beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
 - Strixite's `model` is the complete model directory, including its n-gram table, tokenizer, and embedded MTP tensors. List the encoder and preprocessor configuration together in `projector_manifest`.
 
@@ -94,6 +95,24 @@ Locally generated files have only the first three columns. A missing local file 
 Restart the dashboard helper after changing the catalog, and refresh the page. Missing or incomplete profiles stay visible but cannot be started. After provisioning, run full verification, health, a real generation and the engine's live lifecycle test before treating the profile as validated.
 
 A profile does not add engine compatibility. In particular, Gufo 0.37.0's stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
+
+## Gufo Inkling 2 Mini
+
+The stock `inkling-2-mini` profile serves the 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, register the API model ID with the matching context window first. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/inkling-2-mini.md)
+
+```bash
+bin/models.sh download gufo inkling-2-mini
+bin/run.sh gufo start --weights inkling-2-mini --wait
+bin/run.sh gufo stop
+# Optional image input
+bin/models.sh download gufo inkling-2-mini --projector
+VISION=on bin/run.sh gufo start --weights inkling-2-mini --wait
+bin/run.sh gufo stop
+```
+
+The base manifest pins Unsloth’s 17,629,760,736-byte UD-Q4_K_XL and 503,889,952-byte Q8_0 DSpark drafter at `8078d149286eec7193795413b9e0643da6d11fa1`. The optional 641,805,760-byte BF16 projector lives under `vision/`. The vision endpoint also accepts the alias `inkling-2-mini-vision`. The target must use the mainline `inkling2_loop` format with 24 physical blocks. Use the root drafter from the same revision. Both older layouts are incompatible. [Gufo asset lock](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/models.lock.json) · [Provider implementation notes](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/internal/models/inkling-2-mini/README.md)
+
+UD-Q4_K_XL is the smallest stock Unsloth file at this revision with the Q8_0 embedding, Q8_0 output head and matching NVFP4 or Q8_0 expert pairs required for Gufo’s DSpark fast path. The smaller UD-Q4_K_M (16.61 GB) uses Q5_K in four expert gate/up tensors. UD-IQ4_XS (15.73 GB) has a Q6_K output head. Both have tensor types supported by the generic loader and remain untested here in AR mode. Smaller files include types the loader rejects. Unsloth reports 98.0% top-token agreement for Q4_K_XL against UD-Q8_K_XL. [Quant comparison](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/blob/8078d149286eec7193795413b9e0643da6d11fa1/README.md) · [Gufo engine](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/engine.cpp) · [Accepted tensor types](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/tensor_ref.hpp)
 
 ## Gufo Qwen3.8 27B
 

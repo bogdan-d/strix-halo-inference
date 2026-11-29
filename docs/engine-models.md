@@ -1,6 +1,6 @@
 # Models each engine supports
 
-All three engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B. Gufo’s `27b-heretic` profile serves the Heretic adapter. This page lists the other models each engine can serve at the pinned release, from upstream documentation checked November 9, 2026, and rechecked for the release changes of November 17, and marks which ones this repo provisions. Upstream support is a publisher claim; only models marked as provisioned have files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
+All three engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B. Gufo’s `27b-heretic` profile serves the Heretic adapter, and `inkling-2-mini` serves stock Inkling. This page lists the other models each engine can serve at the pinned release, from upstream documentation checked November 9, 2026, with release updates on November 17 and an Inkling provider check on November 29, and marks which ones this repo provisions. Upstream support is a publisher claim; only models marked as provisioned have files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
 
 Abliterated Flash-Next builds for each engine, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
 
@@ -58,12 +58,13 @@ These load from a path under `/models`, converted at first start. On our read-on
 | LiquidAI LFM3-Omni-2B, new in 0.18.23 | Pictures, video with sound, speech in, and text or speech out, on one model id |
 | `ATH-MaaS/OvisOCR3`, Apache 2.0, new in 0.20.0 | Document pages to Markdown, with tables as HTML and formulas as LaTeX, served as `OvisOCR3` on the chat routes; one or two pictures a request, about 20 seconds a typical page. The image ships only its NPU programs, and the launcher's `NPU_MODELS` takes model ids, not the `/models/OvisOCR3` path it needs. [Guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.20.7/docs/NPU.md#your-own-ovisocr3) |
 
-## Gufo 0.35.0
+## Gufo 0.37.0
 
-Gufo identified single images and their order on this host on November 24, 2026. See [projector support by profile](weight-profiles.md#gufo-image-input). Gufo serves one model per process. `gufo serve llm|embedding|image|asr|tts|video|decision` picks the kind, and the launcher here starts `serve llm` with Flash-Next or Qwen3.8 27B. [Model index](https://github.com/gufo-org/gufo/blob/v0.35.0/docs/models/README.md). Smaller Flash-Next quants, measured memory by context and MTP, and community extensions are collected in [Gufo memory, smaller quants and extensions](gufo-extensions.md).
+Gufo identified single images and their order on this host on November 24, 2026. See [projector support by profile](weight-profiles.md#gufo-image-input). Gufo serves one model per process. `gufo serve llm|embedding|image|asr|tts|video|decision` picks the kind, and the launcher here starts `serve llm` with Flash-Next, Qwen3.8 27B or Inkling 2 Mini. [Model index](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/README.md). Smaller Flash-Next quants, measured memory by context and MTP, and community extensions are collected in [Gufo memory, smaller quants and extensions](gufo-extensions.md).
 
 | Model | Weights | Use | Provisioned |
 |---|---|---|---|
+| Inkling 2 Mini | Unsloth UD-Q4_K_XL, Q8_0 DSpark drafter, optional BF16 vision projector | Text and images | Stock `inkling-2-mini` profile at 262,144 tokens. [Provisioning](weight-profiles.md#gufo-inkling-2-mini) |
 | Qwen3.8 Flash-Next | unsloth `UD-Q4_K_XL` GGUF, four shards; optional shared Q8_0 MTP head and BF16 vision projector | Text and images | Images validated with and without MTP on stock and LoRA Q4_K_XL and both IQ4_XS extension profiles |
 | Qwen3.8 27B | unsloth `UD-Q4_K_XL` (16.45 GiB) or `UD-Q8_K_XL` (29.30 GiB) GGUF; optional z-lab DFlash2 draft | Dense text and images | `27b-heretic` serves text with UD-Q4_K_XL, the Heretic adapter and DFlash2 at 128K. Optional BF16 projector for images |
 | DeepSeek V4 Flash | antirez `deepseek-v4-gguf`, mixed IQ2/Q2/Q8, 80.76 GiB | Text, with optional DSpark speculation | No |

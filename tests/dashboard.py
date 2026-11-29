@@ -81,15 +81,15 @@ else:
         status, body, _ = request("GET", "/state")
         current = json.loads(body)
         weights = current.pop("weights")
-        assert [entry["id"] for entry in weights["gufo"]] == ["default", "iq4-xs", "lora", "iq4-xs-lora", "27b-heretic"]
-        assert all(not entry["available"] for entry in weights["gufo"] if entry["id"] in ("iq4-xs-lora", "27b-heretic"))
+        assert [entry["id"] for entry in weights["gufo"]] == ["default", "iq4-xs", "lora", "iq4-xs-lora", "27b-heretic", "inkling-2-mini"]
+        assert all(not entry["available"] for entry in weights["gufo"] if entry["id"] in ("iq4-xs-lora", "27b-heretic", "inkling-2-mini"))
         caches = current.pop("caches")
         assert caches["halogen"] >= 8192 and caches["gufo"] == caches["strixite"] == 0, caches
         assert status == 200 and current == {
             "monitoring": "off", "logs": [], "npu_models": "decider-0.8b",
             "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None} for engine in ("halogen", "gufo", "strixite")}}, body
-        projector = weights["gufo"][-1]
-        assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo 27b-heretic --projector"
+        projector = next(entry for entry in weights["gufo"] if entry["id"] == "inkling-2-mini")
+        assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo inkling-2-mini --projector"
         (temp / "containers").write_text(json.dumps([{"Names": ["strix-halo-gufo"], "State": "exited", "StartedAt": 42,
             "Labels": {"io.strix-halo-inference.weights": "27b-heretic", "io.strix-halo-inference.vision": "on",
                        "io.strix-halo-inference.pi-model": "qwen3.8-27b-vision"}}]))
