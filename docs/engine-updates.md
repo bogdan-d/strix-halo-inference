@@ -2,7 +2,7 @@
 
 ## November 30 Gufo per-request text LoRA
 
-The local Gufo 0.38.1 image pins `lora/flash-next` at `966f472df1d55619ca3d61e95482583b06a4de3c` and image digest `sha256:dfba3378e9b34a2d12c2f31bc54295d34c9658535ae5f36c9387b7e902daee00`. The build used the existing toolboxes and Nix pins with networking disabled. The engine commit is unpublished. The launcher registers each built-in adapter at scale 1. [Request syntax and build instructions](weight-profiles.md#per-request-text-lora)
+The local Gufo 0.38.1 image pins `lora/flash-next` at `966f472df1d55619ca3d61e95482583b06a4de3c` and image digest `sha256:dfba3378e9b34a2d12c2f31bc54295d34c9658535ae5f36c9387b7e902daee00`. The build used the existing toolboxes and Nix pins with networking disabled. The engine commit is unpublished. Later the same day I rebased the stack onto upstream `9620caed` (two commits after 0.38.1), raised the manifests’ API floor to 0.3.61 and repinned to `ad2139e59fdbefe5372824f6ac4bf9cb5d2e2c59` with image digest `sha256:9398dbbbbf25e85f902e0f9a04b111b735cd200c54225b72396dabb9cf47e489`, published on the fork’s `lora/flash-next` branch. The launcher registers each built-in adapter at scale 1. [Request syntax and build instructions](weight-profiles.md#per-request-text-lora)
 
 Each adapter profile served one localhost session with its projector, default context and draft head. `GET /lora-adapters` reported ID 0, the expected mounted file and scale 1. On a 32-token greedy completion, omitting `lora` matched explicitly selecting scale 1. The stock comparison used a fresh process on the same image with the same weights, projector, drafting settings and prompt, a separate empty cache and no adapter registered.
 
