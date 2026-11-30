@@ -99,7 +99,7 @@ A profile does not add engine compatibility. In particular, Gufo 0.37.0's stock 
 
 ## Gufo Inkling 2 Mini
 
-The stock `inkling-2-mini` profile serves the 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, register the API model ID with the matching context window first. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/inkling-2-mini.md)
+The stock `inkling-2-mini` profile serves the 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, install the checked-in [Pi fragments](pi.md), which register `gufo/inkling-2-mini` and its `-vision` variant. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/inkling-2-mini.md)
 
 ```bash
 bin/models.sh download gufo inkling-2-mini

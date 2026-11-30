@@ -211,6 +211,62 @@
           "samplingParamsByThinkingLevel": {
             "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
           }
+        },
+        {
+          "id": "inkling-2-mini",
+          "name": "Inkling 2 Mini (Gufo)",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsUsageInStreaming": true,
+            "supportsLongCacheRetention": false,
+            "maxTokensField": "max_tokens",
+            "thinkingFormat": "openai"
+          },
+          "samplingParams": {"temperature": 1.0}
+        },
+        {
+          "id": "inkling-2-mini-vision",
+          "name": "Inkling 2 Mini (Gufo Vision)",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsUsageInStreaming": true,
+            "supportsLongCacheRetention": false,
+            "maxTokensField": "max_tokens",
+            "thinkingFormat": "openai"
+          },
+          "samplingParams": {"temperature": 1.0}
         }
       ]
     },

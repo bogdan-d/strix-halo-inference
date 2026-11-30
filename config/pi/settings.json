@@ -5,7 +5,9 @@
     "gufo/qwen3.8-27b": "xhigh",
     "strixite/qwen3.8-flash-next": "xhigh",
     "gufo/qwen3.8-flash-next-vision": "xhigh",
-    "gufo/qwen3.8-27b-vision": "xhigh"
+    "gufo/qwen3.8-27b-vision": "xhigh",
+    "gufo/inkling-2-mini": "xhigh",
+    "gufo/inkling-2-mini-vision": "xhigh"
   },
   "compaction": {
     "modelOverrides": {
@@ -30,6 +32,14 @@
         "keepRecentTokens": 32768
       },
       "gufo/qwen3.8-27b-vision": {
+        "reserveTokens": 32768,
+        "keepRecentTokens": 32768
+      },
+      "gufo/inkling-2-mini": {
+        "reserveTokens": 32768,
+        "keepRecentTokens": 32768
+      },
+      "gufo/inkling-2-mini-vision": {
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       }
