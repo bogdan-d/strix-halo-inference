@@ -320,6 +320,16 @@ else:
             assert "--dspark-model" not in launch
         calls.unlink()
 
+    result = run("gufo", "start", "--weights", "inkling-2-mini-lora", VISION="on")
+    assert result.returncode == 0, result
+    launch = next(call for call in recorded() if call[0] == "run")
+    assert fork in launch and "--lora-init-without-apply" not in launch
+    assert launch[launch.index("--lora") + 1] == "/models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
+    assert launch[launch.index("--speculative") + 1] == "dspark"
+    assert "io.strix-halo-inference.pi-model=inkling-2-mini-vision" in launch
+    assert launch[launch.index("--mmproj") + 1] == "/models/unsloth/Inkling-2-Mini-GGUF/vision/mmproj-BF16.gguf"
+    calls.unlink()
+
     result = run("gufo", "start", "--weights", "27b-heretic", "--wait", CONTEXT="")
     assert result.returncode == 0 and "pi --provider gufo --model qwen3.8-27b --thinking xhigh" in result.stdout, result
     launch = next(call for call in recorded() if call[0] == "run")

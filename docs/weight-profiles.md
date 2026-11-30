@@ -60,9 +60,10 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 | Profile | Image configuration permitted by the launcher | Evidence at the pin |
 | --- | --- | --- |
 | `default` | Stock 0.37.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/qwen3.8-flash-next.md#images) |
-| `lora` | Fork `8f6504df`, Huihui merge, AR or MTP | The fork opens the projector and merges the adapter into the language trunk before serving. [Loader](https://github.com/bogdan-d/gufo/blob/8f6504df/src/models/qwen38_flash_next/engine.cpp#L130-L202), [model guide](https://github.com/bogdan-d/gufo/blob/8f6504df/docs/models/qwen3.8-flash-next.md#lora-adapter) |
+| `lora` | Fork `966f472d`, Huihui adapter, AR or MTP | [Local MTP and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
 | `inkling-2-mini` | Stock 0.37.0, AR or DSpark, BF16 projector | [Gufo Inkling model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/inkling-2-mini.md) |
-| `27b-heretic` | Same fork, Heretic side path, AR or DFlash2 | The serving loader passes both the projector and the adapter to the target. Upstream image tests cover Q4 AR and DFlash2. [Serving loader](https://github.com/bogdan-d/gufo/blob/8f6504df/src/models/qwen/runner.cpp#L1372-L1408), [test matrix](https://github.com/bogdan-d/gufo/blob/8f6504df/tests/functional/impact.core.json#L30-L33) |
+| `inkling-2-mini-lora` | Fork `966f472d`, AtomicChat adapter, AR or DSpark | [Local DSpark and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
+| `27b-heretic` | Fork `966f472d`, Heretic adapter, AR or DFlash2 | [Local DFlash2 and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
 | `iq4-xs`, `iq4-xs-lora` | Stock 0.37.0 with IQ extension `5e262be`, AR or MTP | Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
@@ -82,7 +83,7 @@ Add an entry under its engine in `config/weights.json`. Profile names use lowerc
 }
 ```
 
-- Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head, `dflash` for a 27B DFlash2 drafter or `dspark` for Inkling 2 Mini. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. An optional `adapter` names a GGUF LoRA merged at load, by the IQ extension when the profile also names an `extension` and otherwise by the [local fork image](#lora-merged-at-load); include it in the manifest too.
+- Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head, `dflash` for a 27B DFlash2 drafter or `dspark` for Inkling 2 Mini. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. Include the optional GGUF `adapter` in the manifest too. The [fork image](#per-request-text-lora) registers it for text requests. The IQ extension merges its adapter at load.
 - Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower and model-specific companions beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
 - Strixite's `model` is the complete model directory, including its n-gram table, tokenizer, and embedded MTP tensors. List the encoder and preprocessor configuration together in `projector_manifest`.
 
@@ -110,13 +111,15 @@ VISION=on bin/run.sh gufo start --weights inkling-2-mini --wait
 bin/run.sh gufo stop
 ```
 
+Use `inkling-2-mini-lora` in the same download and launch commands for AtomicChat. This profile shares the stock base, DSpark drafter, projector and API IDs. Its manifest also pins the 43,805,184-byte adapter at `08c8d66f208fc48bb0d801cd5374e38fc691cfd3`. All 49 A/B pairs target supported operations (24 attention outputs, 24 routed expert down projections and the token embedding). [Pinned files](../config/weights/gufo-inkling-2-mini-lora.tsv)
+
 The base manifest pins Unsloth’s 17,629,760,736-byte UD-Q4_K_XL and 503,889,952-byte Q8_0 DSpark drafter at `8078d149286eec7193795413b9e0643da6d11fa1`. The optional 641,805,760-byte BF16 projector lives under `vision/`. The vision endpoint also accepts the alias `inkling-2-mini-vision`. The target must use the mainline `inkling2_loop` format with 24 physical blocks. Use the root drafter from the same revision. Both older layouts are incompatible. [Gufo asset lock](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/models.lock.json) · [Provider implementation notes](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/internal/models/inkling-2-mini/README.md)
 
 UD-Q4_K_XL is the smallest stock Unsloth file at this revision with the Q8_0 embedding, Q8_0 output head and matching NVFP4 or Q8_0 expert pairs required for Gufo’s DSpark fast path. The smaller UD-Q4_K_M (16.61 GB) uses Q5_K in four expert gate/up tensors. UD-IQ4_XS (15.73 GB) has a Q6_K output head. Both have tensor types supported by the generic loader and remain untested here in AR mode. Smaller files include types the loader rejects. Unsloth reports 98.0% top-token agreement for Q4_K_XL against UD-Q8_K_XL. [Quant comparison](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/blob/8078d149286eec7193795413b9e0643da6d11fa1/README.md) · [Gufo engine](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/engine.cpp) · [Accepted tensor types](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/tensor_ref.hpp)
 
 ## Gufo Qwen3.8 27B
 
-Select `27b-heretic` in the dashboard or start it from the CLI. It serves `qwen3.8-27b` with one session and 131,072 tokens of context. Its [manifest](../config/weights/gufo-27b-heretic.tsv) pins the UD-Q4_K_XL target, Q4_K_M DFlash2 drafter and Heretic GGUF adapter (17.52 GiB total). The fork image applies the adapter at load without changing the stock weights: each updated projection adds the low-rank update while it runs, for 26 MiB more GPU memory and about 2 % slower decoding than the stock model. Use `SPECULATIVE=off` for autoregressive decoding or `CONTEXT=32768` for a smaller window. For image input, install the 27B projector and start with `VISION=on`.
+Select `27b-heretic` in the dashboard or start it from the CLI. It serves `qwen3.8-27b` with one session and 131,072 tokens of context. Its [manifest](../config/weights/gufo-27b-heretic.tsv) pins the UD-Q4_K_XL target, Q4_K_M DFlash2 drafter and Heretic GGUF adapter (17.52 GiB total). The fork registers Heretic at default scale 1. Supply scale 0 to serve the stock target for one request. Use `SPECULATIVE=off` for autoregressive decoding or `CONTEXT=32768` for a smaller window. For image input, install the 27B projector and start with `VISION=on`.
 
 ```bash
 bin/gufo-fork.sh
@@ -127,13 +130,13 @@ pi --provider gufo --model qwen3.8-27b --thinking xhigh
 
 ## Gufo Huihui v2 LoRA profiles
 
-The `lora` (UD-Q4_K_XL) and `iq4-xs-lora` profiles apply the [2.3 MB Huihui v2 adapter](https://huggingface.co/nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/tree/dee8e0177e4e61efdaa3fb7128c40d6ab7a085d4), a llama.cpp GGUF LoRA with 96 rank-one updates. Both merge it while the stock weights load, so neither needs a merged copy of the checkpoint. The two profiles have separate prompt caches. Switch by stopping and starting Gufo. One adapter applies to every request; per-request switching is not implemented.
+The `lora` (UD-Q4_K_XL) and `iq4-xs-lora` profiles apply the [2.3 MB Huihui v2 adapter](https://huggingface.co/nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/tree/dee8e0177e4e61efdaa3fb7128c40d6ab7a085d4), a llama.cpp GGUF LoRA with 96 rank-one updates. The profiles have separate prompt caches. The IQ extension merges the adapter at startup. Select the `iq4-xs` profile for stock IQ4_XS.
 
-### `lora`: merged at load
+### Per-request text LoRA
 
-The profile's `adapter` key names the adapter file. Its manifest lists the four stock UD-Q4_K_XL shards, the shared MTP head and the adapter, each with a pinned source, so `bin/models.sh download gufo lora` provisions it and nothing is merged on disk. For a profile with an `adapter` and no `extension`, the launcher runs the local fork image `GUFO_FORK_IMAGE` instead of `GUFO_IMAGE`. Every adapter profile gets `--lora /models/ADAPTER`.
+The `lora`, `27b-heretic` and `inkling-2-mini-lora` profiles start the local fork with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. This also works with image input enabled.
 
-Stock Gufo 0.37.0 cannot load an adapter for this model ([feature request](https://github.com/gufo-org/gufo/issues/1247)). The fork adds it for the built-in UD-Q4_K_XL provider: each target tensor is dequantized, the update is added in float32 and the result is stored as Q8_0 again, so speed and memory match the stock model. The MTP head stays stock. The disk prompt cache is keyed by the adapter's SHA-256 and scale, so stock and adapter state never mix.
+Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
 
 Build the image once, and again after changing `GUFO_FORK_REVISION`:
 
@@ -142,9 +145,9 @@ bin/gufo-fork.sh
 bin/run.sh gufo start --weights lora --wait
 ```
 
-- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The November 27 pin is `8f6504df`, based on upstream `15a22338` after v0.37.0. It is on branch `feat/qwen27-lora` of [bogdan-d/gufo](https://github.com/bogdan-d/gufo/tree/feat/qwen27-lora).
+- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is local branch `lora/flash-next` at `966f472df1d55619ca3d61e95482583b06a4de3c`, based on upstream 0.38.1 at `512920a9`. Until the owner pushes it, a build requires a checkout containing that commit.
 - **Image definition:** [gufo-org/toolboxes](https://github.com/gufo-org/toolboxes) at `GUFO_FORK_TOOLBOXES_REVISION`, with the engine input replaced by the fork. The fork shares the upstream image's layout and runtime user. Both IQ4_XS profiles load their extension with the separately pinned `GUFO_IMAGE`.
-- **Build container:** the pinned `GUFO_FORK_NIX_IMAGE`, rootless, with network access. Nix runs without its sandbox there and accepts the fork flake's binary caches, `cache.nixos.org` and `gufo.cachix.org`. The toolchain is kept in the Podman volume `gufo-build-nix` (8.4 GiB on November 21), or `GUFO_FORK_NIX_VOLUME`.
+- **Build container:** the pinned `GUFO_FORK_NIX_IMAGE`, rootless, with network access. Nix runs without its sandbox there and accepts the fork flake's binary caches, `cache.nixos.org` and `gufo.cachix.org`. The toolchain is kept in the Podman volume `gufo-build-nix` (8.4 GiB on November 21), or `GUFO_FORK_NIX_VOLUME`. The fetcher cache uses the volume `gufo-build-cache`.
 - **Result:** `localhost/strix-halo-inference/gufo-fork`, tagged with the short revision. The script checks the image's engine-revision label and its digest against `GUFO_FORK_IMAGE`, and prints the reference to pin when they differ. With the toolchain cached, the build took about three minutes on November 21.
 - **Updates:** `bin/update.py` moves only the upstream pins. The fork image keeps its own engine version until the fork is rebased and rebuilt.
 
@@ -161,7 +164,7 @@ bin/models.sh download gufo iq4-xs-lora
 bin/run.sh gufo start --weights iq4-xs-lora --wait
 ```
 
-Every merged tensor is stored as Q8_0. In UD-IQ4_XS that leaves the 84 `ssm_out` and `ffn_down_shexp` targets in their stock format and turns the 12 Q6_K `attn_output` tensors into Q8_0 tensors of the same shape, 43.6 MiB more device memory in total. The cache identity and MTP behavior are the same as for `lora`.
+Every merged tensor is stored as Q8_0. In UD-IQ4_XS that leaves the 84 `ssm_out` and `ffn_down_shexp` targets in their stock format and turns the 12 Q6_K `attn_output` tensors into Q8_0 tensors of the same shape, 43.6 MiB more device memory in total. The module includes the adapter in its cache identity and uses the stock MTP head.
 
 Compared on November 21 with the merged copy this profile served until then, which re-encoded those 12 tensors as Q6_K: the 84 Q8_0 targets match byte for byte (685,178,880 bytes), and for the 12 converted tensors the error against the exact float32 merge is 1.2e-4 RMS, against 3.0e-4 for the merged copy, with every value inside Q8_0's rounding bound. On one tensor, `blk.23.attn_output`, the largest single error is higher than the merged copy's (5.4e-3 against 4.6e-3). The weights therefore differ slightly from the copy the November 18 results below were measured on, and greedy text diverged from it after 9 to 439 characters on three prompts.
 

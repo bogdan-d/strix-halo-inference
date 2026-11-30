@@ -106,8 +106,7 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
 fi
 SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION")"
 mapfile -t WEIGHT_PATHS <<<"$SELECTION"
-# A LoRA adapter is merged into the stock weights at load: by the IQ extension when the profile uses it, otherwise
-# by the local fork build, since the pinned image's built-in provider cannot.
+# Built-in providers select LoRA per request. The external IQ provider merges at load on the stock image.
 ADAPTER="${WEIGHT_PATHS[3]:-}"
 DFLASH_MODEL="${WEIGHT_PATHS[4]}"
 SERVED_MODEL="${WEIGHT_PATHS[5]}"

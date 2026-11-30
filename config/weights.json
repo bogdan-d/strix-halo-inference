@@ -82,6 +82,15 @@
       "dspark": "unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf",
       "manifest": "weights/gufo-inkling-2-mini.tsv",
       "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv"
+    },
+    "inkling-2-mini-lora": {
+      "label": "Inkling 2 Mini AtomicChat LoRA \u00b7 UD-Q4_K_XL",
+      "served_model": "inkling-2-mini",
+      "model": "unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_XL.gguf",
+      "dspark": "unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf",
+      "manifest": "weights/gufo-inkling-2-mini-lora.tsv",
+      "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv",
+      "adapter": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
     }
   },
   "strixite": {

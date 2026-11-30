@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the local Gufo image that applies LoRA adapters at load (docs/weight-profiles.md). It is the upstream
+# Build the local Gufo image that supports per-request text LoRA (docs/weight-profiles.md). It is the upstream
 # toolboxes runtime image built from the pinned fork commit, with the same layout and user as GUFO_IMAGE.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,12 +13,13 @@ NAME="${GUFO_FORK_IMAGE%@*}"
 TAG="$NAME:${GUFO_FORK_REVISION:0:12}"
 # The Nix store volume caches the toolchain between builds. The fork's flake names its binary caches, and a rootless
 # container cannot nest the Nix sandbox. The committed tree is built, never the working copy.
-LOADED="$(podman run --rm --volume "${GUFO_FORK_NIX_VOLUME:-gufo-build-nix}:/nix" --volume "$SOURCE:/src:ro" \
+LOADED="$(podman run --rm --volume "${GUFO_FORK_NIX_VOLUME:-gufo-build-nix}:/nix" \
+  --volume gufo-build-cache:/root/.cache --volume "$SOURCE:/src:ro" \
   --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env 'GIT_CONFIG_VALUE_0=*' \
   --env NIX_CONFIG=$'experimental-features = nix-command flakes\naccept-flake-config = true\nsandbox = false\nfilter-syscalls = false' \
   "$GUFO_FORK_NIX_IMAGE" sh -c '"$(nix build "$1" --override-input gufo-engine "$2" --no-link --print-out-paths)"' build \
   "github:gufo-org/toolboxes/$GUFO_FORK_TOOLBOXES_REVISION#stream-gufo-runtime-release" \
-  "git+file:///src?rev=$GUFO_FORK_REVISION" | podman load | sed -n 's/^Loaded image: //p')"
+  "git+file:///src?allRefs=1&rev=$GUFO_FORK_REVISION" | podman load | sed -n 's/^Loaded image: //p')"
 [[ -n "$LOADED" ]] || { echo 'The image build produced nothing to load.' >&2; exit 1; }
 # The definition names the image after the upstream registry; keep only the local name.
 podman tag "$LOADED" "$TAG"

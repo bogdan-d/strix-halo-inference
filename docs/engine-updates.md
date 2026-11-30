@@ -1,5 +1,34 @@
 # Engine updates
 
+## November 30 Gufo per-request text LoRA
+
+The local Gufo 0.38.1 image pins `lora/flash-next` at `966f472df1d55619ca3d61e95482583b06a4de3c` and image digest `sha256:dfba3378e9b34a2d12c2f31bc54295d34c9658535ae5f36c9387b7e902daee00`. The build used the existing toolboxes and Nix pins with networking disabled. The engine commit is unpublished. The launcher registers each built-in adapter at scale 1. [Request syntax and build instructions](weight-profiles.md#per-request-text-lora)
+
+Each adapter profile served one localhost session with its projector, default context and draft head. `GET /lora-adapters` reported ID 0, the expected mounted file and scale 1. On a 32-token greedy completion, omitting `lora` matched explicitly selecting scale 1. The stock comparison used a fresh process on the same image with the same weights, projector, drafting settings and prompt, a separate empty cache and no adapter registered.
+
+| Profile | Context and drafter | Scale 0 vs. stock, matching tokens | Default adapter image answer | Host GTT before / ready / after stop (GiB) |
+| --- | --- | --- | --- | --- |
+| `lora` | 262,144, MTP | 32/32 | Red | 0.91 / 87.05 / 0.91 |
+| `27b-heretic` | 131,072, DFlash2 | 32/32 | Red | 0.91 / 31.31 / 0.91 |
+| `inkling-2-mini-lora` | 262,144, DSpark | 32/32 | Red | 0.91 / 31.08 / 0.91 |
+
+On the picnic prompt, default and stock text diverged on Flash-Next and Inkling. The 27B selections emitted the same 32 tokens. A separate text-only DFlash2 run confirmed the default and explicit scale 1 returned identical token log probabilities for 12 tokens. The first token’s log probability changed from −0.80119 to −0.81999 at scale 0.
+
+All three passed the live conversation, forced and streamed tool call, client disconnect and follow-up generation checks. The new Inkling manifest and its projector passed full SHA-256 verification. The 43,805,184-byte AtomicChat GGUF matched `42914b85c874e7fe249e93f0ac6e8abf08dc0bdf32aa1ec46c72714e64808f12`. All 98 tensor records form complete A/B pairs for the 24 attention outputs, 24 routed expert down projections and token embedding.
+
+Gufo reported that the launcher's 2 GiB RAM prompt cache can retain about 67K tokens for Flash-Next, 29K for 27B and 52K for Inkling. This limits cached prompt reuse. Host swap grew by 678 MiB across the adapted Flash-Next launch while the IQ extension build was also running. The GPU allocation was released after every stop. Every launch cleared the nvme0 temperature gate. Peak composite temperature across all nine launches was 57.85 °C. Each of the eight managed starts printed the non-crun supplementary-group notice and still reached readiness. Near-capacity generation and Pi were outside these checks.
+
+The pinned IQ extension built and listed as ready on the fork, but its adapter launch exited before readiness with `runner does not support text LoRA`. On upstream Gufo 0.37.0, `iq4-xs-lora` merged all 96 tensors at scale 1, served text and the red image, and passed the same live checks. Its adapter registry route returned HTTP 404. Host GTT was 0.91 / 73.59 / 0.91 GiB before, during and after that run. Keep the IQ profiles on the upstream image. [IQ extension compatibility](gufo-extensions.md#iq4_xs-profiles-on-this-host)
+
+<details>
+<summary>Build diagnostics</summary>
+
+The Gufo Nix build completed with 759 compiler and linker warning instances. The categories were unused code, parameters and results (284), field initialization (228), signed comparisons (155), compiler dialect and pragma compatibility (69), missed loop unrolling (12), switch cases (4), possible dangling references (3), class memory access (2), possible uninitialized state (1) and ambiguous declaration syntax (1). The three reference warnings occurred in the artifact validator and the uninitialized-state warning in voice activity detection. CMake also reported unused packaging variables. Nix reported offline mode and the temporary engine input override.
+
+The isolated IQ build emitted 212 compiler and linker warning instances across unused code and parameters (75), initializers (45), signed comparisons (38), dialect compatibility (36), missed loop unrolling (12) and switch cases (6). Gufo also reported the local source's unreviewed registry status and unavailable registry lookup during the offline build. The subsequent failure occurred during adapter registration at startup.
+
+</details>
+
 ## November 29 Gufo Inkling 2 Mini
 
 Gufo 0.37.0 served the stock Unsloth UD-Q4_K_XL on the Radeon 8060S with one slot, balanced power and 262,144 configured tokens. The target, DSpark drafter and separate BF16 projector passed SHA-256 verification. Timings below are single local requests at temperature zero and reasoning effort `none`. Readiness is wall time from invoking the launcher until `--wait` returned. [Profile and pinned files](weight-profiles.md#gufo-inkling-2-mini)
@@ -15,7 +44,7 @@ Across the two launches, system VRAM before / ready / after stop was 0.426 / 0.4
 
 ### Adapter comparison
 
-**AtomicChat is the adapter pick for this profile.** It matches the stock file’s architecture and target matrix dimensions, has the lowest measured neutral-text drift in the cited comparison and has published quality results at both low and high reasoning effort. Its 43,805,184-byte GGUF is stored separately under `/home/bogdan/models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf`. Revision `08c8d66f208fc48bb0d801cd5374e38fc691cfd3`, verified SHA-256 `42914b85c874e7fe249e93f0ac6e8abf08dc0bdf32aa1ec46c72714e64808f12`. The adapter is outside the launch manifest. Stock Gufo and the local Qwen LoRA fork cannot serve an Inkling adapter. [Publisher files and evaluation](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/tree/08c8d66f208fc48bb0d801cd5374e38fc691cfd3)
+**AtomicChat is the adapter pick for this profile.** It matches the stock file’s architecture and target matrix dimensions, has the lowest measured neutral-text drift in the cited comparison and has published quality results at both low and high reasoning effort. Its 43,805,184-byte GGUF is stored separately under `/home/bogdan/models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf`. Revision `08c8d66f208fc48bb0d801cd5374e38fc691cfd3`, verified SHA-256 `42914b85c874e7fe249e93f0ac6e8abf08dc0bdf32aa1ec46c72714e64808f12`. On November 29 the adapter was outside the launch manifest. Stock Gufo and the then-pinned Qwen LoRA fork could not serve it. [Publisher files and evaluation](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/tree/08c8d66f208fc48bb0d801cd5374e38fc691cfd3)
 
 A Podman inspection with gguf-py found `general.architecture=inkling2_loop`, rank 1, alpha 1 (stored as `adapter.lora_alpha`), and 98 F32 tensors in 49 A/B pairs. For each of the 24 physical blocks there is a `blk.N.attn_output.weight` pair and a `blk.N.ffn_down_exps.weight` pair spanning 128 experts. The last pair targets `token_embd.weight`. Each name has a `.lora_a` and `.lora_b` suffix. All 49 targets matched the pinned base header. The publisher names Thinking Machines’ base and validates the edit on its own conversion. Its metadata does not establish the exact source checkpoint commit used for both conversions.
 
@@ -205,7 +234,7 @@ Loading with an adapter left about 0.7 to 0.8 GiB more resident memory in the Gu
 
 ## November 21: Gufo LoRA merged at load
 
-The `lora` profile now serves the stock UD-Q4_K_XL shards with the Huihui v2 adapter merged while they load, instead of a merged copy on disk. Stock Gufo 0.35.0 has no adapter loading for this model, so the profile runs a local build of the Gufo fork at `452c7c0da851a152377e39718ed681890a29e5f1` (upstream `c3018d64` plus one commit), image `localhost/strix-halo-inference/gufo-fork` at digest `sha256:9b112ab4d5705c7b7bb38849dfd7ce6ac1e1929dc282cb3cacb2b8fa784d8d84`. `default`, `iq4-xs` and `iq4-xs-lora` still run the pinned upstream image. [Build, behavior and results](weight-profiles.md#lora-merged-at-load)
+The `lora` profile now serves the stock UD-Q4_K_XL shards with the Huihui v2 adapter merged while they load, instead of a merged copy on disk. Stock Gufo 0.35.0 has no adapter loading for this model, so the profile runs a local build of the Gufo fork at `452c7c0da851a152377e39718ed681890a29e5f1` (upstream `c3018d64` plus one commit), image `localhost/strix-halo-inference/gufo-fork` at digest `sha256:9b112ab4d5705c7b7bb38849dfd7ce6ac1e1929dc282cb3cacb2b8fa784d8d84`. `default`, `iq4-xs` and `iq4-xs-lora` still run the pinned upstream image. [Build, behavior and results](weight-profiles.md#per-request-text-lora)
 
 `iq4-xs-lora` made the same move through the IQ extension: `GUFO_IQ_REVISION` is now `3f8a1a53362896672d2b6981c9027e8372bd30d3` (version 0.3.0, a fork of the extension that merges adapters at load), installed into the pinned image, and the profile serves the stock UD-IQ4_XS shards plus the adapter. Its 12 Q6_K `attn_output` tensors are stored as Q8_0 after the merge, so its weights differ slightly from the earlier merged copy. Both IQ profiles passed verification, readiness, smoke and `tests/live.py` on the new module. [Details and results](weight-profiles.md#iq4-xs-lora-merged-at-load-by-the-iq-extension)
 
