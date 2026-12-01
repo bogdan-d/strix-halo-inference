@@ -97,6 +97,14 @@ Restart the dashboard helper after changing the catalog, and refresh the page. M
 
 A profile does not add engine compatibility. In particular, Gufo 0.37.0's stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
 
+### Unused files kept on disk
+
+No profile references these files under `/home/bogdan/models`. They are kept for now and can be deleted without affecting any launch.
+
+- `unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf` (0.5 GB): the Inkling DSpark drafter, replaced by DFlash2 on December 2.
+- `qwen38-flash-next-drafter-r2.hgn` in `peonist-ai/halogen-qwen3.8-flash-next` and `Quat3rnion/halogen-qwen3.8-flash-next-v2-abliterated` (2.9 GB together): Halogen's non-HT4 drafter, which it loads only when the pinned HT4 file is missing.
+- `huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF/patch-unsloth` (3.4 GB): huihui's patch tool, used to build the retired abliterated Gufo profiles.
+
 ## Gufo Inkling 2 Mini
 
 The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It drafts with incoai's DFlash2, which upstream Gufo added after its 0.38.1 release, so the profile runs the fork image until a release ships it. Requests without an adapter decode as on upstream main. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, install the checked-in [Pi fragments](pi.md), which register `gufo/inkling-2-mini` and its `-vision` variant. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
