@@ -1,5 +1,20 @@
 # Engine updates
 
+## December 2 Inkling 2 Mini DFlash2
+
+Upstream Gufo added incoai's DFlash2 drafter for Inkling 2 Mini in #1527, after the 0.38.1 release. I rebased the LoRA PR stack onto upstream main `1fefd8ff` and repinned the fork to `ef8c4c50ee868f4189fe23f92a70ad0ea8c10ad7` with image digest `sha256:5f1106588c695b43d07512972b3c5deb1adedbab3bde378db47a0cb19f278547`. Both Inkling profiles now draft with the pinned 300,207,584-byte `Inkling-2-Mini-DFlash2-Q4_K_M.gguf` on that image. The stock profile carries no adapter. The extension API floors stay at 0.3.65. A GPU oracle on the rebased stack matched DFlash2 with the AtomicChat adapter against adapted autoregressive decoding on 32 greedy and 32 sampled tokens, with neural drafts accepted in both. Stock DFlash2 matched an upstream build on the same tokens.
+
+Four greedy chat prompts at reasoning effort `none`, up to 500 tokens each, one session, balanced power. The DSpark column ran the earlier Q8_0 drafter on the same image. Stock output lengths matched across both drafters.
+
+| Profile and selection | Drafter | Geometric mean decode | Accepted / drafted |
+| --- | --- | --- | --- |
+| `inkling-2-mini` | DSpark | 71.5 tok/s | 904 / 1,304 |
+| `inkling-2-mini` | DFlash2 | 83.7 tok/s | 1,109 / 1,659 |
+| `inkling-2-mini-lora`, adapter at scale 1 | DFlash2 | 87.9 tok/s | 1,121 / 1,528 |
+| `inkling-2-mini-lora`, `"scale":0` | DFlash2 | 84.0 tok/s | not recorded |
+
+Both profiles reached readiness in about 15 s with a 262,144-token window. The LoRA profile passed the live conversation, forced and streamed tool call (five argument fragments), client disconnect and follow-up generation checks. With `VISION=on`, the stock profile answered `Red` for a solid red image through `inkling-2-mini-vision`. Host GTT returned to about 1.0 GB after each stop. Peak NVMe composite temperature at launch was 44.85 °C. Host swap held 6.7 GiB from the earlier builds. Long contexts and Pi were outside these checks.
+
 ## November 30 Gufo per-request text LoRA
 
 The local Gufo 0.38.1 image pins `lora/flash-next` at `966f472df1d55619ca3d61e95482583b06a4de3c` and image digest `sha256:dfba3378e9b34a2d12c2f31bc54295d34c9658535ae5f36c9387b7e902daee00`. The build used the existing toolboxes and Nix pins with networking disabled. The engine commit is unpublished. Later the same day I rebased the stack onto upstream `9620caed` (two commits after 0.38.1), raised the manifests’ API floor to 0.3.61 and repinned to `ad2139e59fdbefe5372824f6ac4bf9cb5d2e2c59` with image digest `sha256:9398dbbbbf25e85f902e0f9a04b111b735cd200c54225b72396dabb9cf47e489`, published on the fork’s `lora/flash-next` branch. On December 1 I rebased the stack onto upstream `d9eeae9e`, which moved serving to `src/serving` and added three extension API records (floors now 0.3.65), and repinned to `7e083b60515607c3dc0f26a623a1002fbf558c57` with image digest `sha256:8695c290c1c48f0ca4f83afec503cd8bf389919e07d898eebea0d13aa2141d60`. On it, `inkling-2-mini-lora` reported the adapter at scale 1, omitting `lora` matched scale 1 on a 32-token greedy completion, scale 0 diverged after 12 tokens, and host GTT returned to 0.93 GB after stop. The launcher registers each built-in adapter at scale 1. [Request syntax and build instructions](weight-profiles.md#per-request-text-lora)

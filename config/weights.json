@@ -53,7 +53,8 @@
       "mtp": "unsloth/Qwen3.8-Flash-Next-GGUF/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
       "adapter": "nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf",
       "manifest": "weights/gufo-lora.tsv",
-      "projector_manifest": "weights/gufo-flash-next-projector.tsv"
+      "projector_manifest": "weights/gufo-flash-next-projector.tsv",
+      "fork": true
     },
     "iq4-xs-lora": {
       "label": "Huihui v2 LoRA \u00b7 UD-IQ4_XS",
@@ -72,25 +73,27 @@
       "dflash": "z-lab/Qwen3.8-27B-DFlash2-GGUF/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
       "adapter": "nchapman/Qwen3.8-27B-Heretic-LoRA/Qwen3.8-27B-Heretic-LoRA.gguf",
       "manifest": "weights/gufo-27b-heretic.tsv",
-      "projector_manifest": "weights/gufo-27b-projector.tsv"
+      "projector_manifest": "weights/gufo-27b-projector.tsv",
+      "fork": true
     },
     "inkling-2-mini": {
       "label": "Inkling 2 Mini \u00b7 UD-Q4_K_XL",
       "served_model": "inkling-2-mini",
       "model": "unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_XL.gguf",
-      "directory": "unsloth/Inkling-2-Mini-GGUF",
-      "dspark": "unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf",
+      "dflash": "gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf",
       "manifest": "weights/gufo-inkling-2-mini.tsv",
-      "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv"
+      "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv",
+      "fork": true
     },
     "inkling-2-mini-lora": {
       "label": "Inkling 2 Mini AtomicChat LoRA \u00b7 UD-Q4_K_XL",
       "served_model": "inkling-2-mini",
       "model": "unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_XL.gguf",
-      "dspark": "unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf",
+      "dflash": "gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf",
       "manifest": "weights/gufo-inkling-2-mini-lora.tsv",
       "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv",
-      "adapter": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
+      "adapter": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf",
+      "fork": true
     }
   },
   "strixite": {

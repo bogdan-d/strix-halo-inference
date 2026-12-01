@@ -23,7 +23,7 @@ def profiles(engine: str) -> dict:
     for name, entry in entries.items():
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name):
             raise ValueError(f'Invalid weight profile: {name}')
-        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'dspark', 'adapter', 'projector_manifest'):
+        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'projector_manifest'):
             if entry.get(key):
                 relative(entry[key])
         if not entry.get('model') or not entry.get('manifest'):
@@ -32,8 +32,13 @@ def profiles(engine: str) -> dict:
             raise ValueError(f'Unsupported extension for {engine}/{name}')
         if entry.get('adapter') and engine != 'gufo':
             raise ValueError(f'Unsupported adapter for {engine}/{name}')
-        heads = [key for key in ('mtp', 'dflash', 'dspark') if entry.get(key)]
-        if len(heads) > 1 or (engine != 'gufo' and any(key in heads for key in ('dflash', 'dspark'))):
+        # Built-in providers need the fork for per-request LoRA; the IQ extension merges its adapter on the stock image.
+        if 'fork' in entry and (engine != 'gufo' or entry['fork'] is not True or entry.get('extension')):
+            raise ValueError(f'Invalid fork selection for {engine}/{name}')
+        if entry.get('adapter') and not entry.get('extension') and not entry.get('fork'):
+            raise ValueError(f'Adapter needs the Gufo fork image: {name}')
+        heads = [key for key in ('mtp', 'dflash') if entry.get(key)]
+        if len(heads) > 1 or (engine != 'gufo' and 'dflash' in heads):
             raise ValueError(f'Draft heads require a Gufo profile with a single drafting method: {name}')
         if 'served_model' in entry and (engine not in ('halogen', 'gufo') or not isinstance(entry['served_model'], str)
                                         or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', entry['served_model'])):
@@ -130,7 +135,7 @@ if __name__ == '__main__':
                 print(entry.get('served_model', 'halogen-qwen3.8-flash-next' if engine == 'halogen' else 'qwen3.8-flash-next'))
                 print(entry.get('context', 262144))
                 print(projector)
-                print(entry.get('dspark', ''))
+                print('fork' if entry.get('fork') else '')
             elif action == 'projector':
                 if not entry.get('projector_manifest'):
                     raise ValueError(f'Image input is unqualified for {engine}/{args[0]}.')

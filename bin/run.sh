@@ -106,12 +106,11 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
 fi
 SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION")"
 mapfile -t WEIGHT_PATHS <<<"$SELECTION"
-# Built-in providers select LoRA per request. The external IQ provider merges at load on the stock image.
 ADAPTER="${WEIGHT_PATHS[3]:-}"
 DFLASH_MODEL="${WEIGHT_PATHS[4]}"
 SERVED_MODEL="${WEIGHT_PATHS[5]}"
 MAX_CONTEXT="${WEIGHT_PATHS[6]}"
-if [[ -n "$ADAPTER" && -z "${WEIGHT_PATHS[2]:-}" ]]; then
+if [[ -n "${WEIGHT_PATHS[8]:-}" ]]; then
   IMAGE="$GUFO_FORK_IMAGE"
   podman image exists "$IMAGE" || { echo "Local Gufo fork image missing: $IMAGE. Build it with bin/gufo-fork.sh (docs/weight-profiles.md)." >&2; exit 1; }
 fi
@@ -217,8 +216,6 @@ elif [[ "$ENGINE" == gufo ]]; then
   fi
   if [[ "$SPECULATIVE" == off ]]; then
     ARGS+=(--speculative off)
-  elif [[ -n "${WEIGHT_PATHS[8]:-}" ]]; then
-    ARGS+=(--speculative dspark --dspark-model "/models/${WEIGHT_PATHS[8]}")
   elif [[ -n "$DFLASH_MODEL" ]]; then
     ARGS+=(--speculative dflash2 --dflash-model "/models/$DFLASH_MODEL")
   else

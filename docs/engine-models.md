@@ -64,7 +64,7 @@ Gufo identified single images and their order on this host on November 24, 2026.
 
 | Model | Weights | Use | Provisioned |
 |---|---|---|---|
-| Inkling 2 Mini | Unsloth UD-Q4_K_XL, Q8_0 DSpark drafter, optional BF16 vision projector | Text and images | `inkling-2-mini` and `inkling-2-mini-lora` (AtomicChat), both at 262,144 tokens. [Provisioning](weight-profiles.md#gufo-inkling-2-mini) |
+| Inkling 2 Mini | Unsloth UD-Q4_K_XL, DFlash2 Q4_K_M drafter, optional BF16 vision projector | Text and images | `inkling-2-mini` and `inkling-2-mini-lora` (AtomicChat), both at 262,144 tokens. [Provisioning](weight-profiles.md#gufo-inkling-2-mini) |
 | Qwen3.8 Flash-Next | unsloth `UD-Q4_K_XL` GGUF, four shards; optional shared Q8_0 MTP head and BF16 vision projector | Text and images | Images validated with and without MTP on stock and LoRA Q4_K_XL and both IQ4_XS extension profiles |
 | Qwen3.8 27B | unsloth `UD-Q4_K_XL` (16.45 GiB) or `UD-Q8_K_XL` (29.30 GiB) GGUF; optional z-lab DFlash2 draft | Dense text and images | `27b-heretic` serves text with UD-Q4_K_XL, the Heretic adapter and DFlash2 at 128K. Optional BF16 projector for images |
 | DeepSeek V4 Flash | antirez `deepseek-v4-gguf`, mixed IQ2/Q2/Q8, 80.76 GiB | Text, with optional DSpark speculation | No |

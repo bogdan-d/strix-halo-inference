@@ -299,7 +299,7 @@ else:
     assert not any("/extensions" in arg or "GUFO_EXTENSIONS_DIR" in arg for arg in launch)
     pins = temp / "config/pins.env"
     original_pins = pins.read_text()
-    # A profile naming an adapter serves the stock weights from the local fork image and passes the adapter.
+    # Profiles marked fork run the local fork image; adapter profiles also pass the adapter.
     fork = next(line.split("=", 1)[1] for line in original_pins.splitlines() if line.startswith("GUFO_FORK_IMAGE="))
     assert fork not in launch and "--lora" not in launch
     calls.unlink()
@@ -313,11 +313,12 @@ else:
         result = run("gufo", "start", "--weights", "inkling-2-mini", SPECULATIVE=mode)
         assert result.returncode == 0, result
         launch = next(call for call in recorded() if call[0] == "run")
-        assert launch[launch.index("--speculative") + 1] == ("dspark" if mode == "on" else "off")
+        assert fork in launch and "--lora" not in launch
+        assert launch[launch.index("--speculative") + 1] == ("dflash2" if mode == "on" else "off")
         if mode == "on":
-            assert launch[launch.index("--dspark-model") + 1] == "/models/unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf"
+            assert launch[launch.index("--dflash-model") + 1] == "/models/gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf"
         else:
-            assert "--dspark-model" not in launch
+            assert "--dflash-model" not in launch
         calls.unlink()
 
     result = run("gufo", "start", "--weights", "inkling-2-mini-lora", VISION="on")
@@ -325,7 +326,8 @@ else:
     launch = next(call for call in recorded() if call[0] == "run")
     assert fork in launch and "--lora-init-without-apply" not in launch
     assert launch[launch.index("--lora") + 1] == "/models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
-    assert launch[launch.index("--speculative") + 1] == "dspark"
+    assert launch[launch.index("--speculative") + 1] == "dflash2"
+    assert launch[launch.index("--dflash-model") + 1] == "/models/gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf"
     assert "io.strix-halo-inference.pi-model=inkling-2-mini-vision" in launch
     assert launch[launch.index("--mmproj") + 1] == "/models/unsloth/Inkling-2-Mini-GGUF/vision/mmproj-BF16.gguf"
     calls.unlink()
