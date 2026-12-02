@@ -29,7 +29,7 @@ The install emitted 212 compiler and linker warnings. These covered unused code 
 
 The Samsung 990 PRO enumerated as `nvme1`. Its hwmon directory was mounted read-only at `/run/gufo-nvme0` for the thermal gate before each of the five launches. Composite temperatures ranged from 36.85 to 49.85 °C. All launches printed the non-crun supplementary-group notice and the 2 GiB prompt-cache warning. The cache covers 67,247 Flash-Next tokens or 57,559 Inkling tokens at the configured 262,144-token capacity. The two deliberate disconnects produced the expected cancellation warnings. Host swap grew from 0.01 to 5.51 GiB during the default profile check while the extension build was active and stood at 3.89 GiB after the last stop. The timed Inkling run used a paused build and a fresh text server.
 
-The launcher, weight-manifest and updater suites passed in Podman. Both live suites passed. All engines were stopped and the temporary prompt caches were removed. The previous 0.37.0 image and its extension store remain available for rollback. Near-capacity prompts, Pi and the separate engine fork profiles were outside this release check.
+The launcher, weight-manifest and updater suites passed in Podman. Both live suites passed. All engines were stopped and the temporary prompt caches were removed. The previous 0.37.0 image and its extension store were removed on December 3; rolling back means pulling the 0.37.0 digest and rebuilding the module at `5e262be`. Near-capacity prompts, Pi and the separate engine fork profiles were outside this release check.
 
 ## December 2 Inkling 2 Mini DFlash2
 
