@@ -1,28 +1,30 @@
 # Gufo memory, smaller quants and extensions
 
-The launcher pins Gufo 0.37.0 and Unsloth UD 3.1 `UD-Q4_K_XL` at revision `d96201194f103c906994f283f504209dc8d2a10c`. The `flash_next_iq` extension was rebuilt against API 0.3.47 for this image on November 27. See the [profile checks](engine-updates.md#november-27-update) and [LoRA profiles](weight-profiles.md). Community numbers below are the publishers' claims, not local measurements, unless marked as measured here.
+Gufo 0.39.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-3-gufo-0390) · [Weight profiles](weight-profiles.md)
 
 ## IQ4_XS profiles on this host
 
 The `iq4-xs` weight profile selects pinned UD 3.1 shards and the existing shared Q8_0 MTP head; `iq4-xs-lora` serves the same shards with the Huihui v2 adapter [merged at load by the module](weight-profiles.md#iq4-xs-lora-merged-at-load-by-the-iq-extension). Its n-gram shard is a reflink of the already verified Q4_K_XL shard. Download with `bin/models.sh download gufo iq4-xs`. Registry PR #11 was still open and unreviewed when rechecked on November 15. The user explicitly approved its pinned native source at `9ce08cef17151aca3751ea2528765902054c54c4` (version 0.2.0), and installation into the pinned Gufo image succeeded. On November 21 the user approved moving the pin to `3f8a1a53362896672d2b6981c9027e8372bd30d3` (version 0.3.0) from the fork [bogdan-d/flash-next-iq-gufo-extension](https://github.com/bogdan-d/flash-next-iq-gufo-extension/tree/feat/lora), which adds adapter merging; it was installed into the same image and both IQ profiles passed the launcher checks again. The 0.2.0 store remains beside the new one. Gufo reports `[installed, ready]`. Stock IQ4_XS passed rootless loading, short API/lifecycle checks and four sandboxed Pi coding runs at native 256K with one session. The original patched copy passed the same checks, answered all five probes stock refused, and preserved exact tool identifiers. Allocation is 72.64 GiB, about 16.49 GiB below Q4_K_XL’s 89.12 GiB. The full record is in [engine updates](engine-updates.md#november-15-gufo-iq4-xs-extension-trial).
 
-Both IQ profiles use the fork at `5e262be` (module version 0.3.0). It keeps Q6_K prefill arithmetic consistent when a cache hit leaves eight or fewer tokens to process. To provision another host, extract this revision as `SOURCE` for the installation command below. [Pinned extension source](https://github.com/bogdan-d/flash-next-iq-gufo-extension/commit/5e262be42bc51202610899bfe32c22aad4b573b7)
+Both IQ profiles use the local extension fork at `GUFO_IQ_REVISION` in [config/pins.env](../config/pins.env). This revision retains the short-prefill replay fix and uses Gufo’s SHA-256 API to fingerprint the projector. The release SDK supplies the headers and implementation. The pinned commit is published on the fork's `feat/lora` branch.
 
-On November 30, `5e262be` built from source against the local 0.38.1 fork at `966f472d` and listed as installed and ready. Starting IQ4_XS with the Huihui adapter then failed during model load with `runner does not support text LoRA`. The extension implements the earlier load-time merge. Keep both IQ profiles on upstream 0.37.0 with its existing image-specific module. Use `iq4-xs-lora` for Huihui or `iq4-xs` for stock. Moving the adapter profile to the fork requires implementing its text LoRA runner interface in the extension. [Launcher checks](engine-updates.md#november-30-gufo-per-request-text-lora)
+On November 30, `5e262be` built from source against the local 0.38.1 fork at `966f472d` and listed as installed and ready. Starting IQ4_XS with the Huihui adapter then failed during model load with `runner does not support text LoRA`. The extension implements the earlier load-time merge. Both profiles used upstream 0.37.0 at that time. Use `iq4-xs-lora` for Huihui or `iq4-xs` for stock. Moving the adapter profile to the fork requires implementing its text LoRA runner interface in the extension. [Launcher checks](engine-updates.md#november-30-gufo-per-request-text-lora)
 
 The launcher mounts the extension store read-only only for profiles declaring `"extension": "flash_next_iq"`. The store is under `CACHE_ROOT/gufo-extensions/IMAGE_SHA256/SOURCE_REVISION`, separate from prompt caches, so cache clearing cannot remove the module and an engine image update requires a fresh installation: after every Gufo image update, rerun the install command below with the new `GUFO_IMAGE`. `python bin/weights.py gufo extension iq4-xs` prints its host path. Missing installations disable the profile in the dashboard and fail before container creation. Gufo additionally checks its own module build identity when loading.
 
 Build the inspected, approved local source using the pinned `GUFO_IMAGE`, rootless `--userns=keep-id:uid=1000,gid=1000`, `--network none`, a read-only container filesystem and source mount, a temporary executable `/tmp`, and only the extension store writable on the host. Run `gufo extension install /src --yes`, then `gufo extension list` using the same store; retain the build log and confirm `flash_next_iq 0.3.0` is ready. No custom engine image or host installation is required. Inference keeps the launcher's existing GPU permissions and localhost endpoint. If weight upload fails under rootless Podman, stop and report; do not switch to root or relax security settings.
 
-The installation used this command with `SOURCE` pointing to the extracted pinned checkout outside Git (`git archive` of the pinned revision). The `CPATH` below points to the OpenSSL development headers in the pinned 0.37.0 image. Recheck that path after changing the Gufo image.
+From the inference checkout, export the pinned source into a temporary directory, then build and list the module offline.
 
 ```bash
+set -eo pipefail
 source config/pins.env
+SOURCE="$(mktemp -d)"
+git -C ../flash-next-iq-gufo-extension archive "$GUFO_IQ_REVISION" | tar -xf - -C "$SOURCE"
 STORE="$(python bin/weights.py gufo extension iq4-xs)"
 mkdir -p -- "$STORE"
 podman run --rm --network none --read-only --tmpfs /tmp:rw,exec,size=16g \
   --userns=keep-id:uid=1000,gid=1000 \
-  --env CPATH=/nix/store/wps4g7kaj73d2zs53a5cfimw1bnb3c99-openssl-3.5.9-dev/include \
   --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/cache \
   --volume "$SOURCE:/src:ro" --volume "$STORE:/extensions:rw" \
   --env GUFO_EXTENSIONS_DIR=/extensions "$GUFO_IMAGE" \
@@ -51,7 +53,7 @@ The weights alone are 76.9 GiB, so the floor is near 80 GiB. Halogen 0.20.4 rese
 
 ## Smaller Flash-Next quants
 
-Stock Gufo 0.37.0 loads Flash-Next experts only as Q4_K, Q5_K, Q6_K, Q5_1 or Q8_0, and the per-layer n-gram table only as IQ4_NL, Q8_0 or BF16 ([`weights.cpp`](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/qwen38_flash_next/weights.cpp)). `UD-Q4_K_XL` with its bundled IQ4_NL table is therefore the smallest file it accepts. The maintainers declined sub-4-bit support in core ([#1220](https://github.com/gufo-org/gufo/issues/1220), not planned) and point to community extensions; [#454](https://github.com/gufo-org/gufo/issues/454) remains open.
+Stock Gufo 0.39.0 loads Flash-Next experts only as Q4_K, Q5_K, Q6_K, Q5_1 or Q8_0, and the per-layer n-gram table only as IQ4_NL, Q8_0 or BF16 ([`weights.cpp`](https://github.com/gufo-org/gufo/blob/v0.39.0/src/models/qwen38_flash_next/weights.cpp)). `UD-Q4_K_XL` with its bundled IQ4_NL table is therefore the smallest file it accepts. The maintainers declined sub-4-bit support in core ([#1220](https://github.com/gufo-org/gufo/issues/1220), not planned) and point to community extensions; [#454](https://github.com/gufo-org/gufo/issues/454) remains open.
 
 Tensor formats read from the GGUF headers with HTTP range requests, at Unsloth revision `f5d175de2cf7` (UD 3.1). Sizes are GiB.
 
@@ -95,7 +97,7 @@ For an abliterated model on route 1, see [abliterated builds](abliterated-models
 
 ## Extensions
 
-Gufo extensions add models or quantizations as native code built into Gufo. An extension builds only against a host in the same extension API minor series: Gufo 0.37.0 reports API 0.3.47, so extensions declaring `>= 0.2.x` or older need Gufo 0.33.0 or earlier ([versioning](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/extension-api.md#versions)). The [reviewed registry](https://github.com/gufo-org/gufo-extension) lists extensions whose exact source revisions a maintainer reviewed for malicious or careless code; it does not vouch for quality or speed, and an installed extension runs native code with the user's permissions. Other sources install with a warning.
+Gufo extensions add models or quantizations as native code built into Gufo. An extension builds only against a host in the same extension API minor series: Gufo 0.39.0 reports API 0.3.65, so extensions declaring `>= 0.2.x` or older need Gufo 0.33.0 or earlier ([versioning](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/extension-api.md#versions)). The [reviewed registry](https://github.com/gufo-org/gufo-extension) lists extensions whose exact source revisions a maintainer reviewed for malicious or careless code; it does not vouch for quality or speed, and an installed extension runs native code with the user's permissions. Other sources install with a warning.
 
 Found on GitHub on November 15, 2026. API versions are from each repository's `extension.json` on its default branch.
 

@@ -301,7 +301,8 @@ else:
     original_pins = pins.read_text()
     # Profiles marked fork run the local fork image; adapter profiles also pass the adapter.
     fork = next(line.split("=", 1)[1] for line in original_pins.splitlines() if line.startswith("GUFO_FORK_IMAGE="))
-    assert fork not in launch and "--lora" not in launch
+    release = next(line.split("=", 1)[1] for line in original_pins.splitlines() if line.startswith("GUFO_IMAGE="))
+    assert release in launch and "--lora" not in launch
     calls.unlink()
     assert run("gufo", "start", "--weights", "lora").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
@@ -313,7 +314,7 @@ else:
         result = run("gufo", "start", "--weights", "inkling-2-mini", SPECULATIVE=mode)
         assert result.returncode == 0, result
         launch = next(call for call in recorded() if call[0] == "run")
-        assert fork in launch and "--lora" not in launch
+        assert release in launch and "--lora" not in launch
         assert launch[launch.index("--speculative") + 1] == ("dflash2" if mode == "on" else "off")
         if mode == "on":
             assert launch[launch.index("--dflash-model") + 1] == "/models/gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf"
@@ -366,6 +367,11 @@ else:
     assert result.returncode == 1 and "bin/gufo-fork.sh" in result.stderr, result
     assert not any(call[0] == "run" for call in recorded())
     pins.write_text(original_pins.replace("GUFO_IMAGE=", "OLD_GUFO_IMAGE=") + "\nGUFO_IMAGE=example@sha256:" + "f" * 64 + "\n")
+    calls.unlink()
+    result = run("gufo", "start", "--weights", "iq4-xs")
+    assert result.returncode == 1 and "IQ extension missing" in result.stderr
+    assert not any(call[0] == "run" for call in recorded())
+    pins.write_text(original_pins.replace("GUFO_IQ_REVISION=", "OLD_GUFO_IQ_REVISION=") + "\nGUFO_IQ_REVISION=" + "0" * 40 + "\n")
     calls.unlink()
     result = run("gufo", "start", "--weights", "iq4-xs")
     assert result.returncode == 1 and "IQ extension missing" in result.stderr

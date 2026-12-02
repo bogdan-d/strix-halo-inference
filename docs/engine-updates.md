@@ -1,5 +1,36 @@
 # Engine updates
 
+## December 3 Gufo 0.39.0
+
+Gufo 0.39.0 at `ca42c176` ships Inkling DFlash2. The release image is `ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:c4579d8353bbcc9a310d662aa4e2c0c4003899163dc3cd72c54ef3ad4b00139d`. Stock Inkling now uses it alongside the three release-image Flash-Next profiles. The three built-in LoRA profiles continue to use fork `ef8c4c50`. The release moves `gufo model` and `gufo extension` to Rust. The launcher's existing serving flags worked with the new image. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.39.0)
+
+For both IQ4_XS profiles, the pinned extension commit is [`795b3fca18cd09552ce303fce2848569a569a96d`](https://github.com/bogdan-d/flash-next-iq-gufo-extension/commit/795b3fca18cd09552ce303fce2848569a569a96d). Its vendored kernels use the SDK’s GGUF reader for quantization geometry. Its vision encoder uses the SDK logging header and Gufo’s Rust-backed SHA-256 implementation for projector identity. The offline build uses only the 0.39.0 image and the pinned extension source. [Provision the IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host)
+
+Each launch used one session configured for 262,144 tokens and its default drafter. Readiness is wall time from launch through the successful readiness probe. GTT is host-wide and includes other GPU users.
+
+| Profile | Ready | Generation and lifecycle | GTT before / ready / after stop (GiB) |
+| --- | ---: | --- | --- |
+| `default` | 73 s | `ready`, conversation recall, forced and streamed tools (4 argument fragments), disconnect and follow-up | 1.44 / 85.31 / 1.45 |
+| `iq4-xs` | 52 s | `ready` with MTP and the release-specific module | 1.53 / 74.13 / 1.46 |
+| `iq4-xs-lora`, vision on | 52 s | `ready` and red image. Merged 96 Huihui tensors at scale 1 in 4.70 s | 1.46 / 74.16 / 1.47 |
+| `inkling-2-mini` | 13 s | `ready`, conversation recall, forced and streamed tools (5 argument fragments), disconnect and follow-up | 1.44 / 29.55 / 1.45 |
+| `inkling-2-mini`, vision on | 14 s | Identified a solid red image through `inkling-2-mini-vision` | 1.45 / 31.20 / 1.50 |
+
+Stock Inkling repeated the December 2 four-prompt benchmark at temperature zero, reasoning effort `none`, 500 tokens maximum per request and balanced power. The release averaged **83.6 tok/s** geometrically against **83.7 tok/s** on the fork. Draft acceptance was **1,098 / 1,594 (68.9%)** on the release and **1,109 / 1,659 (66.8%)** on the fork. Each value comes from one run of the four prompts.
+
+| Prompt | Generated tokens | Decode (tok/s) | Accepted / drafted |
+| --- | ---: | ---: | ---: |
+| Refrigerator explanation | 500 | 67.0 | 265 / 457 |
+| ISO 8601 parser and tests | 500 | 82.3 | 321 / 442 |
+| Italian translation | 209 | 86.0 | 143 / 212 |
+| Arithmetic and square root | 500 | 102.9 | 369 / 483 |
+
+The install emitted 212 compiler and linker warnings. These covered unused code or parameters (75), missing initializers (45), signed comparisons (38), dialect or pragma compatibility (36), missed loop unrolling (12) and switch cases (6). Gufo warned once that the local source was unreviewed and once that the offline extension list could not fetch the registry. The installed module listed as ready. Its dynamic dependencies and undefined symbols contained no OpenSSL or EVP references.
+
+The Samsung 990 PRO enumerated as `nvme1`. Its hwmon directory was mounted read-only at `/run/gufo-nvme0` for the thermal gate before each of the five launches. Composite temperatures ranged from 36.85 to 49.85 °C. All launches printed the non-crun supplementary-group notice and the 2 GiB prompt-cache warning. The cache covers 67,247 Flash-Next tokens or 57,559 Inkling tokens at the configured 262,144-token capacity. The two deliberate disconnects produced the expected cancellation warnings. Host swap grew from 0.01 to 5.51 GiB during the default profile check while the extension build was active and stood at 3.89 GiB after the last stop. The timed Inkling run used a paused build and a fresh text server.
+
+The launcher, weight-manifest and updater suites passed in Podman. Both live suites passed. All engines were stopped and the temporary prompt caches were removed. The previous 0.37.0 image and its extension store remain available for rollback. Near-capacity prompts, Pi and the separate engine fork profiles were outside this release check.
+
 ## December 2 Inkling 2 Mini DFlash2
 
 Upstream Gufo added incoai's DFlash2 drafter for Inkling 2 Mini in #1527, after the 0.38.1 release. I rebased the LoRA PR stack onto upstream main `1fefd8ff` and repinned the fork to `ef8c4c50ee868f4189fe23f92a70ad0ea8c10ad7` with image digest `sha256:5f1106588c695b43d07512972b3c5deb1adedbab3bde378db47a0cb19f278547`. Both Inkling profiles now draft with the pinned 300,207,584-byte `Inkling-2-Mini-DFlash2-Q4_K_M.gguf` on that image. The stock profile carries no adapter. The extension API floors stay at 0.3.65. A GPU oracle on the rebased stack matched DFlash2 with the AtomicChat adapter against adapted autoregressive decoding on 32 greedy and 32 sampled tokens, with neural drafts accepted in both. Stock DFlash2 matched an upstream build on the same tokens.

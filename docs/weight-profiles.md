@@ -57,14 +57,14 @@ bin/models.sh download gufo 27b-heretic --projector
 env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 ```
 
-| Profile | Image configuration permitted by the launcher | Evidence at the pin |
+| Profile | Image configuration permitted by the launcher | Sources and local checks |
 | --- | --- | --- |
-| `default` | Stock 0.37.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/models/qwen3.8-flash-next.md#images) |
+| `default` | Stock 0.39.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.39.0/docs/models/qwen3.8-flash-next.md#images) |
 | `lora` | Fork `ef8c4c50`, Huihui adapter, AR or MTP | [Local MTP and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
-| `inkling-2-mini` | Fork `ef8c4c50`, AR or DFlash2, BF16 projector | [Local DFlash2 and image checks](engine-updates.md#december-2-inkling-2-mini-dflash2) |
+| `inkling-2-mini` | Stock 0.39.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-3-gufo-0390) |
 | `inkling-2-mini-lora` | Fork `ef8c4c50`, AtomicChat adapter, AR or DFlash2 | [Local DFlash2 checks](engine-updates.md#december-2-inkling-2-mini-dflash2) |
 | `27b-heretic` | Fork `ef8c4c50`, Heretic adapter, AR or DFlash2 | [Local DFlash2 and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
-| `iq4-xs`, `iq4-xs-lora` | Stock 0.37.0 with IQ extension `5e262be`, AR or MTP | Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
+| `iq4-xs`, `iq4-xs-lora` | Stock 0.39.0 with the pinned IQ extension, AR or MTP | [0.39.0 profile checks](engine-updates.md#december-3-gufo-0390). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
 
@@ -95,7 +95,7 @@ Locally generated files have only the first three columns. A missing local file 
 
 Restart the dashboard helper after changing the catalog, and refresh the page. Missing or incomplete profiles stay visible but cannot be started. After provisioning, run full verification, health, a real generation and the engine's live lifecycle test before treating the profile as validated.
 
-A profile does not add engine compatibility. In particular, Gufo 0.37.0's stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
+A profile does not add engine compatibility. In particular, Gufo 0.39.0’s stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
 
 ### Unused files kept on disk
 
@@ -107,7 +107,7 @@ No profile references these files under `/home/bogdan/models`. They are kept for
 
 ## Gufo Inkling 2 Mini
 
-The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It drafts with incoai's DFlash2, which upstream Gufo added after its 0.38.1 release, so the profile runs the fork image until a release ships it. Requests without an adapter decode as on upstream main. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, install the checked-in [Pi fragments](pi.md), which register `gufo/inkling-2-mini` and its `-vision` variant. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
+The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It selects the 0.39.0 release image for incoai’s DFlash2 drafter. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, install the checked-in [Pi fragments](pi.md), which register `gufo/inkling-2-mini` and its `-vision` variant. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
 
 ```bash
 bin/models.sh download gufo inkling-2-mini
@@ -142,7 +142,7 @@ The `lora` (UD-Q4_K_XL) and `iq4-xs-lora` profiles apply the [2.3 MB Huihui v2 a
 
 ### Per-request text LoRA
 
-The `lora`, `27b-heretic` and `inkling-2-mini-lora` profiles start the local fork with `--lora /models/ADAPTER`. The stock `inkling-2-mini` profile uses the same image without an adapter. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. This also works with image input enabled.
+The `lora`, `27b-heretic` and `inkling-2-mini-lora` profiles start the local fork with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. This also works with image input enabled.
 
 Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
 
@@ -165,7 +165,7 @@ Before wiring, the loader's output was compared with the merged copy this profil
 
 ### `iq4-xs-lora`: merged at load by the IQ extension
 
-The profile names the stock UD-IQ4_XS shards, the shared MTP head, the adapter and `"extension": "flash_next_iq"`. Both IQ profiles load the module at `GUFO_IQ_REVISION` into the pinned upstream image. The fork's [pinned revision](https://github.com/bogdan-d/flash-next-iq-gufo-extension/commit/5e262be42bc51202610899bfe32c22aad4b573b7) includes load-time adapter merging, the [release of the pages a merge reads](engine-updates.md#november-22-gufo-lora-loaders-release-the-pages-they-read), and the [short-prefill cache replay fix](gufo-extensions.md#iq4_xs-profiles-on-this-host). After installing the module, start the adapter profile with the commands below.
+The profile names the stock UD-IQ4_XS shards, the shared MTP head, the adapter and `"extension": "flash_next_iq"`. Both IQ profiles load the module at `GUFO_IQ_REVISION` into the pinned upstream image. The [pinned extension revision](../config/pins.env) includes load-time adapter merging, the [release of the pages a merge reads](engine-updates.md#november-22-gufo-lora-loaders-release-the-pages-they-read), and the [short-prefill cache replay fix](gufo-extensions.md#iq4_xs-profiles-on-this-host). After installing the module, start the adapter profile with the commands below.
 
 ```bash
 bin/models.sh download gufo iq4-xs-lora

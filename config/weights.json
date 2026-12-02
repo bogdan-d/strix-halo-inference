@@ -82,8 +82,7 @@
       "model": "unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_XL.gguf",
       "dflash": "gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf",
       "manifest": "weights/gufo-inkling-2-mini.tsv",
-      "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv",
-      "fork": true
+      "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv"
     },
     "inkling-2-mini-lora": {
       "label": "Inkling 2 Mini AtomicChat LoRA \u00b7 UD-Q4_K_XL",
