@@ -1,8 +1,22 @@
 # Engine updates
 
+## December 3 Gufo text LoRA fork
+
+The three adapter profiles use local Gufo commit `053d0ee2aca5214902e5e7e760eddddaef5d00a2`, rebased onto upstream `f81a286a`. The fork image digest is `sha256:04b844660df6d2772f473be25cd9fdf05249c03afd641715a557740b1fbcfc26`. I rebuilt it with the existing toolboxes revision `d6fc237b`. [Fork build instructions](weight-profiles.md#per-request-text-lora)
+
+Each profile passed its readiness probe, registered one adapter at scale 1, generated `ready` and released GTT after stop. The Inkling profile also passed conversation recall, forced and streamed tool calls, disconnect and generation after cancellation. Both offline launcher test suites passed in Podman.
+
+| Profile | Ready | GTT before / ready / after stop (GiB) |
+| --- | ---: | ---: |
+| `inkling-2-mini-lora` | 27 s | 1.64 / 30.59 / 1.62 |
+| `27b-heretic` | 17 s | 1.62 / 24.33 / 1.62 |
+| `lora` | 91 s | 1.62 / 85.52 / 1.64 |
+
+GTT and swap are host-wide. The readiness checks recorded 8.26 GiB of swap for Inkling and 27B and 13.00 GiB for Flash-Next. CPU verification was active during these functional checks.
+
 ## December 3 Gufo 0.39.0
 
-Gufo 0.39.0 at `ca42c176` ships Inkling DFlash2. The release image is `ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:c4579d8353bbcc9a310d662aa4e2c0c4003899163dc3cd72c54ef3ad4b00139d`. Stock Inkling now uses it alongside the three release-image Flash-Next profiles. The three built-in LoRA profiles continue to use fork `ef8c4c50`. The release moves `gufo model` and `gufo extension` to Rust. The launcher's existing serving flags worked with the new image. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.39.0)
+Gufo 0.39.0 at `ca42c176` ships Inkling DFlash2. The release image is `ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:c4579d8353bbcc9a310d662aa4e2c0c4003899163dc3cd72c54ef3ad4b00139d`. Stock Inkling now uses it alongside the three release-image Flash-Next profiles. At release validation the three built-in LoRA profiles used fork `ef8c4c50`. The release moves `gufo model` and `gufo extension` to Rust. The launcher's existing serving flags worked with the new image. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.39.0)
 
 For both IQ4_XS profiles, the pinned extension commit is [`795b3fca18cd09552ce303fce2848569a569a96d`](https://github.com/bogdan-d/flash-next-iq-gufo-extension/commit/795b3fca18cd09552ce303fce2848569a569a96d). Its vendored kernels use the SDK’s GGUF reader for quantization geometry. Its vision encoder uses the SDK logging header and Gufo’s Rust-backed SHA-256 implementation for projector identity. The offline build uses only the 0.39.0 image and the pinned extension source. [Provision the IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host)
 

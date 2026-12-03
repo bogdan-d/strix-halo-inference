@@ -60,10 +60,10 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 | Profile | Image configuration permitted by the launcher | Sources and local checks |
 | --- | --- | --- |
 | `default` | Stock 0.39.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.39.0/docs/models/qwen3.8-flash-next.md#images) |
-| `lora` | Fork `ef8c4c50`, Huihui adapter, AR or MTP | [Local MTP and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
+| `lora` | Fork `053d0ee2`, Huihui adapter, AR or MTP | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
 | `inkling-2-mini` | Stock 0.39.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-3-gufo-0390) |
-| `inkling-2-mini-lora` | Fork `ef8c4c50`, AtomicChat adapter, AR or DFlash2 | [Local DFlash2 checks](engine-updates.md#december-2-inkling-2-mini-dflash2) |
-| `27b-heretic` | Fork `ef8c4c50`, Heretic adapter, AR or DFlash2 | [Local DFlash2 and image checks](engine-updates.md#november-30-gufo-per-request-text-lora) |
+| `inkling-2-mini-lora` | Fork `053d0ee2`, AtomicChat adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
+| `27b-heretic` | Fork `053d0ee2`, Heretic adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
 | `iq4-xs`, `iq4-xs-lora` | Stock 0.39.0 with the pinned IQ extension, AR or MTP | [0.39.0 profile checks](engine-updates.md#december-3-gufo-0390). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
@@ -153,7 +153,7 @@ bin/gufo-fork.sh
 bin/run.sh gufo start --weights lora --wait
 ```
 
-- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is branch `lora/flash-next` of [bogdan-d/gufo](https://github.com/bogdan-d/gufo/tree/lora/flash-next) at `ef8c4c50ee868f4189fe23f92a70ad0ea8c10ad7`, based on upstream main at `1fefd8ff`.
+- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is local branch `lora/flash-next` at `053d0ee2aca5214902e5e7e760eddddaef5d00a2`, based on upstream main at `f81a286a`. Rebuilding this unpublished revision requires a checkout that contains it.
 - **Image definition:** [gufo-org/toolboxes](https://github.com/gufo-org/toolboxes) at `GUFO_FORK_TOOLBOXES_REVISION`, with the engine input replaced by the fork. The fork shares the upstream image's layout and runtime user. Both IQ4_XS profiles load their extension with the separately pinned `GUFO_IMAGE`.
 - **Build container:** the pinned `GUFO_FORK_NIX_IMAGE`, rootless, with network access. Nix runs without its sandbox there and accepts the fork flake's binary caches, `cache.nixos.org` and `gufo.cachix.org`. The toolchain is kept in the Podman volume `gufo-build-nix` (8.4 GiB on November 21), or `GUFO_FORK_NIX_VOLUME`. The fetcher cache uses the volume `gufo-build-cache`.
 - **Result:** `localhost/strix-halo-inference/gufo-fork`, tagged with the short revision. The script checks the image's engine-revision label and its digest against `GUFO_FORK_IMAGE`, and prints the reference to pin when they differ. With the toolchain cached, the build took about three minutes on November 21.
