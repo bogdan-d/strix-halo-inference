@@ -78,9 +78,13 @@ scrape_configs:
     metric_relabel_configs:
       - source_labels: [__name__]
         action: keep
-        regex: 'gufo_(device_lost_total|spec_lookup_tokens_total|spec_lookup_accepted_tokens_total)|llamacpp:(prompt_tokens_total|prompt_tokens_cached_total|prompt_seconds_total|tokens_predicted_total|tokens_predicted_seconds_total|n_tokens_max|spec_decode_num_drafts_total|spec_decode_num_draft_tokens_total|spec_decode_num_accepted_tokens_total|prompt_tokens_seconds|predicted_tokens_seconds|requests_processing|requests_deferred|kv_cache_usage_ratio)'
+        regex: 'gufo_(device_lost_total|spec_lookup_tokens_total|spec_lookup_accepted_tokens_total|prefix_cache_(queries|hits)_total|request_(success|preemptions)_total|(request_queue|time_to_first_token|e2e_request_latency|time_per_output_token)_seconds_(bucket|sum|count))|llamacpp:(prompt_tokens_total|prompt_tokens_cached_total|prompt_seconds_total|tokens_predicted_total|tokens_predicted_seconds_total|n_tokens_max|spec_decode_num_drafts_total|spec_decode_num_draft_tokens_total|spec_decode_num_accepted_tokens_total|prompt_tokens_seconds|predicted_tokens_seconds|requests_processing|requests_deferred|kv_cache_usage_ratio)'
+      # Keep the reviewed bucket bounds and finish reasons only on their own series.
+      - source_labels: [__name__, le, finished_reason]
+        action: keep
+        regex: 'gufo_(request_queue|time_to_first_token|e2e_request_latency)_seconds_bucket;(0[.](001|01|05|1|25|5)|2[.]5|(1|5|10|30|60|120|300|600|1200)([.]0)?|[+]Inf);|gufo_time_per_output_token_seconds_bucket;(0[.](001|005|01|02|05|1|25|5)|2[.]5|(1|5|10|30)([.]0)?|[+]Inf);|gufo_request_success_total;;(stop|length)|(gufo_.+_seconds_(sum|count)|gufo_(device_lost|spec_lookup(_accepted)?_tokens|prefix_cache_(queries|hits)|request_preemptions)_total|llamacpp:.+);;'
       - action: labelkeep
-        regex: '__name__|job|instance'
+        regex: '__name__|job|instance|le|finished_reason'
 
   - job_name: gufo-ready
     metrics_path: /probe

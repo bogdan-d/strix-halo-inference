@@ -2,8 +2,11 @@
 """Test Gufo dashboard semantics with real promtool and synthetic metric sequences."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
+
+import yaml
 
 import dashboard_panels
 
@@ -14,9 +17,10 @@ def expression(title: str, index: int = 0) -> str:
     return dashboard_panels.expression("gufo", title, index)
 
 
-def series(name: str, values: str, job: str = "gufo") -> dict[str, str]:
+def series(name: str, values: str, job: str = "gufo", **labels: str) -> dict[str, str]:
     instance = "127.0.0.1:8080" if job == "gufo" else "127.0.0.1:9115"
-    return {"series": name + f'{{job="{job}",instance="{instance}"}}', "values": values}
+    dimensions = ",".join(f'{key}="{value}"' for key, value in dict(job=job, instance=instance, **labels).items())
+    return {"series": f"{name}{{{dimensions}}}", "values": values}
 
 
 def check(inputs: list[dict[str, str]], query: str, expected: float | None, job: str = "gufo") -> dict:
@@ -53,7 +57,44 @@ tests = [
     check(base + [series("llamacpp:prompt_tokens_cached_total", "0+0x6"),
                   series("llamacpp:prompt_tokens_total", "0+0x6")],
           expression("Reused prompt share"), None),
+    check(base + [series("gufo_prefix_cache_hits_total", "0+2x6"), series("gufo_prefix_cache_queries_total", "0+8x6")],
+          expression("Prefix-cache hit rate"), 0.25),
+    check(base + [series("gufo_prefix_cache_hits_total", "0+0x6"), series("gufo_prefix_cache_queries_total", "0+0x6")],
+          expression("Prefix-cache hit rate"), None),
+    check(base + [series("gufo_request_success_total", "0+1x6", finished_reason="length"),
+                  series("gufo_request_success_total", "0+3x6", finished_reason="stop")],
+          expression("Request outcomes"), 0.25),
+    check(base + [series("gufo_request_preemptions_total", "7+0x6")], expression("Request outcomes", 1), 7),
 ]
+# All observations fall in the first bucket. Linear interpolation gives a known quantile.
+for title, index, metric, quantile in (
+    ("Time to first token and queue wait", 0, "time_to_first_token", 0.50),
+    ("Time to first token and queue wait", 1, "time_to_first_token", 0.95),
+    ("Time to first token and queue wait", 2, "request_queue", 0.50),
+    ("Time to first token and queue wait", 3, "request_queue", 0.95),
+    ("Completion and output-token latency", 0, "e2e_request_latency", 0.95),
+    ("Completion and output-token latency", 1, "time_per_output_token", 0.95),
+):
+    buckets = [series(f"gufo_{metric}_seconds_bucket", "0+1x6", le=bound) for bound in ("1.0", "+Inf")]
+    tests.append(check(base + buckets, expression(title, index), quantile))
+
+# Each histogram keeps only its own bucket grid, and every success sample needs a finish reason.
+job = next(job for job in yaml.safe_load((ROOT / "config/monitoring/prometheus.yml").read_text())["scrape_configs"] if job["job_name"] == "gufo")
+names, labels = (re.compile(rule["regex"]) for rule in job["metric_relabel_configs"][:2])
+for name, le, reason, kept in (
+    ("gufo_time_to_first_token_seconds_bucket", "1200.0", "", True),
+    ("gufo_time_per_output_token_seconds_bucket", "0.005", "", True),
+    ("gufo_time_per_output_token_seconds_bucket", "1200.0", "", False),
+    ("gufo_request_queue_seconds_bucket", "", "", False),
+    ("gufo_e2e_request_latency_seconds_sum", "", "", True),
+    ("gufo_request_success_total", "", "length", True),
+    ("gufo_request_success_total", "", "", False),
+    ("gufo_request_preemptions_total", "", "", True),
+    ("llamacpp:prompt_tokens_total", "", "", True),
+    ("gufo_request_params_n_bucket", "1.0", "", False),
+):
+    assert bool(names.fullmatch(name) and labels.fullmatch(f"{name};{le};{reason}")) == kept, (name, le, reason)
+
 pins = dict(line.split("=", 1) for line in (ROOT / "config/monitoring/pins.env").read_text().splitlines() if line and not line.startswith("#"))
 with tempfile.TemporaryDirectory(prefix="gufo-promql-") as directory:
     path = Path(directory) / "tests.json"
@@ -61,4 +102,4 @@ with tempfile.TemporaryDirectory(prefix="gufo-promql-") as directory:
     subprocess.run(["podman", "run", "--rm", "--pull=never", "--network=none", "--read-only",
                     "--cap-drop=all", "--security-opt=no-new-privileges", "--entrypoint=/bin/promtool",
                     "-v", f"{path}:/tests.json:ro", pins["PROMETHEUS_IMAGE"], "test", "rules", "/tests.json"], check=True, timeout=30)
-print("Gufo reset, readiness, historical-speed and idle-window policies passed.")
+print("Gufo readiness, speed, latency quantiles, cache and request accounting checks passed.")

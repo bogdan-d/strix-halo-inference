@@ -14,7 +14,7 @@ SECTIONS = {section["job"]: section for section in [CONFIG["host"], CONFIG["npu"
 def compose(section: dict, panel: dict, series: dict, expr: str, window: str) -> str:
     name = series.get("gate", panel.get("gate", "live"))
     gate = "" if name == "none" else section["gates"][name]
-    body = expr.replace("$__rate_interval", window)
+    body = expr.replace("$__rate_interval", panel.get("window", window))
     return f"({body}) {gate}" if gate else body
 
 

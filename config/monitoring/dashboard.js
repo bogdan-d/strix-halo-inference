@@ -1,6 +1,6 @@
 // @ts-check
 /** @typedef {"percent"|"ratio"|"bytes"|"bytes/s"|"tokens/s"|"per-second"|"count"|"seconds"|"watts"|"celsius"|"flag"} Unit */
-/** @typedef {{label: string, expr: string, of?: string, gate?: string}} Series */
+/** @typedef {{label: string, expr: string, unit?: Unit, of?: string, gate?: string}} Series */
 /** @typedef {{title: string, sub?: string, note?: string, unit: Unit, gate?: string, window?: string, series: Series[]}} Panel */
 /** @typedef {{name: string, job: string, note: string, gates: Record<string, string>, status: Panel[], tiles: Panel[], charts: Panel[], extras: Panel[]}} Section */
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
@@ -132,14 +132,14 @@ function tile(section, panel, small) {
       const [samples, totals] = await together([instant(series, series.expr, context), series.of ? instant(series, series.of, context) : []]);
       return samples.map((sample, index) => ({
         label: label(series.label, sample.metric), value: Number(sample.value[1]),
-        of: totals[index] && Number(totals[index].value[1]),
+        unit: series.unit ?? panel.unit, of: totals[index] && Number(totals[index].value[1]),
       }));
     }))).flat();
-    const labelled = rows.length > 1;
+    const labelled = rows.length > 1 || (rows.length === 1 && panel.series.length > 1);
     values.className = `values${labelled ? " multi" : ""}`;
-    values.replaceChildren(...(rows.length ? rows : [{label: "", value: NaN, of: undefined}]).map(row => {
-      const [number, suffix] = format(row.value, panel.unit);
-      const total = row.of ? format(row.of, panel.unit).join(" ") : "";
+    values.replaceChildren(...(rows.length ? rows : [{label: "", value: NaN, unit: panel.unit, of: undefined}]).map(row => {
+      const [number, suffix] = format(row.value, row.unit);
+      const total = row.of ? format(row.of, row.unit).join(" ") : "";
       return h("div", "value", h("span", "num", number), h("span", "unit", suffix),
         (labelled || total) && h("span", "label", [labelled && row.label, total && `of ${total}`].filter(Boolean).join(" ")),
         !!row.of && h("div", "bar", Object.assign(h("i", ""), {style: `width:${Math.min(100, 100 * row.value / row.of)}%`})));
@@ -196,7 +196,7 @@ function chart(section, panel) {
     lines = results.flatMap((samples, index) => samples.map(sample => ({
       label: label(panel.series[index].label, sample.metric),
       points: sample.values.map(([time, value]) => /** @type {[number, number]} */ ([time, Number(value)])).filter(point => Number.isFinite(point[1])),
-    })));
+    }))).filter(line => line.points.length); // An idle histogram quantile is all NaN; show "no data" rather than an empty line.
     shown = context;
     const top = Math.max(...lines.flatMap(line => line.points.map(point => point[1])), 0) || 1;
     /** @param {number} time */
