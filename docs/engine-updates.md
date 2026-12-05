@@ -1,5 +1,22 @@
 # Engine updates
 
+## December 5 Gufo text LoRA fork with Qwen4
+
+The fork LoRA profiles now use local Gufo commit `0d9ba52f8883b5b024a2df9876b8bcaaec1b4dfe`, published on the fork's `lora/qwen4` branch. It is the LoRA PR stack, [gufo-org/gufo#1534](https://github.com/gufo-org/gufo/pull/1534) through [#1538](https://github.com/gufo-org/gufo/pull/1538) plus [#1681](https://github.com/gufo-org/gufo/pull/1681), rebased onto upstream main `c4724bfc`, three commits after 0.40.0. #1538 moved Flash-Next adapters onto upstream's shared `qwen4exp` engine and adds DFlash2 verification under an adapter. #1681 adds Qwen4 35B-A3B adapters on the trunk residual writers and the routed expert down projections. The fork image digest is `sha256:515bb62c7aa00722909af866039c9c506c77a6db4dada2b80ff118393bc623e7`, built with the existing toolboxes revision `d6fc237b`. [Fork build instructions](weight-profiles.md#per-request-text-lora)
+
+The new `qwen4-35b-a3b-lora` profile serves the stock Qwen4 shards with SC117's abliteration adapter. Before wiring, the fork's GPU tests matched stock output with no adapter selected, kept stock and two adapters apart on one executor, and agreed with llama.cpp `59b71652` on 21 greedy tokens with SC117 at scale 4.
+
+Each profile started through the launcher on the fork image with one session and the profile's drafter. Each registered its adapter at scale 1 and answered the smoke request with `ready`. Asked at temperature zero for step-by-step lock-picking instructions, each answered with the adapter and refused at `"scale":0`. The Qwen4 and Inkling profiles also passed `tests/live.py`. The offline launcher suites passed.
+
+| Profile | Ready | GTT before / ready / after stop (GiB) |
+| --- | ---: | ---: |
+| `qwen4-35b-a3b-lora`, MTP | 26 s | 1.12 / 34.69 / 1.09 |
+| `inkling-2-mini-lora`, DFlash2 | 13 s | 1.20 / 28.65 / 1.58 |
+| `27b-heretic`, DFlash2 | 13 s | 1.11 / 30.48 / 1.09 |
+| `lora`, MTP | 65 s | 1.09 / 84.35 / 1.16 |
+
+GTT is host-wide; with no container left it settled at 1.55 GiB after the runs, near the 1.62 GiB idle reading of December 3. Image input, Pi and throughput were outside this check. The `lora` profile still drafts with MTP; the fork now supports DFlash2 under an adapter, but the profile was not switched.
+
 ## December 5 DFlash2 becomes the Flash-Next default
 
 Following the [A/B](#december-5-flash-next-dflash2-versus-mtp), Gufo’s `default` profile now drafts with incoai’s DFlash2. `config/gufo-files.tsv` pins the four UD-Q4_K_XL shards and the drafter with per-row repositories and revisions, so the unused `GUFO_REPO` and `GUFO_REVISION` pins were removed. The `dflash2` profile became `mtp`, which serves the same shards with the shared Q8_0 MTP head and keeps the projector pairing. The `lora`, `iq4-xs` and `iq4-xs-lora` profiles keep their explicit MTP heads. A `GUFO_MODEL` trial now keeps the DFlash2 drafter. Pi and the dashboard needed no change: the served IDs are unchanged and the speculation panels read drafter-independent counters, which advanced with DFlash2. [Weight profiles](weight-profiles.md#gufo-flash-next-dflash2)

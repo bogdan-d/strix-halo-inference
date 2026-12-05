@@ -61,11 +61,12 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 | --- | --- | --- |
 | `default` | Stock 0.40.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
 | `mtp` | Stock 0.40.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
-| `lora` | Fork `053d0ee2`, Huihui adapter, AR or MTP | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
+| `lora` | Fork `0d9ba52f`, Huihui adapter, AR or MTP | [December 5 fork profile checks](engine-updates.md#december-5-gufo-text-lora-fork-with-qwen4) |
 | `inkling-2-mini` | Stock 0.40.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
-| `inkling-2-mini-lora` | Fork `053d0ee2`, AtomicChat adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
-| `27b-heretic` | Fork `053d0ee2`, Heretic adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
+| `inkling-2-mini-lora` | Fork `0d9ba52f`, AtomicChat adapter, AR or DFlash2 | [December 5 fork profile checks](engine-updates.md#december-5-gufo-text-lora-fork-with-qwen4) |
+| `27b-heretic` | Fork `0d9ba52f`, Heretic adapter, AR or DFlash2 | [December 5 fork profile checks](engine-updates.md#december-5-gufo-text-lora-fork-with-qwen4) |
 | `qwen4-35b-a3b` | Stock 0.40.0, AR or MTP, BF16 projector | [Release image check](engine-updates.md#december-5-gufo-0400) |
+| `qwen4-35b-a3b-lora` | Fork `0d9ba52f`, SC117 adapter, AR or MTP; images untested with the adapter | [December 5 fork profile checks](engine-updates.md#december-5-gufo-text-lora-fork-with-qwen4) |
 | `iq4-xs`, `iq4-xs-lora` | Stock 0.40.0 with the pinned IQ extension, AR or MTP | [0.40.0 profile checks](engine-updates.md#december-5-gufo-0400). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
@@ -153,6 +154,7 @@ VISION=on bin/run.sh gufo start --weights qwen4-35b-a3b --wait
 - **Memory:** on December 5 the release reported 30.88 GiB of GPU allocation at startup, with 5.83 GiB reserved for session state but only 198 MiB mapped. State is mapped as a conversation grows. Host GTT rose by 33.5 GiB at readiness.
 - **Reasoning:** Qwen4 uses its own chat encoding, not the Qwen3.8 template. Thinking is on by default at effort `high`. Gufo maps `minimal` and `low` to `low`, `medium` and `high` to `high`, and `xhigh` and `max` to `xhigh`. `chat_template_kwargs: {"enable_thinking": false}` turns it off. Tool calls were checked here with thinking off only.
 - **Images:** the optional 902,822,144-byte BF16 projector sits at the repository root upstream. Its manifest places it under `vision/` so a text-only start does not discover it. With `VISION=on` the profile also answers to `qwen4-35b-a3b-vision`.
+- **Adapter:** `qwen4-35b-a3b-lora` serves the same shards and built-in MTP head on the [local fork](#per-request-text-lora) with SC117's 69,074,656-byte rank-2 abliteration adapter, pinned at `569410369b71c6436b65a540889f31c7c27b0a12` in its [manifest](../config/weights/gufo-qwen4-35b-a3b-lora.tsv). Its 78 A/B pairs in blocks 8–33 cover 20 linear-attention and six attention outputs, 26 shared-expert down projections and 26 stacks of 256 routed-expert down projections. The publisher reports that scale 0 reproduces the base model's scores. `bin/models.sh download gufo qwen4-35b-a3b-lora` adds only the adapter to the stock files; build the fork image with `bin/gufo-fork.sh` before `bin/run.sh gufo start --weights qwen4-35b-a3b-lora --wait`. Omitting `lora` applies it at scale 1; `"lora":[{"id":0,"scale":0}]` serves stock for one request. [Adapter repository](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/tree/569410369b71c6436b65a540889f31c7c27b0a12) · [Local checks](engine-updates.md#december-5-gufo-text-lora-fork-with-qwen4)
 - **Pi:** the checked-in [Pi fragments](pi.md) do not register `qwen4-35b-a3b` yet. Add it to the `gufo` provider with a matching context window before selecting it in Pi.
 
 ## Gufo Qwen3.8 27B
@@ -172,7 +174,7 @@ The `lora` (UD-Q4_K_XL) and `iq4-xs-lora` profiles apply the [2.3 MB Huihui v2 a
 
 ### Per-request text LoRA
 
-The `lora`, `27b-heretic` and `inkling-2-mini-lora` profiles start the local fork with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. This also works with image input enabled.
+The `lora`, `27b-heretic`, `inkling-2-mini-lora` and `qwen4-35b-a3b-lora` profiles start the local fork with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. This also works with image input enabled.
 
 Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
 
@@ -183,7 +185,7 @@ bin/gufo-fork.sh
 bin/run.sh gufo start --weights lora --wait
 ```
 
-- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is local branch `lora/flash-next` at `053d0ee2aca5214902e5e7e760eddddaef5d00a2`, based on upstream main at `f81a286a`. Rebuilding this unpublished revision requires a checkout that contains it.
+- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is branch `lora/qwen4` at `0d9ba52f8883b5b024a2df9876b8bcaaec1b4dfe`, based on upstream main at `c4724bfc` and published on [bogdan-d/gufo](https://github.com/bogdan-d/gufo/tree/lora/qwen4). Rebuilding requires a checkout that contains it.
 - **Image definition:** [gufo-org/toolboxes](https://github.com/gufo-org/toolboxes) at `GUFO_FORK_TOOLBOXES_REVISION`, with the engine input replaced by the fork. The fork shares the upstream image's layout and runtime user. Both IQ4_XS profiles load their extension with the separately pinned `GUFO_IMAGE`.
 - **Build container:** the pinned `GUFO_FORK_NIX_IMAGE`, rootless, with network access. Nix runs without its sandbox there and accepts the fork flake's binary caches, `cache.nixos.org` and `gufo.cachix.org`. The toolchain is kept in the Podman volume `gufo-build-nix` (8.4 GiB on November 21), or `GUFO_FORK_NIX_VOLUME`. The fetcher cache uses the volume `gufo-build-cache`.
 - **Result:** `localhost/strix-halo-inference/gufo-fork`, tagged with the short revision. The script checks the image's engine-revision label and its digest against `GUFO_FORK_IMAGE`, and prints the reference to pin when they differ. With the toolchain cached, the build took about three minutes on November 21.

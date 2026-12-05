@@ -334,6 +334,16 @@ else:
     assert launch[launch.index("--mmproj") + 1] == "/models/unsloth/Inkling-2-Mini-GGUF/vision/mmproj-BF16.gguf"
     calls.unlink()
 
+    result = run("gufo", "start", "--weights", "qwen4-35b-a3b-lora")
+    assert result.returncode == 0, result
+    launch = next(call for call in recorded() if call[0] == "run")
+    assert fork in launch and not any("gufo-runtime" in arg for arg in launch)
+    for flag, value in (("--model", "/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"),
+                        ("--lora", "/models/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/Qwen4-35B-A3B-abliterated-P3-LoRA-r2-F16.gguf"),
+                        ("--served-model-name", "qwen4-35b-a3b")):
+        assert launch[launch.index(flag) + 1] == value, launch
+    calls.unlink()
+
     result = run("gufo", "start", "--weights", "27b-heretic", "--wait", CONTEXT="")
     assert result.returncode == 0 and "pi --provider gufo --model qwen3.8-27b --thinking xhigh" in result.stdout, result
     launch = next(call for call in recorded() if call[0] == "run")
