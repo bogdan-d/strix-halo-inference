@@ -49,7 +49,7 @@
     "lora": {
       "label": "Huihui v2 LoRA \u00b7 UD-Q4_K_XL",
       "model": "unsloth/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
-      "mtp": "unsloth/Qwen3.8-Flash-Next-GGUF/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
+      "dflash": "incoai/Qwen3.8-Flash-Next-DFlash2-GGUF/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf",
       "adapter": "nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf",
       "manifest": "weights/gufo-lora.tsv",
       "projector_manifest": "weights/gufo-flash-next-projector.tsv",

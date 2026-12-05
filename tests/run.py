@@ -310,6 +310,8 @@ else:
     assert fork in launch and not any("gufo-runtime" in arg for arg in launch)
     assert launch[launch.index("--model") + 1].startswith("/models/unsloth/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/")
     assert launch[launch.index("--lora") + 1] == "/models/nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf"
+    assert launch[launch.index("--speculative") + 1] == "dflash2" and "--mtp-model" not in launch
+    assert launch[launch.index("--dflash-model") + 1] == "/models/incoai/Qwen3.8-Flash-Next-DFlash2-GGUF/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf"
     calls.unlink()
     for mode in ("on", "off"):
         result = run("gufo", "start", "--weights", "inkling-2-mini", SPECULATIVE=mode)

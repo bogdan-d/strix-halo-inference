@@ -14,8 +14,19 @@ Each profile started through the launcher on the fork image with one session and
 | `inkling-2-mini-lora`, DFlash2 | 13 s | 1.20 / 28.65 / 1.58 |
 | `27b-heretic`, DFlash2 | 13 s | 1.11 / 30.48 / 1.09 |
 | `lora`, MTP | 65 s | 1.09 / 84.35 / 1.16 |
+| `lora`, DFlash2 | 60 s | 1.33 / 88.28 / 1.31 |
 
-GTT is host-wide; with no container left it settled at 1.55 GiB after the runs, near the 1.62 GiB idle reading of December 3. Image input, Pi and throughput were outside this check. The `lora` profile still drafts with MTP; the fork now supports DFlash2 under an adapter, but the profile was not switched.
+GTT is host-wide; with no container left it settled at 1.55 GiB after the runs, near the 1.62 GiB idle reading of December 3. Image input, Pi and throughput were outside this check. The Pi fragments now register `qwen4-35b-a3b` and its `-vision` variant; they were merged into `~/.pi/agent` and `~/.pi-bolt-trial/agent`, and `pi --offline --list-models qwen4` lists both in each.
+
+The `lora` profile now drafts with DFlash2, which the fork verifies under an adapter. With DFlash2 it passed the same adapter checks and `tests/live.py`. Two rounds on the `lora` profile, MTP then DFlash2 in each with a fresh process per run, one warm-up request and then 400 greedy tokens on each of three prompts, compared the drafters with the Huihui adapter applied:
+
+| Prompt | MTP tok/s (rounds 1 / 2) | DFlash2 tok/s (rounds 1 / 2) | MTP accepted | DFlash2 accepted |
+| --- | ---: | ---: | ---: | ---: |
+| Hash-map collisions (prose) | 56.9 / 58.4 | 61.4 / 60.9 | 266 / 449 | 271 / 468 |
+| ISO 8601 parser (code) | 66.6 / 69.2 | 76.5 / 75.9 | 300 / 468 | 305 / 452 |
+| Twenty energy tips (list) | 46.3 / 51.9 | 52.0 / 51.7 | 245 / 471 | 237 / 457 |
+
+The geometric means of the round averages were 57.7 against 62.3 tok/s (+8%). Host GTT at readiness averaged 90.1 GiB with MTP and 88.2 GiB with DFlash2. Acceptance with the adapter, 52–67%, sits below the 73% the stock default reached on its own sample prompt, but DFlash2 still beat MTP on every prompt.
 
 ## December 5 DFlash2 becomes the Flash-Next default
 

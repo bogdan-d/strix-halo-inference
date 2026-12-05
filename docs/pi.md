@@ -4,7 +4,7 @@ Use Pi on the host with any engine's local OpenAI Chat Completions endpoint. No 
 
 ## Install the configs
 
-The checked-in [models.json](../config/pi/models.json) registers Flash-Next on all three providers at 262,144 tokens, Gufo's Qwen3.8 27B at 131,072 tokens and Gufo's Inkling 2 Mini at 262,144 tokens. [settings.json](../config/pi/settings.json) adds per-model thinking and compaction settings without changing your default provider, model, tools or other models' settings. These files are fragments to merge into Pi's agent directory, normally `~/.pi/agent`. Updating this repository does not modify that live directory. A project `.pi/models.json` is not a supported alternative.
+The checked-in [models.json](../config/pi/models.json) registers Flash-Next on all three providers at 262,144 tokens, Gufo's Qwen3.8 27B at 131,072 tokens, and Gufo's Inkling 2 Mini and Qwen4 35B-A3B at 262,144 tokens. [settings.json](../config/pi/settings.json) adds per-model thinking and compaction settings without changing your default provider, model, tools or other models' settings. These files are fragments to merge into Pi's agent directory, normally `~/.pi/agent`. Updating this repository does not modify that live directory. A project `.pi/models.json` is not a supported alternative.
 
 Run the following from this checkout in Bash. If your shell is Fish, enter `bash` first. Existing files are backed up before changes. Matching Halogen, Gufo and Strixite entries are updated to the checked-in profile, while unrelated entries are preserved. Set `PI_CODING_AGENT_DIR` first if you use a different agent directory. On this host, apply the same fragments to both `~/.pi/agent` and `~/.pi-bolt-trial/agent` by repeating the merge with `PI_CODING_AGENT_DIR` set to the second directory.
 
@@ -49,7 +49,7 @@ Check registration without starting an inference engine:
 pi --offline --list-models qwen3.8
 ```
 
-You should see `halogen/halogen-qwen3.8-flash-next`, `gufo/qwen3.8-flash-next`, `gufo/qwen3.8-27b`, their two Gufo `-vision` variants and `strixite/qwen3.8-flash-next`. `pi --offline --list-models inkling` lists `gufo/inkling-2-mini` and `gufo/inkling-2-mini-vision`, which serve both the stock and AtomicChat Inkling profiles. The literal API key `local` is a non-secret placeholder that makes these providers selectable. None of these endpoints requires authentication.
+You should see `halogen/halogen-qwen3.8-flash-next`, `gufo/qwen3.8-flash-next`, `gufo/qwen3.8-27b`, their two Gufo `-vision` variants and `strixite/qwen3.8-flash-next`. `pi --offline --list-models inkling` lists `gufo/inkling-2-mini` and `gufo/inkling-2-mini-vision`, which serve both the stock and AtomicChat Inkling profiles. `pi --offline --list-models qwen4` lists `gufo/qwen4-35b-a3b` and `gufo/qwen4-35b-a3b-vision`, which serve both the stock and SC117 Qwen4 profiles. Qwen4's distinct reasoning efforts are `low`, `high` and `xhigh`, with `off` sending `none`; Pi's other levels are disabled for it. The literal API key `local` is a non-secret placeholder that makes these providers selectable. None of these endpoints requires authentication.
 
 ## Start coding with Halogen
 
