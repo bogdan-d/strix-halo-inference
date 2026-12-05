@@ -98,7 +98,7 @@ pi --provider gufo --model qwen3.8-flash-next --thinking xhigh
 
 Choose weights in the dashboard before starting the engine, or pass `--weights PROFILE` to the launcher. For Qwen3.8 27B, start `bin/run.sh gufo start --weights 27b-heretic --wait` and select `gufo/qwen3.8-27b` in Pi or run `pi --provider gufo --model qwen3.8-27b --thinking xhigh`. Finish or cancel the current request before stopping the engine to change weights. See [weight profiles](weight-profiles.md) for the available variants and validation status.
 
-Do not run the engines together. The launchers enforce this restriction. Each uses one active inference slot. Flash-Next uses MTP and 27B uses DFlash2 by default. Do not launch parallel coding agents against the same engine for the initial comparison. Pi does not start or stop the containers for you.
+Do not run the engines together. The launchers enforce this restriction. Each uses one active inference slot. Halogen drafts Flash-Next with its MTP head; Gufo drafts Flash-Next and 27B with DFlash2 by default. Do not launch parallel coding agents against the same engine for the initial comparison. Pi does not start or stop the containers for you.
 
 ## Select Strixite
 

@@ -162,7 +162,7 @@ case "$KV8" in on|off) ;; *) echo 'KV8 must be on or off.' >&2; exit 2 ;; esac
 SLOTS="${SLOTS:-1}"
 [[ "$SLOTS" =~ ^[1-8]$ ]] || { echo 'SLOTS must be 1..8.' >&2; exit 2; }
 # Gufo trial model: the first shard of another GGUF under the models directory, served instead of the pinned
-# file. Trial files are outside bin/models.sh's manifests; the MTP head stays the pinned one.
+# file. Trial files are outside bin/models.sh's manifests; the default profile's drafter stays the pinned one.
 if [[ "$ENGINE" == gufo && -n "${GUFO_MODEL:-}" ]]; then
   [[ "$GUFO_MODEL" != /* && "$GUFO_MODEL" != *..* && "$GUFO_MODEL" == *.gguf && -f "$MODELS_DIR/$GUFO_MODEL" ]] \
     || { echo "GUFO_MODEL must be a .gguf file under $MODELS_DIR, given relative to it." >&2; exit 2; }

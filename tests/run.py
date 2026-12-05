@@ -249,7 +249,8 @@ else:
     assert run("gufo", "start", GUFO_MODEL="trial/model-00001-of-00004.gguf").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert launch[launch.index("--model") + 1] == "/models/trial/model-00001-of-00004.gguf"
-    assert launch[launch.index("--mtp-model") + 1].endswith("/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf")
+    assert launch[launch.index("--speculative") + 1] == "dflash2" and "--mtp-model" not in launch
+    assert launch[launch.index("--dflash-model") + 1] == "/models/incoai/Qwen3.8-Flash-Next-DFlash2-GGUF/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf"
     # Named profiles choose the model, companion and cache together; they cannot inject CLI arguments.
     catalog = json.loads((temp / "config/weights.json").read_text())
     for engine in ("halogen", "gufo", "strixite"):

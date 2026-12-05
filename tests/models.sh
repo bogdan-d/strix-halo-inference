@@ -13,9 +13,10 @@ export PATH="$TEMP/bin:$PATH"
 # A size-correct corrupt existing file must be rejected, never overwritten. It is the manifest's first entry,
 # so no earlier missing file is downloaded before it is checked. truncate makes it sparse, whatever its size.
 for ENGINE in gufo strixite; do
-  if [[ "$ENGINE" == gufo ]]; then REPO=unsloth/Qwen3.8-Flash-Next-GGUF; else REPO=wemoh/Qwen3.8-Flash-Next-strixw; fi
-  IFS=$'\t' read -r _HASH SIZE FILE < "$ROOT/config/$ENGINE-files.tsv"
-  TARGET="$MODELS_DIR/$REPO/$FILE"
+  # Gufo manifest paths start at the model root.
+  if [[ "$ENGINE" == gufo ]]; then PREFIX=; else PREFIX=wemoh/Qwen3.8-Flash-Next-strixw/; fi
+  IFS=$'\t' read -r _HASH SIZE FILE _ < "$ROOT/config/$ENGINE-files.tsv"
+  TARGET="$MODELS_DIR/$PREFIX$FILE"
   mkdir -p -- "$(dirname -- "$TARGET")"
   truncate -s "$SIZE" -- "$TARGET"
   BEFORE="$(sha256sum -- "$TARGET")"

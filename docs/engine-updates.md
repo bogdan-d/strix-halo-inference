@@ -1,8 +1,22 @@
 # Engine updates
 
+## December 5 DFlash2 becomes the Flash-Next default
+
+Following the [A/B](#december-5-flash-next-dflash2-versus-mtp), Gufo’s `default` profile now drafts with incoai’s DFlash2. `config/gufo-files.tsv` pins the four UD-Q4_K_XL shards and the drafter with per-row repositories and revisions, so the unused `GUFO_REPO` and `GUFO_REVISION` pins were removed. The `dflash2` profile became `mtp`, which serves the same shards with the shared Q8_0 MTP head and keeps the projector pairing. The `lora`, `iq4-xs` and `iq4-xs-lora` profiles keep their explicit MTP heads. A `GUFO_MODEL` trial now keeps the DFlash2 drafter. Pi and the dashboard needed no change: the served IDs are unchanged and the speculation panels read drafter-independent counters, which advanced with DFlash2. [Weight profiles](weight-profiles.md#gufo-flash-next-dflash2)
+
+Each launch used one session at 262,144 tokens on the 0.40.0 release image. NVMe composite temperatures at the launch gates were 51.85 to 54.85 °C. Ready is wall time from launch through the readiness probe; MemAvailable and GTT are host-wide.
+
+| Profile | Ready | Checks | MemAvailable before / ready / after stop (GiB) | GTT before / ready / after stop (GiB) |
+| --- | --- | --- | --- | --- |
+| `default`, DFlash2, text only | 58 s | Smoke `ready`; `tests/live.py` passed; 400 greedy tokens at 87.2 tok/s with 317 of 432 drafts accepted. Startup allocated 85,269 MiB | 119.56 / 30.87 / 119.67 | 0.91 / 86.78 / 0.89 |
+| `default`, DFlash2, `VISION=on` | 60 s | Smoke `ready`; red, blue, red–blue and blue–red 224×224 PNGs answered `Red`, `Blue`, `red, blue`, `blue, red` with 8 drafts proposed and 4 accepted; a stream cancelled after its first token was followed by a correct image and a text reply | 119.60 / 28.73 / 119.61 | 0.97 / 89.05 / 0.95 |
+| `mtp`, text only | 61 s | Smoke `ready`; the same 400-token request at 83.0 tok/s with 320 of 420 drafts accepted. Startup allocated 86,600 MiB | 119.62 / 27.92 / 119.56 | 0.94 / 89.87 / 1.02 |
+
+Each run logged only the 2 GiB prompt-cache warning. MTP-era entries carry a different disk-cache identity from DFlash2 entries, because Gufo 0.40.0 adds the MTP head’s fingerprint when MTP is on, so they would not be reused. The MTP-era `default` cache and the old `dflash2` cache directory were removed after the check. Thinking-on requests, multi-turn coding and Pi image attachments with DFlash2 were not tested.
+
 ## December 5 Flash-Next DFlash2 versus MTP
 
-Gufo 0.40.0 adds incoai’s DFlash2 drafter for Flash-Next (#1550). The new `dflash2` weight profile serves the `default` UD-Q4_K_XL shards with the pinned 362,124,704-byte `Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf` from `incoai/Qwen3.8-Flash-Next-DFlash2-GGUF` at `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`, the revision in Gufo’s asset lock. The `default` profile still drafts with the shared Q8_0 MTP head. [Weight profiles](weight-profiles.md#gufo-flash-next-dflash2)
+Gufo 0.40.0 adds incoai’s DFlash2 drafter for Flash-Next (#1550). During this comparison a `dflash2` weight profile served the `default` UD-Q4_K_XL shards with the pinned 362,124,704-byte `Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf` from `incoai/Qwen3.8-Flash-Next-DFlash2-GGUF` at `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`, the revision in Gufo’s asset lock. `default` still drafted with the shared Q8_0 MTP head. DFlash2 became the default afterwards, and the opt-in profile became `mtp` with the MTP head. [Weight profiles](weight-profiles.md#gufo-flash-next-dflash2)
 
 The comparison used one session at 262,144 tokens on the 0.40.0 release image, with the platform profile at `balanced`. Three rounds alternated the two profiles, MTP first in rounds 1 and 3 and DFlash2 first in round 2, with a fresh process per run and one discarded warm-up request. Each run sent four short prompts greedily and with Pi’s Flash-Next sampling (temperature 1, top-p 0.95, top-k 20, seed 1234), up to 500 tokens each with thinking off. It then sent two greedy coding requests over a 36,925-token Pi-style context of eleven files from this repository: a unified diff (up to 1,500 tokens) and a full rewrite of `bin/weights.py` (up to 3,000 tokens). Before each launch and each request the harness waited for a one-minute load average below 2 and no other Podman container. The first launch waited 241 s for a separate Podman build to finish. The first request of each run waited 15 to 45 s for the engine’s own startup load to settle.
 

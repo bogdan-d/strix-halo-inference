@@ -49,7 +49,7 @@ The publisher measured 99 refusals out of 100 on the base model. Lower KL means 
 
 ## Gufo image input
 
-Download the projector separately from the text weights. All four named Flash-Next profiles share the same projector download. The second command below selects the different 27B projector. Use `verify` in place of `download` to recheck SHA-256.
+Download the projector separately from the text weights. All five named Flash-Next profiles share the same projector download. The second command below selects the different 27B projector. Use `verify` in place of `download` to recheck SHA-256.
 
 ```bash
 bin/models.sh download gufo default --projector
@@ -59,7 +59,8 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 
 | Profile | Image configuration permitted by the launcher | Sources and local checks |
 | --- | --- | --- |
-| `default` | Stock 0.40.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images) |
+| `default` | Stock 0.40.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
+| `mtp` | Stock 0.40.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
 | `lora` | Fork `053d0ee2`, Huihui adapter, AR or MTP | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
 | `inkling-2-mini` | Stock 0.40.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
 | `inkling-2-mini-lora` | Fork `053d0ee2`, AtomicChat adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
@@ -88,7 +89,7 @@ Add an entry under its engine in `config/weights.json`. Profile names use lowerc
 - Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower and model-specific companions beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
 - Strixite's `model` is the complete model directory, including its n-gram table, tokenizer, and embedded MTP tensors. List the encoder and preprocessor configuration together in `projector_manifest`.
 
-A manifest has tab-separated columns: SHA-256, byte size and destination path. By default destinations are relative to the model root. Projector destinations are always relative to the model root. For the base manifest, an optional profile `directory` prefixes each path; the default profiles use their repository directory and existing manifests. Preserve the default profiles' directory and manifest mapping to the pins in `config/pins.env`.
+A manifest has tab-separated columns: SHA-256, byte size and destination path. By default destinations are relative to the model root. Projector destinations are always relative to the model root. For the base manifest, an optional profile `directory` prefixes each path; the Halogen and Strixite default profiles use their repository directory and existing manifests. Preserve their directory and manifest mapping to the pins in `config/pins.env`. Gufo's default manifest, `config/gufo-files.tsv`, uses the six-column form below because its drafter comes from a second repository.
 
 For downloadable alternative profiles, add three columns to each row: source Hugging Face repository, immutable revision and source file path. This allows a local destination to differ from its upstream path. Pin all downloaded files, including shared companions, then use `bin/models.sh download ENGINE PROFILE`. Existing files are checked and never deliberately overwritten. Download sources without an explicit source-file column retain the NPU convention of dropping the destination's first path component; new profiles should supply the explicit sixth column.
 
@@ -128,11 +129,11 @@ UD-Q4_K_XL is the smallest stock Unsloth file at this revision with the Q8_0 emb
 
 ## Gufo Flash-Next DFlash2
 
-The `dflash2` profile serves the same Flash-Next UD-Q4_K_XL shards as `default`, drafting with incoai’s DFlash2 instead of the shared MTP head. Gufo 0.40.0 added this drafter (#1550). Its [manifest](../config/weights/gufo-dflash2.tsv) pins the four shards and the 362,124,704-byte Q4_K_M drafter at `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`. The shards are shared with `default`, so the download adds only the drafter. The prompt cache is separate. It serves `qwen3.8-flash-next`, so Pi needs no change. Image input is not paired because DFlash2 has not been checked with images here. On December 5 its greedy decoding, with output identical to MTP, was 5.9% faster on short prompts and 2.9% faster on two 37K-token prompts, even on the full-file rewrite. Sampled runs were 13.5% faster but produced different text from the same seed, so they are not like for like. It used about 1.9 GiB less memory after the same traffic. [A/B results](engine-updates.md#december-5-flash-next-dflash2-versus-mtp) · [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md)
+Since December 5 the `default` Flash-Next profile drafts with incoai’s DFlash2 instead of the shared MTP head. Gufo 0.40.0 added this drafter (#1550). Its [manifest](../config/gufo-files.tsv) pins the four UD-Q4_K_XL shards and the 362,124,704-byte Q4_K_M drafter at `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`. Image input passed with it; see the [table above](#gufo-image-input). The `mtp` profile serves the same shards with the shared Q8_0 MTP head, as `default` did before; its [manifest](../config/weights/gufo-mtp.tsv) pins the same shards plus the head, so the download adds only the head. Its prompt cache is separate. Both serve `qwen3.8-flash-next`, so Pi needs no change. The `lora`, `iq4-xs` and `iq4-xs-lora` profiles keep the MTP head because DFlash2 is untested with the fork and the IQ extension. In the A/B, DFlash2’s greedy decoding, with output identical to MTP, was 5.9% faster on short prompts and 2.9% faster by geometric mean on two 37K-token prompts: 6.1% on the diff and effectively tied (−0.2%) on the full-file rewrite. Sampled runs were 13.5% faster but produced different text from the same seed, so they are not like for like. It used about 1.9 GiB less memory after the same traffic. [A/B results](engine-updates.md#december-5-flash-next-dflash2-versus-mtp) · [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md)
 
 ```bash
-bin/models.sh download gufo dflash2
-bin/run.sh gufo start --weights dflash2 --wait
+bin/models.sh download gufo mtp
+bin/run.sh gufo start --weights mtp --wait
 ```
 
 ## Gufo Qwen4 35B-A3B
