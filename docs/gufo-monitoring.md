@@ -1,6 +1,6 @@
 # Gufo inference dashboard
 
-Gufo 0.39.0 exposes queue wait and time to first token (added in 0.38.0), completion latency, output-token timing, prefix-cache counters and request outcomes. On December 4 the stock Inkling DFlash2 profile exposed all 25 selected metric families with the release fixture’s types, HELP text, labels and bucket bounds. Prometheus stored all 95 series and the browser dashboard displayed all four new panels. [Local release checks](engine-updates.md#december-3-gufo-0390)
+Gufo 0.39.0 exposes queue wait and time to first token (added in 0.38.0), completion latency, output-token timing, prefix-cache counters and request outcomes. On December 4 the stock Inkling DFlash2 profile exposed all 25 selected metric families with the release fixture’s types, HELP text, labels and bucket bounds. Prometheus stored all 95 series and the browser dashboard displayed all four new panels. [Local release checks](engine-updates.md#december-3-gufo-0390). Gufo 0.40.0 ships a byte-identical metric fixture and unchanged metric definitions, so the scrape configuration and panels carry over. Its live metrics were not rechecked. [0.40.0 checks](engine-updates.md#december-5-gufo-0400)
 
 Open [the dashboard page](../config/monitoring/dashboard.html) after starting monitoring and Gufo. Its Gufo section appears while the engine's metrics scrape is up:
 
@@ -88,6 +88,6 @@ PYTHONDONTWRITEBYTECODE=1 python tests/gufo_metrics.py
 
 It runs real pinned `promtool` in a temporary network-disabled container against synthetic sequences for reset handling, readiness versus scrape health, idle historical speed, high-water marks, histogram quantiles, cache ratios and request outcomes. These check dashboard policy, not engine compatibility. Actual compatibility, in-flight generation, cache reuse, shutdown, probe failure, restart and rendered states were checked separately; see [local validation](validation.md).
 
-- [Gufo 0.39.0 native metric fixture](https://github.com/gufo-org/gufo/blob/v0.39.0/tests/fixtures/metrics/text_server.golden) and [family definitions](https://github.com/gufo-org/gufo/blob/v0.39.0/src/serving/text/generation_metrics.hpp).
-- [Upstream GPUStack panel semantics](https://github.com/gufo-org/gufo/blob/v0.39.0/examples/gpustack/README.md).
+- [Gufo 0.40.0 native metric fixture](https://github.com/gufo-org/gufo/blob/v0.40.0/tests/fixtures/metrics/text_server.golden) and [family definitions](https://github.com/gufo-org/gufo/blob/v0.40.0/src/serving/text/generation_metrics.hpp), unchanged since 0.39.0.
+- [Upstream GPUStack panel semantics](https://github.com/gufo-org/gufo/blob/v0.40.0/examples/gpustack/README.md).
 - [Official blackbox-exporter 0.29.0](https://github.com/prometheus/blackbox_exporter/releases/tag/v0.29.0) and [probe configuration](https://github.com/prometheus/blackbox_exporter/blob/v0.29.0/CONFIGURATION.md).

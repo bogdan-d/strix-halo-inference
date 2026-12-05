@@ -1,6 +1,6 @@
 # Gufo memory, smaller quants and extensions
 
-Gufo 0.39.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-3-gufo-0390) · [Weight profiles](weight-profiles.md)
+Gufo 0.40.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. It has not been rebuilt for 0.40.0 yet. Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-5-gufo-0400) · [Weight profiles](weight-profiles.md)
 
 ## IQ4_XS profiles on this host
 
@@ -53,7 +53,7 @@ The weights alone are 76.9 GiB, so the floor is near 80 GiB. Halogen 0.20.4 rese
 
 ## Smaller Flash-Next quants
 
-Stock Gufo 0.39.0 loads Flash-Next experts only as Q4_K, Q5_K, Q6_K, Q5_1 or Q8_0, and the per-layer n-gram table only as IQ4_NL, Q8_0 or BF16 ([`weights.cpp`](https://github.com/gufo-org/gufo/blob/v0.39.0/src/models/qwen38_flash_next/weights.cpp)). `UD-Q4_K_XL` with its bundled IQ4_NL table is therefore the smallest file it accepts. The maintainers declined sub-4-bit support in core ([#1220](https://github.com/gufo-org/gufo/issues/1220), not planned) and point to community extensions; [#454](https://github.com/gufo-org/gufo/issues/454) remains open.
+Stock Gufo 0.40.0 loads Flash-Next experts only as Q4_K, Q5_K, Q6_K, Q5_1 or Q8_0, and the per-layer n-gram table only as IQ4_NL, Q8_0 or BF16 ([`weights.cpp`](https://github.com/gufo-org/gufo/blob/v0.40.0/src/models/qwen38_flash_next/weights.cpp)). `UD-Q4_K_XL` with its bundled IQ4_NL table is therefore the smallest file it accepts. The maintainers declined sub-4-bit support in core ([#1220](https://github.com/gufo-org/gufo/issues/1220), not planned) and point to community extensions; [#454](https://github.com/gufo-org/gufo/issues/454) remains open.
 
 Tensor formats read from the GGUF headers with HTTP range requests, at Unsloth revision `f5d175de2cf7` (UD 3.1). Sizes are GiB.
 
@@ -97,7 +97,7 @@ For an abliterated model on route 1, see [abliterated builds](abliterated-models
 
 ## Extensions
 
-Gufo extensions add models or quantizations as native code built into Gufo. An extension builds only against a host in the same extension API minor series: Gufo 0.39.0 reports API 0.3.65, so extensions declaring `>= 0.2.x` or older need Gufo 0.33.0 or earlier ([versioning](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/extension-api.md#versions)). The [reviewed registry](https://github.com/gufo-org/gufo-extension) lists extensions whose exact source revisions a maintainer reviewed for malicious or careless code; it does not vouch for quality or speed, and an installed extension runs native code with the user's permissions. Other sources install with a warning.
+Gufo extensions add models or quantizations as native code built into Gufo. An extension builds only against a host in the same extension API minor series: Gufo 0.40.0 reports API 0.3.67, so extensions declaring `>= 0.2.x` or older need Gufo 0.33.0 or earlier ([versioning](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/extension-api.md#versions)). The [reviewed registry](https://github.com/gufo-org/gufo-extension) lists extensions whose exact source revisions a maintainer reviewed for malicious or careless code; it does not vouch for quality or speed, and an installed extension runs native code with the user's permissions. Other sources install with a warning.
 
 Found on GitHub on November 15, 2026. API versions are from each repository's `extension.json` on its default branch.
 

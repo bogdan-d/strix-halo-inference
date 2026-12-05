@@ -1,5 +1,29 @@
 # Engine updates
 
+## December 5 Gufo 0.40.0
+
+Gufo 0.40.0 at `37f2000f` adds Qwen4 35B-A3B. The release image is `ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:5879bce86eafb25d8fcd2e60098461487b44084f5d31fd932ebf772038e7afec`, pulled with `bin/update.py`. The four release-image profiles and the new `qwen4-35b-a3b` profile use it. The three LoRA profiles stay on fork `053d0ee2`. The 0.39.0 image remains on disk for rollback. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.40.0)
+
+The release parses the whole `gufo` command line in Rust (#1580, #1582, #1590) and removes Inkling’s DSpark drafter (#1573). The launcher’s `gufo diagnose` and `gufo serve` flags all pass the new parser unchanged. These are `--host`, `--port` and `--sessions` before `llm`, then `--model`, a repeated `--served-model-name`, `--context`, `--cache-ram-bytes`, `--cache-disk`, `--cache-disk-bytes`, `--mmproj` and `--speculative` with `mtp`, `dflash2` or `off`, plus `--mtp-model` and `--dflash-model`. The parser now rejects an unknown option with a usage line before loading anything. `--lora` is not a stock `serve llm` option. On the release image only the IQ extension declares it, so `iq4-xs-lora` still depends on that module. Inkling has drafted with DFlash2 since December 2, so the DSpark removal changes no profile. `--speculative dspark` and `--dspark-model` now apply only to DeepSeek V4 Flash. The release also adds a DFlash2 drafter for Flash-Next (#1550). The `default` profile keeps its MTP head until an A/B comparison on an idle host.
+
+The IQ4_XS module was not rebuilt for this image, so `iq4-xs` and `iq4-xs-lora` show as missing until it is. The 0.40.0 extension API is 0.3.67, and the pinned module declares `>= 0.3.0`. Whether it still compiles against the 0.40.0 SDK is untested. [Provision the IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host)
+
+Each launch used one session at 262,144 tokens and the profile’s default drafter. Ready is wall time from launch through the readiness probe. MemAvailable and GTT are host-wide. A separate Gufo build ran in Podman on the CPU during the Qwen4 launches, at load averages of 7 to 10.
+
+| Profile | Ready | Generation and lifecycle | MemAvailable before / ready / after stop (GiB) | GTT before / ready / after stop (GiB) |
+| --- | ---: | --- | --- | --- |
+| `default` | 68 s | `ready`, 178 tokens at 44.0 tok/s (114 / 192 drafts accepted), conversation recall, forced and streamed tools (4 argument fragments), disconnect and follow-up | 117.68 / 33.76 / 119.83 | 1.06 / 84.28 / 1.08 |
+| `inkling-2-mini` | 14 s | `ready`, 500 tokens at 87.5 tok/s (340 / 499), conversation recall, forced and streamed tools (5 argument fragments), disconnect and follow-up | 119.79 / 87.08 / 120.06 | 1.08 / 31.63 / 0.93 |
+| `inkling-2-mini`, vision on | 14 s | Answered `Red` for a solid red image through `inkling-2-mini-vision` | 119.60 / 85.72 / 119.27 | 0.92 / 32.26 / 0.92 |
+| `qwen4-35b-a3b` | 24 s | `ready`, 211 tokens at 77.7 tok/s (113 / 188), conversation recall, forced and streamed tools with thinking off (4 argument fragments), disconnect and follow-up, reasoning at `low` and the default effort | 119.37 / 81.25 / 118.86 | 0.92 / 34.40 / 0.93 |
+| `qwen4-35b-a3b`, vision on | 23 s | Answered `red` for a solid red image through `qwen4-35b-a3b-vision` | 119.17 / 82.36 / 119.53 | 0.92 / 35.39 / 0.92 |
+
+Qwen4 loaded in 22.2 s with `speculative=mtp` from the head built into its first shard. It reported 30.88 GiB of GPU allocation, of which 5.83 GiB was reserved for session state and 198 MiB mapped at startup. State is mapped as a conversation grows, so the 262,144-token cap costs little until it is used. At the default effort it reasoned for 207 tokens and answered `155` to a train-timetable question at 116.2 tok/s. At `low` it reasoned in one line. A forced `get_weather` call returned `{"city":"Bucharest"}` with thinking off. The projector added 899,263,424 resident bytes.
+
+The first default-profile request after readiness took 12.6 s to prefill 17 tokens and 2.7 s for its single output token. Later requests on the same process ran at normal speed. Every launch logged the 2 GiB prompt-cache warning, which covers 67,247 Flash-Next, 57,559 Inkling or 81,604 Qwen4 tokens. The disconnects were the live suite’s deliberate cancellations. `gufo diagnose` reported `[WARN]` because the GTT limit of 105.5 GiB is below RAM minus 4 GiB. Its suggested kernel parameters were not applied. NVMe composite temperatures at the five launch gates ranged from 41.85 to 51.85 °C.
+
+The native metric fixture `tests/fixtures/metrics/text_server.golden` is byte-identical between 0.39.0 and 0.40.0, so the scrape configuration and dashboard need no change. `tests/gufo_metrics.py`, `tests/dashboard.py`, `tests/dashboard_panels.py`, `tests/run.py`, `tests/weights.py` and `tests/status.py` passed. Live metrics, `SPECULATIVE=off`, Pi, near-capacity prompts and the fork profiles were outside this check.
+
 ## December 3 Gufo text LoRA fork
 
 The three adapter profiles use local Gufo commit `053d0ee2aca5214902e5e7e760eddddaef5d00a2`, rebased onto upstream `f81a286a`. The fork image digest is `sha256:04b844660df6d2772f473be25cd9fdf05249c03afd641715a557740b1fbcfc26`. I rebuilt it with the existing toolboxes revision `d6fc237b`. [Fork build instructions](weight-profiles.md#per-request-text-lora)

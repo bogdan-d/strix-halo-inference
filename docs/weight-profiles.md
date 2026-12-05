@@ -59,12 +59,13 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 
 | Profile | Image configuration permitted by the launcher | Sources and local checks |
 | --- | --- | --- |
-| `default` | Stock 0.39.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.39.0/docs/models/qwen3.8-flash-next.md#images) |
+| `default` | Stock 0.40.0, AR or MTP | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images) |
 | `lora` | Fork `053d0ee2`, Huihui adapter, AR or MTP | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
-| `inkling-2-mini` | Stock 0.39.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-3-gufo-0390) |
+| `inkling-2-mini` | Stock 0.40.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
 | `inkling-2-mini-lora` | Fork `053d0ee2`, AtomicChat adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
 | `27b-heretic` | Fork `053d0ee2`, Heretic adapter, AR or DFlash2 | [December 3 profile checks](engine-updates.md#december-3-gufo-text-lora-fork) |
-| `iq4-xs`, `iq4-xs-lora` | Stock 0.39.0 with the pinned IQ extension, AR or MTP | [0.39.0 profile checks](engine-updates.md#december-3-gufo-0390). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
+| `qwen4-35b-a3b` | Stock 0.40.0, AR or MTP, BF16 projector | [Release image check](engine-updates.md#december-5-gufo-0400) |
+| `iq4-xs`, `iq4-xs-lora` | Stock image with the pinned IQ extension, AR or MTP; not yet rebuilt for 0.40.0 | [0.39.0 profile checks](engine-updates.md#december-3-gufo-0390). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
 
@@ -83,7 +84,7 @@ Add an entry under its engine in `config/weights.json`. Profile names use lowerc
 }
 ```
 
-- Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head or `dflash` for a 27B or Inkling 2 Mini DFlash2 drafter. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. Include the optional GGUF `adapter` in the manifest too. `"fork": true` runs the [fork image](#per-request-text-lora), which registers the adapter for text requests; adapter profiles without the IQ extension require it. The IQ extension merges its adapter at load on the stock image.
+- Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head, or to the first target shard for a head built into the weights as in Qwen4, or `dflash` for a 27B or Inkling 2 Mini DFlash2 drafter. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. Include the optional GGUF `adapter` in the manifest too. `"fork": true` runs the [fork image](#per-request-text-lora), which registers the adapter for text requests; adapter profiles without the IQ extension require it. The IQ extension merges its adapter at load on the stock image.
 - Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower and model-specific companions beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
 - Strixite's `model` is the complete model directory, including its n-gram table, tokenizer, and embedded MTP tensors. List the encoder and preprocessor configuration together in `projector_manifest`.
 
@@ -95,19 +96,19 @@ Locally generated files have only the first three columns. A missing local file 
 
 Restart the dashboard helper after changing the catalog, and refresh the page. Missing or incomplete profiles stay visible but cannot be started. After provisioning, run full verification, health, a real generation and the engine's live lifecycle test before treating the profile as validated.
 
-A profile does not add engine compatibility. In particular, Gufo 0.39.0’s stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
+A profile does not add engine compatibility. In particular, Gufo 0.40.0’s stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
 
 ### Unused files kept on disk
 
 No profile references these files under `/home/bogdan/models`. They are kept for now and can be deleted without affecting any launch.
 
-- `unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf` (0.5 GB): the Inkling DSpark drafter, replaced by DFlash2 on December 2.
+- `unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf` (0.5 GB): the Inkling DSpark drafter, replaced by DFlash2 on December 2. Gufo 0.40.0 refuses it.
 - `qwen38-flash-next-drafter-r2.hgn` in `peonist-ai/halogen-qwen3.8-flash-next` and `Quat3rnion/halogen-qwen3.8-flash-next-v2-abliterated` (2.9 GB together): Halogen's non-HT4 drafter, which it loads only when the pinned HT4 file is missing.
 - `huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF/patch-unsloth` (3.4 GB): huihui's patch tool, used to build the retired abliterated Gufo profiles.
 
 ## Gufo Inkling 2 Mini
 
-The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It selects the 0.39.0 release image for incoai’s DFlash2 drafter. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, install the checked-in [Pi fragments](pi.md), which register `gufo/inkling-2-mini` and its `-vision` variant. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
+The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It selects the 0.40.0 release image for incoai’s DFlash2 drafter, the only Inkling drafter since that release. Select `SPECULATIVE=off` for autoregressive decoding. For Pi, install the checked-in [Pi fragments](pi.md), which register `gufo/inkling-2-mini` and its `-vision` variant. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
 
 ```bash
 bin/models.sh download gufo inkling-2-mini
@@ -124,6 +125,25 @@ Use `inkling-2-mini-lora` in the same download and launch commands for AtomicCha
 The base manifest pins Unsloth’s 17,629,760,736-byte UD-Q4_K_XL at `8078d149286eec7193795413b9e0643da6d11fa1` and Gufo’s 300,207,584-byte DFlash2 Q4_K_M drafter at `96e03104870e60b3ac1220ed24150bba9c4eb5a6`. Upstream measured DFlash2 at 91.8 tokens/s for one user on eight chat prompts, against 78.5 for the earlier DSpark drafter and 52.3 autoregressive. The optional 641,805,760-byte BF16 projector lives under `vision/`. The vision endpoint also accepts the alias `inkling-2-mini-vision`. The target must use the mainline `inkling2_loop` format with 24 physical blocks. Older layouts are incompatible. [Gufo asset lock](https://github.com/gufo-org/gufo/blob/1fefd8ff/src/models/inkling2/models.lock.json) · [Provider implementation notes](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/internal/models/inkling-2-mini/README.md)
 
 UD-Q4_K_XL is the smallest stock Unsloth file at this revision with the Q8_0 embedding, Q8_0 output head and matching NVFP4 or Q8_0 expert pairs required for Gufo’s fast verification path. The smaller UD-Q4_K_M (16.61 GB) uses Q5_K in four expert gate/up tensors. UD-IQ4_XS (15.73 GB) has a Q6_K output head. Both have tensor types supported by the generic loader and remain untested here in AR mode. Smaller files include types the loader rejects. Unsloth reports 98.0% top-token agreement for Q4_K_XL against UD-Q8_K_XL. [Quant comparison](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/blob/8078d149286eec7193795413b9e0643da6d11fa1/README.md) · [Gufo engine](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/engine.cpp) · [Accepted tensor types](https://github.com/gufo-org/gufo/blob/v0.37.0/src/models/inkling2/tensor_ref.hpp)
+
+## Gufo Qwen4 35B-A3B
+
+The `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B, a mixture-of-experts model routing 8 of 256 experts per token, as `qwen4-35b-a3b` with one session capped at 262,144 tokens; the model’s native window is 1,048,576 tokens. It runs on the release image, which reads the `qwen4exp` GGUF with a built-in provider new in 0.40.0. Its [manifest](../config/weights/gufo-qwen4-35b-a3b.tsv) pins Unsloth’s two UD-Q4_K_XL shards (36,239,364,384 bytes) at `85a51187d937d87d799be9a10fa30732ee31432c`, the revision in Gufo’s asset lock. Use `CONTEXT=32768` for a smaller window or `SPECULATIVE=off` for autoregressive decoding. [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen4-35b-a3b.md) · [Gufo asset lock](https://github.com/gufo-org/gufo/blob/v0.40.0/src/models/qwen4_35b_a3b/models.lock.json)
+
+```bash
+bin/models.sh download gufo qwen4-35b-a3b
+bin/run.sh gufo start --weights qwen4-35b-a3b --wait
+bin/run.sh gufo stop
+# Optional image input
+bin/models.sh download gufo qwen4-35b-a3b --projector
+VISION=on bin/run.sh gufo start --weights qwen4-35b-a3b --wait
+```
+
+- **Drafting:** the profile sets `mtp` to the first shard, so the launcher passes `--speculative mtp --mtp-model` with that file and Gufo uses the MTP block built into the weights. Upstream measured it at 82.1 tok/s with 56% of drafts kept, against 75.9 tok/s and 51% for the separate 2,006,805,984-byte `MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf`. Greedy output matches AR with either head, so the separate file is not provisioned. Qwen4 has no DFlash2 drafter yet.
+- **Memory:** on December 5 the release reported 30.88 GiB of GPU allocation at startup, with 5.83 GiB reserved for session state but only 198 MiB mapped. State is mapped as a conversation grows. Host GTT rose by 33.5 GiB at readiness.
+- **Reasoning:** Qwen4 uses its own chat encoding, not the Qwen3.8 template. Thinking is on by default at effort `high`. Gufo maps `minimal` and `low` to `low`, `medium` and `high` to `high`, and `xhigh` and `max` to `xhigh`. `chat_template_kwargs: {"enable_thinking": false}` turns it off. Tool calls were checked here with thinking off only.
+- **Images:** the optional 902,822,144-byte BF16 projector sits at the repository root upstream. Its manifest places it under `vision/` so a text-only start does not discover it. With `VISION=on` the profile also answers to `qwen4-35b-a3b-vision`.
+- **Pi:** the checked-in [Pi fragments](pi.md) do not register `qwen4-35b-a3b` yet. Add it to the `gufo` provider with a matching context window before selecting it in Pi.
 
 ## Gufo Qwen3.8 27B
 
