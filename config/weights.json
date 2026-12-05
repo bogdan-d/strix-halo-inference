@@ -65,6 +65,12 @@
       "extension": "flash_next_iq",
       "projector_manifest": "weights/gufo-flash-next-projector.tsv"
     },
+    "dflash2": {
+      "label": "DFlash2 \u00b7 UD 3.1 Q4_K_XL",
+      "model": "unsloth/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+      "dflash": "incoai/Qwen3.8-Flash-Next-DFlash2-GGUF/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf",
+      "manifest": "weights/gufo-dflash2.tsv"
+    },
     "27b-heretic": {
       "label": "Qwen3.8 27B Heretic LoRA \u00b7 UD-Q4_K_XL",
       "served_model": "qwen3.8-27b",

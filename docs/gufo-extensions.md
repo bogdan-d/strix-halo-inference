@@ -1,6 +1,6 @@
 # Gufo memory, smaller quants and extensions
 
-Gufo 0.40.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. It has not been rebuilt for 0.40.0 yet. Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-5-gufo-0400) · [Weight profiles](weight-profiles.md)
+Gufo 0.40.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. The pinned `795b3fc` built unchanged against 0.40.0 on December 5. [0.40.0 checks](engine-updates.md#december-5-gufo-0400) Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-5-gufo-0400) · [Weight profiles](weight-profiles.md)
 
 ## IQ4_XS profiles on this host
 
