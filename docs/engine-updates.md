@@ -1,5 +1,35 @@
 # Engine updates
 
+## December 6 Gufo text LoRA fork rebased on 5daf52f5
+
+The fork LoRA profiles now use local Gufo commit `e612b675b213744825206066f9a790ad3dea5f1d` on the fork's `lora/qwen4` branch: the same LoRA PR stack, [gufo-org/gufo#1534](https://github.com/gufo-org/gufo/pull/1534) through [#1538](https://github.com/gufo-org/gufo/pull/1538) plus [#1681](https://github.com/gufo-org/gufo/pull/1681), rebased from upstream main `c4724bfc` onto `5daf52f5`. Only #1536 needed changes, for upstream #1684: its bench driver and tests now follow the one-sided workload behavior while keeping the adapter token-count check and `n/a` cells. The stack passed its GPU LoRA tests and the full CPU suite at this head. The fork image digest is `sha256:bed9258bdb3ba14141aa1020a3c9cec1059fbbfd0aa0b52776281903deaf3faf`, built with the existing toolboxes revision `d6fc237b`; a second build reproduced the digest. [Fork build instructions](weight-profiles.md#per-request-text-lora)
+
+Upstream changes picked up by the rebase:
+
+- **Serving:** later reasoning now streams after tool calls (#1664), a tool call glued to a closing code fence is parsed (#1687), and pending request limits no longer overflow (#1682).
+- **Structured output:** faster bounded regex length checks and compilation (#1685), and exponent rescaling counts every digit (#1683).
+- **`qwen4exp` kernels:** prefill `HcCombine` register and LDS use and the routed F16 MoE prefetch were reworked (#1688), and BF16 PLE projections go through the chunk-invariant `DenseBf16Gemm` (#1674).
+- **Bench:** one-sided workloads run for runner providers (#1684).
+
+Each profile started through the launcher on the fork image with one session and the profile's drafter, registered its adapter at scale 1, answered the smoke request with `ready`, answered the temperature-zero lock-picking prompt with the adapter, refused it at `"scale":0`, and passed `tests/live.py`. NVMe composite temperatures at the launch gates were 38.85 to 49.85 °C. The offline launcher suites passed, and `pi --offline --list-models qwen4` still lists both Qwen4 models in `~/.pi/agent` and `~/.pi-bolt-trial/agent`; the served model IDs did not change.
+
+| Profile | Ready | GTT before / ready / after stop (GiB) |
+| --- | ---: | ---: |
+| `qwen4-35b-a3b-lora`, MTP | 25 s | 0.47 / 34.37 / 0.80 |
+| `inkling-2-mini-lora`, DFlash2 | 13 s | 0.78 / 30.18 / 0.78 |
+| `27b-heretic`, DFlash2 | 15 s | 0.80 / 30.18 / 0.50 |
+| `lora`, DFlash2 | 63 s | 0.48 / 81.99 / 0.47 |
+
+A second `lora` launch for the throughput run reached readiness in 59 s at 87.23 GiB GTT, so the lower first reading is launch-to-launch variation, not a saving. Host swap in use rose from 0.01 GiB to about 1 GiB across the two `lora` launches and stayed there after stop. With the Huihui adapter applied, one warm-up request and then 400 greedy tokens on each prompt, decode matched the December 5 DFlash2 round 1 within 0.1 tok/s, with identical accepted-draft counts:
+
+| Prompt | December 5 tok/s | December 6 tok/s | Accepted / drafted |
+| --- | ---: | ---: | ---: |
+| Hash-map collisions (prose) | 61.4 | 61.3 | 271 / 468 |
+| ISO 8601 parser (code) | 76.5 | 76.5 | 305 / 452 |
+| Twenty energy tips (list) | 52.0 | 52.1 | 237 / 457 |
+
+The power profile was `balanced`. Image input and prefill throughput were outside this check.
+
 ## December 5 Gufo text LoRA fork with Qwen4
 
 The fork LoRA profiles now use local Gufo commit `0d9ba52f8883b5b024a2df9876b8bcaaec1b4dfe`, published on the fork's `lora/qwen4` branch. It is the LoRA PR stack, [gufo-org/gufo#1534](https://github.com/gufo-org/gufo/pull/1534) through [#1538](https://github.com/gufo-org/gufo/pull/1538) plus [#1681](https://github.com/gufo-org/gufo/pull/1681), rebased onto upstream main `c4724bfc`, three commits after 0.40.0. #1538 moved Flash-Next adapters onto upstream's shared `qwen4exp` engine and adds DFlash2 verification under an adapter. #1681 adds Qwen4 35B-A3B adapters on the trunk residual writers and the routed expert down projections. The fork image digest is `sha256:515bb62c7aa00722909af866039c9c506c77a6db4dada2b80ff118393bc623e7`, built with the existing toolboxes revision `d6fc237b`. [Fork build instructions](weight-profiles.md#per-request-text-lora)
