@@ -1,6 +1,8 @@
 # Upstream issue for gufo-org/gufo
 
-Status: filed November 14 as https://github.com/gufo-org/gufo/issues/1232. Checked for duplicates first: none open or closed (#383 covers leaked closing framing, #619 `tool_choice: "required"`). Nothing on `main` after v0.34.0 (`800ce3280`) touches it.
+Status: resolved. Closed December 6 as fixed by upstream #1440 (merged November 29, in v0.40.0): on the stock 0.40.0 `default` profile, the repro below, an Open WebUI-style loop-ending request and a no-tools control each leaked 0 of 8 runs. Since the control was also clean, #1440 is not the only relevant change.
+
+Filed November 14 as https://github.com/gufo-org/gufo/issues/1232. Checked for duplicates first: none open or closed (#383 covers leaked closing framing, #619 `tool_choice: "required"`). Nothing on `main` after v0.34.0 (`800ce3280`) touches it.
 
 ---
 
