@@ -59,6 +59,26 @@ The four PEFT directories live under `/home/bogdan/models/nchapman/Qwen3.8-27B-H
 
 The publisher measured 99 refusals out of 100 on the base model. Lower KL means the first-token distribution stayed closer to stock on its separate harmless evaluation set. The PEFT config and tensors for `heretic` and `trial-007` have identical hashes. [Adapter evaluation and Pareto trials](https://huggingface.co/nchapman/Qwen3.8-27B-Heretic-LoRA/blob/dbbad6028a589c99a5316cc4c565c991c6f585c7/README.md)
 
+## Halogen Qwen4 35B-A3B
+
+The `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B as `halogen-qwen4-35b-a3b` with one slot at 262,144 tokens, the launcher's usual Halogen setting. Halogen picks the Qwen4 engine from the checkpoint. Its [manifest](../config/weights/halogen-qwen4-35b-a3b.tsv) pins, at publisher revision `468cccda73aef5d8e57e3a16a2c45835c516b93c`, the 18,395,858,880-byte HT4 checkpoint, its own 20,480,459,136-byte lookup table, the 55,716,032-byte trained draft head and the six-file Qwen4 tokenizer, 36.28 GiB in all. The tokenizer differs from Flash-Next's, and Halogen refuses to start Qwen4 with a Qwen 3.x tokenizer. It includes `generation_config.json`, which names the model's second end-of-turn token. [Halogen 0.22.2 model guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.2/docs/qwen4-35b-a3b.md) · [Weights repository](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht4/tree/468cccda73aef5d8e57e3a16a2c45835c516b93c)
+
+```bash
+bin/models.sh download halogen qwen4-35b-a3b
+bin/run.sh halogen start --weights qwen4-35b-a3b --wait
+bin/run.sh halogen stop
+# Optional image input
+bin/models.sh download halogen qwen4-35b-a3b --projector
+VISION=on bin/run.sh halogen start --weights qwen4-35b-a3b --wait
+```
+
+- **Memory:** on December 7 the startup ledger reported 29.5 GiB in all: 17.1 GiB of locked weights, a 3.5 GiB 8-bit KV pool and 8.8 GiB of working memory. Host GTT rose by 12.6 GiB at readiness. The lookup table is read through the file cache as requests need it and is never resident, so plan for up to 19.1 GiB of file cache on top. Upstream's defaults of four slots set aside about 25 GiB for the pool and working memory.
+- **Drafting:** the draft head and the lookup table are found beside the checkpoint. Upstream says the head drafts for up to 8 streams. Prompt lookup also drafts under sampling, with an unchanged output distribution. `SPECULATIVE=off` turns off both.
+- **Concurrency:** the concurrency mode is on by default, but the launcher configures one slot (`HALOGEN_KV_SLOTS=1`). Upstream measured 161 tok/s for one greedy stream and 436 tok/s in total at 64 streams, with `HALOGEN_KV_SLOTS=64` and `HALOGEN_KV_POOL_POSITIONS=393216`. The launcher has no setting for more slots.
+- **Reasoning:** the chat template knows `low`, `high`, `xhigh` and `off`, with `high` the default. Halogen maps `minimal` to `low`, `medium` to `high` and `max` to `xhigh`, and refuses unknown names with HTTP 400. `reasoning_effort: "none"` or `chat_template_kwargs: {"enable_thinking": false}` turns thinking off. Tool calls were checked with thinking off.
+- **Images:** new in 0.22.2. The optional 893,196,800-byte tower sits beside the checkpoint, and its [projector manifest](../config/weights/halogen-qwen4-35b-a3b-projector.tsv) pins it at the same revision. Halogen does not load it without `VISION=on`. The text and vision launches use the same model ID. The tower adds 0.8 GiB of locked memory plus scratch at the first image. The `deploy/entrypoint.sh` at the `v0.22.2` tag still refuses Qwen4 vision, but the image's own entrypoint accepts it.
+- **Pi:** the checked-in [Pi fragments](pi.md) register `halogen/halogen-qwen4-35b-a3b` at 262,144 tokens with Qwen's recommended thinking and non-thinking sampling, as for Gufo's Qwen4. Run `pi --provider halogen --model halogen-qwen4-35b-a3b --thinking xhigh`. Pi exposes off, low, high and xhigh.
+
 ## Gufo image input
 
 Download the projector separately from the text weights. All five named Flash-Next profiles share the same projector download. The second command below selects the different 27B projector. Use `verify` in place of `download` to recheck SHA-256.

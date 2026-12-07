@@ -36,6 +36,14 @@
       "directory": "peonist-ai/halogen-qwen3.8-27b-ht4-heretic",
       "manifest": "weights/halogen-27b-heretic.tsv",
       "projector_manifest": "weights/halogen-27b-projector.tsv"
+    },
+    "qwen4-35b-a3b": {
+      "label": "Qwen4 35B-A3B \u00b7 HT4",
+      "served_model": "halogen-qwen4-35b-a3b",
+      "model": "peonist-ai/halogen-qwen4-35b-a3b-ht4/qwen4-35b-a3b-ht4.hgn",
+      "directory": "peonist-ai/halogen-qwen4-35b-a3b-ht4",
+      "manifest": "weights/halogen-qwen4-35b-a3b.tsv",
+      "projector_manifest": "weights/halogen-qwen4-35b-a3b-projector.tsv"
     }
   },
   "gufo": {

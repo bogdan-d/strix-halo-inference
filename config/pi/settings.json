@@ -11,7 +11,8 @@
     "gufo/qwen4-35b-a3b": "xhigh",
     "gufo/qwen4-35b-a3b-vision": "xhigh",
     "halogen/halogen-qwen3.8-27b": "xhigh",
-    "halogen/halogen-qwen3.8-27b:heretic": "xhigh"
+    "halogen/halogen-qwen3.8-27b:heretic": "xhigh",
+    "halogen/halogen-qwen4-35b-a3b": "xhigh"
   },
   "compaction": {
     "modelOverrides": {
@@ -60,6 +61,10 @@
         "keepRecentTokens": 32768
       },
       "halogen/halogen-qwen3.8-27b:heretic": {
+        "reserveTokens": 32768,
+        "keepRecentTokens": 32768
+      },
+      "halogen/halogen-qwen4-35b-a3b": {
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       }

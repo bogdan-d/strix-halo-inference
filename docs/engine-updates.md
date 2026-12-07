@@ -1,5 +1,22 @@
 # Engine updates
 
+## December 7 Halogen Qwen4 35B-A3B
+
+The new [`qwen4-35b-a3b` profile](weight-profiles.md#halogen-qwen4-35b-a3b) serves Qwen4 35B-A3B on Halogen 0.22.2 as `halogen-qwen4-35b-a3b`. Its nine text files, 36.28 GiB from `peonist-ai/halogen-qwen4-35b-a3b-ht4` at `468cccda`, downloaded at about 100 MB/s and passed SHA-256 verification against the Hugging Face LFS hashes and, for the small tokenizer files, hashes of the files fetched at that revision. The 0.83 GiB vision tower passed the same check.
+
+Both runs used balanced power, one slot, the 262,144-position 8-bit KV pool and speculation on. The NVMe composite was 48.85 °C and 46.85 °C at the gates. The weights were still in the page cache from the download, so these are warm starts; the engine listened 2 s after launch. A cold start reads 17.1 GiB of weights from disk first.
+
+| Launch | Ready | Ledger | GTT before / ready / after stop (GiB) |
+| --- | ---: | --- | --- |
+| Text | 12 s | 29.5 GiB: 17.1 weights, 3.5 KV, 8.8 working | 1.37 / 13.99 / 1.37 |
+| `VISION=on` | 11 s | 30.3 GiB: 18.0 weights including the 0.8 GiB tower | 1.37 / 13.99 / 1.37 |
+
+The text launch answered the smoke request with `ready` and passed `tests/live.py`: conversation recall, named and streamed automatic tools (four argument fragments), disconnect slot release and generation after cancellation. On the November 27 sky and Fibonacci prompts, at temperature zero, thinking off and a 600-token cap, it decoded 114 tokens at 111.9 tok/s (66 of 112 drafts accepted) and 520 tokens at 138.9 tok/s (371 of 531). These are single samples. Upstream's 161 tok/s for one greedy stream used 3,840-token prompts on its own socket. The vision launch named the synthetic 224×224 red and blue images correctly.
+
+The startup log listed the template's efforts as `low|high|xhigh|off (default high)`. A greedy probe on one arithmetic question gave identical reasoning for `minimal` and `low`, for `medium` and `high`, and for `xhigh` and `max`. `none` produced no reasoning, and an unknown name returned HTTP 400. The Pi entry exposes off, low, high and xhigh. `pi --offline --list-models halogen` lists `halogen-qwen4-35b-a3b` in `~/.pi/agent` and `~/.pi-bolt-trial/agent`.
+
+The start logged no warnings and no compaction stalls. Halogen found the draft head and the lookup table beside the checkpoint by itself, and reported the concurrency mode on with the launcher's single slot. `/health` reports the chat template's SHA-256 as `fa5c7fb0…`, while the pinned file hashes to `33d8fe1c…`. The pinned file has 227 CRLF line endings; hashing it with LF line endings gives `fa5c7fb0…`, so Halogen hashes the template after normalizing line endings. The manifest keeps the raw file's hash. Host swap stayed at 0.07 GiB. Cold starts, more than one slot, long prompts, thinking-on tool calls, Pi sessions and `tests/live.py` with vision on were not exercised.
+
 ## December 7 Halogen 0.22.2
 
 | Image | Previous | Current | Pinned digest |
