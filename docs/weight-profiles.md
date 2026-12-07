@@ -93,12 +93,12 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 | --- | --- | --- |
 | `default` | Stock 0.40.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
 | `mtp` | Stock 0.40.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
-| `lora` | Fork `e612b675`, Huihui adapter, AR or DFlash2 | [December 6 fork profile checks](engine-updates.md#december-6-gufo-text-lora-fork-rebased-on-5daf52f5) |
+| `lora` | Fork `525f8305`, Huihui adapter, AR or DFlash2 | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
 | `inkling-2-mini` | Stock 0.40.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
-| `inkling-2-mini-lora` | Fork `e612b675`, AtomicChat adapter, AR or DFlash2 | [December 6 fork profile checks](engine-updates.md#december-6-gufo-text-lora-fork-rebased-on-5daf52f5) |
-| `27b-heretic` | Fork `e612b675`, Heretic adapter, AR or DFlash2 | [December 6 fork profile checks](engine-updates.md#december-6-gufo-text-lora-fork-rebased-on-5daf52f5) |
+| `inkling-2-mini-lora` | Fork `525f8305`, AtomicChat adapter, AR or DFlash2 | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
+| `27b-heretic` | Fork `525f8305`, Heretic adapter, AR or DFlash2 | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
 | `qwen4-35b-a3b` | Stock 0.40.0, AR or MTP, BF16 projector | [Release image check](engine-updates.md#december-5-gufo-0400) |
-| `qwen4-35b-a3b-lora` | Fork `e612b675`, SC117 adapter, AR or MTP; images untested with the adapter | [December 6 fork profile checks](engine-updates.md#december-6-gufo-text-lora-fork-rebased-on-5daf52f5) |
+| `qwen4-35b-a3b-lora` | Fork `525f8305`, SC117 adapter, AR or MTP; images untested with the adapter | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
 | `iq4-xs`, `iq4-xs-lora` | Stock 0.40.0 with the pinned IQ extension, AR or MTP | [0.40.0 profile checks](engine-updates.md#december-5-gufo-0400). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
@@ -210,6 +210,8 @@ The `lora`, `27b-heretic`, `inkling-2-mini-lora` and `qwen4-35b-a3b-lora` profil
 
 Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
 
+Since fork revision `525f8305`, each adapter selection keeps its prompt-cache records in its own namespace, so stock requests reuse only stock prompts. Caches written by earlier fork builds hold adapted records under the model's stock identity and can block stock prompt reuse on the new build. When upgrading from an earlier fork build, stop Gufo and empty the four profiles' directories under `CACHE_ROOT/gufo/` (`lora`, `27b-heretic`, `inkling-2-mini-lora` and `qwen4-35b-a3b-lora`); `bin/cache.sh gufo clear` also works but clears every Gufo profile.
+
 Build the image once, and again after changing `GUFO_FORK_REVISION`:
 
 ```bash
@@ -217,7 +219,7 @@ bin/gufo-fork.sh
 bin/run.sh gufo start --weights lora --wait
 ```
 
-- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is branch `lora/qwen4` at `e612b675b213744825206066f9a790ad3dea5f1d`, based on upstream main at `5daf52f5` and published on [bogdan-d/gufo](https://github.com/bogdan-d/gufo/tree/lora/qwen4). Rebuilding requires a checkout that contains it.
+- **Source:** the fork checkout at `../gufo`, or `GUFO_FORK_SOURCE`. The script builds the committed tree at `GUFO_FORK_REVISION`, never the working copy. The pin is branch `lora/qwen4` at `525f83050e38d0049b89c1df1cc456a62bebb8c5`, based on upstream main at `9594b1cc` and published on [bogdan-d/gufo](https://github.com/bogdan-d/gufo/tree/lora/qwen4). Rebuilding requires a checkout that contains it.
 - **Image definition:** [gufo-org/toolboxes](https://github.com/gufo-org/toolboxes) at `GUFO_FORK_TOOLBOXES_REVISION`, with the engine input replaced by the fork. The fork shares the upstream image's layout and runtime user. Both IQ4_XS profiles load their extension with the separately pinned `GUFO_IMAGE`.
 - **Build container:** the pinned `GUFO_FORK_NIX_IMAGE`, rootless, with network access. Nix runs without its sandbox there and accepts the fork flake's binary caches, `cache.nixos.org` and `gufo.cachix.org`. The toolchain is kept in the Podman volume `gufo-build-nix` (8.4 GiB on November 21), or `GUFO_FORK_NIX_VOLUME`. The fetcher cache uses the volume `gufo-build-cache`.
 - **Result:** `localhost/strix-halo-inference/gufo-fork`, tagged with the short revision. The script checks the image's engine-revision label and its digest against `GUFO_FORK_IMAGE`, and prints the reference to pin when they differ. With the toolchain cached, the build took about three minutes on November 21.

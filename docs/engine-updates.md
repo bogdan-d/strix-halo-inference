@@ -1,5 +1,40 @@
 # Engine updates
 
+## December 7 Gufo text LoRA fork rebased on 9594b1cc
+
+The fork LoRA profiles now use Gufo commit `525f83050e38d0049b89c1df1cc456a62bebb8c5` on the fork's `lora/qwen4` branch: the same LoRA PR stack, [gufo-org/gufo#1534](https://github.com/gufo-org/gufo/pull/1534) through [#1538](https://github.com/gufo-org/gufo/pull/1538) plus [#1681](https://github.com/gufo-org/gufo/pull/1681), rebased from upstream main `5daf52f5` onto `9594b1cc`. The fork image digest is `sha256:cf01c86114a3f236dc0d5e58e7d4173f21393a917112efc6cd18f476dc5a3922`, built with the existing toolboxes revision `d6fc237b` in 4 minutes. A second run of `bin/gufo-fork.sh` produced the same digest, but it reused the engine build from the first run, so it shows that the image assembly reproduces, not a clean recompile. [Fork build instructions](weight-profiles.md#per-request-text-lora)
+
+The main change in the stack is prompt-cache isolation. A request's adapter selection is now part of its prompt-cache identity: adapted records live in a namespace of their own, so cache reuse and live-frontier alignment only use records of the request's own selection. Selections still share memory and session slots: a request can wait for another selection's queued disk write on a shared slot, which it treats as another conversation's write with no shared prefix. Stock requests follow upstream's rules unchanged. The stack builds on upstream's new live-frontier alignment (#1610) instead of its own copy, and its extension API floors move to 0.3.74. After eight review rounds, `525f8305` passed the full CPU suite (245 passed, 13 skipped) and 50 repeated runs of the cache and scheduler tests. The full set of GPU LoRA tests last ran at the round-7 review head `d4858c98` (all 11 invocations passed); rounds 7 and 8 changed only host-side cache and scheduler code. The four launcher checks below ran on the pinned image.
+
+Upstream changes picked up by the rebase that touch these profiles:
+
+- **Prompt cache:** the live frontier is kept across image turns after a re-tokenized answer (#1610), disk stores get a removal observer and higher manifest limits (#1560), reserve faults survive capacity declines (#1662), and state declarations keep page headroom (#1661).
+- **Qwen4 35B-A3B:** a weak final MTP proposal is no longer verified when decoding alone (#1695), and the stack's stock MTP acceptance on its bench text went from 26/26 to 25/25. Mixed MTP head batches are projected per row (#1694). Q5_K expert batches over eight rows use split kernels (#1697). BF16 hyper-connection mixers are re-encoded as Q8_0 (#1631), and the Q6_K head and fused mixer kernels were tuned (#1696, #1705). Upstream also added the UD-Q8_K_XL model (#1679); no profile here uses it.
+- **Flash-Next:** prompt lookup splices the prompt list's next entry into copied answer lines (#1655), and the target model reads n-gram embedding rows through the OS page cache, in prefill as well as decode (#1671).
+- **Inkling 2 Mini:** Q8_0 sink and convolution projections take the batched path (#1618).
+- **Serving:** tool-call markup is held in a span that only a piece's last bytes close (#1584), and the response schema size limit is enforced (#1663).
+
+Prompt caches written by earlier fork builds hold adapted records under the model's stock identity and can block stock prompt reuse on this build. The launcher's fork LoRA profiles therefore need a fresh cache directory on upgrade. Before the checks, the `lora`, `27b-heretic`, `inkling-2-mini-lora` and `qwen4-35b-a3b-lora` directories under `CACHE_ROOT/gufo/` were emptied, 18.9 GiB in all. The stock Gufo profiles and the other engines kept their caches.
+
+Each profile started through the launcher on the fork image with one session and the profile's drafter, registered its adapter at scale 1, answered the smoke request with `ready`, answered the temperature-zero lock-picking prompt with the adapter, refused it at `"scale":0`, and passed `tests/live.py`. The power profile was `balanced`. The offline launcher suites passed, and `pi --offline --list-models qwen4` still lists both Gufo Qwen4 models in `~/.pi/agent` and `~/.pi-bolt-trial/agent`; the served model IDs did not change.
+
+| Profile | Ready | GTT before / ready / after stop (GiB) | NVMe composite / sensor 2 at the gate |
+| --- | ---: | ---: | ---: |
+| `qwen4-35b-a3b-lora`, MTP | 25 s | 2.01 / 35.62 / 2.01 | 39.85 / 49.85 °C |
+| `inkling-2-mini-lora`, DFlash2 | 13 s | 2.01 / 31.63 / 2.01 | 42.85 / 50.85 °C |
+| `27b-heretic`, DFlash2 | 15 s | 2.01 / 31.39 / 1.98 | 44.85 / 51.85 °C |
+| `lora`, DFlash2 | 63 s | 1.98 / 83.13 / 1.57 | 45.85 / 58.85 °C |
+
+A second `lora` launch for the throughput run was ready in 60 s at 88.63 GiB GTT, and a second `qwen4-35b-a3b-lora` launch in 23 s at 35.13 GiB, with gate readings up to 52.85 / 69.85 °C. Idle GTT was 2.01 GiB at the start and 1.52 GiB after the last stop. Host swap in use was 3.29 GiB before the first launch and 3.28 GiB before the first `lora` launch, then rose by about 0.74 GiB during the first `lora` launch and stood at 3.93 GiB at the end. The container logs, captured for every launch but the first Qwen4 one, warned only that the 2 GiB `--cache-ram-bytes` budget covers less than the full context, and about the disconnect `tests/live.py` makes on purpose. With the Huihui adapter applied, one warm-up request and then 400 greedy tokens on each prompt, two launches gave:
+
+| Prompt | December 6 tok/s | December 7 tok/s (launches 1 / 2) | Accepted / drafted (December 6, launch 1, launch 2) |
+| --- | ---: | ---: | ---: |
+| Hash-map collisions (prose) | 61.3 | 60.8 / 57.9 | 271 / 468, 271 / 468, 271 / 468 |
+| ISO 8601 parser (code) | 76.5 | 75.8 / 75.7 | 305 / 452, 306 / 453, 305 / 452 |
+| Twenty energy tips (list) | 52.1 | 49.4 / 52.2 | 237 / 457, 237 / 458, 237 / 457 |
+
+Drafting matched December 6 within one draft. Between the two launches the rates moved by up to 5.7% (the list prompt, 49.4 to 52.2 tok/s), in both directions; with two launches, that spread is as large as the differences from December 6, so they show no regression but don't measure one either. Image input with an adapter, Pi sessions, the cache isolation through the launcher across turns and selections, and prefill throughput were outside this check.
+
 ## December 7 Halogen Qwen4 35B-A3B
 
 The new [`qwen4-35b-a3b` profile](weight-profiles.md#halogen-qwen4-35b-a3b) serves Qwen4 35B-A3B on Halogen 0.22.2 as `halogen-qwen4-35b-a3b`. Its nine text files, 36.28 GiB from `peonist-ai/halogen-qwen4-35b-a3b-ht4` at `468cccda`, downloaded at about 100 MB/s and passed SHA-256 verification against the Hugging Face LFS hashes and, for the small tokenizer files, hashes of the files fetched at that revision. The 0.83 GiB vision tower passed the same check.
