@@ -9,7 +9,9 @@
     "gufo/inkling-2-mini": "xhigh",
     "gufo/inkling-2-mini-vision": "xhigh",
     "gufo/qwen4-35b-a3b": "xhigh",
-    "gufo/qwen4-35b-a3b-vision": "xhigh"
+    "gufo/qwen4-35b-a3b-vision": "xhigh",
+    "halogen/halogen-qwen3.8-27b": "xhigh",
+    "halogen/halogen-qwen3.8-27b:heretic": "xhigh"
   },
   "compaction": {
     "modelOverrides": {
@@ -50,6 +52,14 @@
         "keepRecentTokens": 32768
       },
       "gufo/qwen4-35b-a3b-vision": {
+        "reserveTokens": 32768,
+        "keepRecentTokens": 32768
+      },
+      "halogen/halogen-qwen3.8-27b": {
+        "reserveTokens": 32768,
+        "keepRecentTokens": 32768
+      },
+      "halogen/halogen-qwen3.8-27b:heretic": {
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       }

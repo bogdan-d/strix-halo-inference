@@ -15,7 +15,7 @@ For Halogen or Strixite, provision image input with `bin/models.sh download ENGI
 
 ## Halogen stock Qwen3.8 27B
 
-The `27b` profile serves `halogen-qwen3.8-27b` with one slot at 262,144 tokens. Its text manifest provisions the 12.84 GiB HT4 checkpoint with its built-in draft head and six Flash-Next tokenizer companions (21.85 MiB), kept as reflink copies on this host. The entrypoint budgets 10.2 GiB for the default 8-bit KV cache at this context. [Halogen 0.21.0 model guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/docs/qwen3.8-27b.md)
+The `27b` profile serves `halogen-qwen3.8-27b` with one slot at 262,144 tokens. Its text manifest provisions the 12.84 GiB HT4 checkpoint with its built-in draft head and six Flash-Next tokenizer companions (21.85 MiB), kept as reflink copies on this host. The entrypoint budgets 10.1 GiB for the default 8-bit KV cache at this context. [Halogen 0.22.2 model guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.2/docs/qwen3.8-27b.md)
 
 ```bash
 bin/models.sh download halogen 27b
@@ -30,13 +30,25 @@ bin/models.sh download halogen 27b --projector
 VISION=on bin/run.sh halogen start --weights 27b --wait
 ```
 
-To use this profile in Pi, register `halogen-qwen3.8-27b` on the existing `halogen` provider at `http://127.0.0.1:8731/v1`, with a context window matching the launch. Then select it with `pi --provider halogen --model halogen-qwen3.8-27b`. The checked-in Pi fragments register Flash-Next for Halogen. [Pi configuration](pi.md)
+The checked-in [Pi fragments](pi.md) register `halogen/halogen-qwen3.8-27b` and `halogen/halogen-qwen3.8-27b:heretic` at 262,144 tokens with the Flash-Next thinking levels, since both use the same chat template. Run `pi --provider halogen --model halogen-qwen3.8-27b --thinking xhigh`.
 
-### Heretic compatibility
+### Heretic adapters
 
-Halogen 0.21.0 scans the `adapters/` directory beside the checkpoint on every start. Its converter rejects all four Heretic PEFT adapters because they target `linear_attn.out_proj`, and the engine exits before readiness. Keep these files outside the checkpoint directory. Gufo’s `27b-heretic` profile serves the default Heretic adapter in GGUF format. [Local trial](engine-updates.md#november-27-halogen-27b-trial) · [Pinned entrypoint](https://github.com/peonist-ai/halogen-flash-server/blob/v0.21.0/deploy/entrypoint.sh#L765-L804)
+Halogen 0.22.2 serves PEFT LoRA adapters from the `adapters/` directory beside the checkpoint, one subdirectory per adapter. The `27b-heretic` profile serves three: `halogen-qwen3.8-27b:heretic` (the publisher default), `:trial-003` and `:trial-006`. A request picks one through its `model` field. Halogen stays healthy even when it refuses every adapter, so the check below asserts the three loaded IDs and an empty refusal list, then sends one short request to `:heretic`. The plain `halogen-qwen3.8-27b` stays the stock model, so Pi and the launcher's smoke and live checks use stock unless told otherwise. `/v1/models` lists each loaded adapter, and `/health` lists `adapters.loaded` and `adapters.refused`. An adapter Halogen cannot use is named there and in the log, and the server still starts. [Halogen 0.22.2 adapters](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.2/docs/qwen3.8-27b.md#lora-adapters)
 
-The four PEFT directories are unpinned local copies under `/home/bogdan/models/nchapman/Qwen3.8-27B-Heretic-LoRA/peft/`, outside all manifests. They came from publisher revision `dbbad6028a589c99a5316cc4c565c991c6f585c7`.
+```bash
+bin/models.sh download halogen 27b-heretic
+bin/run.sh halogen start --weights 27b-heretic --wait
+curl -fsS http://127.0.0.1:8731/health | python -c 'import json,sys; a=json.load(sys.stdin)["adapters"]; ids=sorted(x["id"].split(":")[1] for x in a["loaded"]); assert ids==["heretic","trial-003","trial-006"] and not a["refused"], a; print("adapters ok:", ids)'
+curl -fsS http://127.0.0.1:8731/v1/chat/completions -H 'Content-Type: application/json' -d '{"model": "halogen-qwen3.8-27b:heretic", "max_tokens": 8, "chat_template_kwargs": {"enable_thinking": false}, "messages": [{"role": "user", "content": "Reply with the word ready."}]}'
+pi --provider halogen --model halogen-qwen3.8-27b:heretic --thinking xhigh
+```
+
+Keep adapters out of the stock `27b` directory. With any adapter loaded, the entrypoint switches the 27B trunk to `HALOGEN_HT_INT=0` for every request. On December 7 that made stock requests about 10% slower and changed their greedy text slightly. Adapter requests decoded within about 7% of stock requests on the same server. [Measurements](engine-updates.md#december-7-halogen-0222) · [Pinned entrypoint](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.2/deploy/entrypoint.sh#L857-L908)
+
+The profile has its own directory, `peonist-ai/halogen-qwen3.8-27b-ht4-heretic`, because Halogen only reads `adapters/` beside the checkpoint. Its [manifest](../config/weights/halogen-27b-heretic.tsv) pins the stock checkpoint, the six tokenizer files and the three adapters' config and tensors at publisher revision `dbbad6028a589c99a5316cc4c565c991c6f585c7`. A fresh download fetches real files. On this host the checkpoint is a Btrfs reflink of the `27b` file, so it adds no disk. `tokenizer` is a relative symlink to the `27b` directory. Each `adapters/NAME` is a relative symlink to `../../../nchapman/Qwen3.8-27B-Heretic-LoRA/peft/NAME`; the read-only `/models` mount resolves them inside the container. The checkpoint itself must stay a regular file, because `bin/models.sh` checks file sizes without following symlinks. Image input uses the 27B tower in its own directory: `bin/models.sh download halogen 27b-heretic --projector`, then start with `VISION=on`. `trial-007` is not served because it is byte-identical to `heretic`. Halogen converts the adapters to `/tmp` inside the container on each start, in about 0.1 s each, because `/models` is read-only.
+
+The four PEFT directories live under `/home/bogdan/models/nchapman/Qwen3.8-27B-Heretic-LoRA/peft/`. The three served ones match publisher revision `dbbad6028a589c99a5316cc4c565c991c6f585c7` by SHA-256 and are pinned through the `27b-heretic` manifest.
 
 | PEFT directory | Publisher trial | Refusals out of 100 | First-token KL (nats) |
 | --- | ---: | ---: | ---: |
@@ -87,7 +99,7 @@ Add an entry under its engine in `config/weights.json`. Profile names use lowerc
 ```
 
 - Gufo's `model` is the target GGUF or its first shard. Set `mtp` for a Flash-Next MTP head, or to the first target shard for a head built into the weights as in Qwen4, or `dflash` for a 27B, Inkling 2 Mini or Flash-Next DFlash2 drafter. Include all target files and the selected drafter in the manifest. The optional `served_model` and `context` select the API model ID and the default and maximum context in tokens. Include the optional GGUF `adapter` in the manifest too. `"fork": true` runs the [fork image](#per-request-text-lora), which registers the adapter for text requests; adapter profiles without the IQ extension require it. The IQ extension merges its adapter at load on the stock image.
-- Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower and model-specific companions beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
+- Halogen's `model` is the checkpoint file. Set `served_model` to the ID the checkpoint serves if it differs from Flash-Next. Place `tokenizer/`, the matching optional vision tower, model-specific companions and, for 27B, an optional `adapters/` directory beside the checkpoint. List the tower in the profile’s `projector_manifest` and the required companions in `manifest`.
 - Strixite's `model` is the complete model directory, including its n-gram table, tokenizer, and embedded MTP tensors. List the encoder and preprocessor configuration together in `projector_manifest`.
 
 A manifest has tab-separated columns: SHA-256, byte size and destination path. By default destinations are relative to the model root. Projector destinations are always relative to the model root. For the base manifest, an optional profile `directory` prefixes each path; the Halogen and Strixite default profiles use their repository directory and existing manifests. Preserve their directory and manifest mapping to the pins in `config/pins.env`. Gufo's default manifest, `config/gufo-files.tsv`, uses the six-column form below because its drafter comes from a second repository.
