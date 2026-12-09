@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix='npu-exporter-', dir=root/'cache/test') 
     script = fixture/'bin/npu-exporter.py'
     script.write_text((root/'bin/npu-exporter.py').read_text().replace('PORT = 9098',f'PORT = {port}'))
     (fixture/'bin/npu_metrics.py').write_text('def npu_metrics(): return None\n')
+    (fixture/'bin/gpu_metrics.py').write_text('def gpu_metrics(): return ""\n')
     def run(action):
         return subprocess.run([sys.executable,str(script),action],capture_output=True,text=True,timeout=8)
     try:

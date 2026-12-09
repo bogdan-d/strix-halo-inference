@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Monitoring-owned NPU endpoint, with a locked lifecycle and PID-reuse-safe shutdown."""
+"""Monitoring-owned host collector for NPU readings and per-process GPU use, with a locked lifecycle and PID-reuse-safe
+shutdown."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import fcntl
 import json
@@ -10,6 +11,7 @@ import signal
 import subprocess
 import sys
 import time
+from gpu_metrics import gpu_metrics
 from npu_metrics import npu_metrics
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +49,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == '/metrics':
             text = npu_metrics()
             status, text = (503, 'No NPU models served.\n') if text is None else (200, text)
+        elif self.path == '/gpu':
+            status, text = 200, gpu_metrics()
         else:
             status, text = 404, 'Not found\n'
         data = text.encode()
