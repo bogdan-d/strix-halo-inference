@@ -1,5 +1,31 @@
 # Engine updates
 
+## December 9 Gufo 0.41.0
+
+The launcher pins Gufo 0.41.0 at `06aea4c2`, image `ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:d7dd91fb093320dd655deaf8bf8a6c58ae38e383aaf5272c774ccf6a6a0a15c3`, pulled with `bin/update.py`. It is the latest release; Halogen and Strixite had no update. The release-image profiles use it, and the four fork LoRA profiles stay on `525f8305`. The 0.40.0 image remains on disk for rollback. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.41.0)
+
+Changes that touch this launcher:
+
+- **CLI:** `gufo serve llm --help` still lists every option the launcher passes, and every launch below started with them. The new `--cache-ram-reserve-bytes` (#1736) leaves a RAM reserve, 4 GiB by default, for the automatic RAM-cache budget; the launcher sets an explicit 2 GiB `--cache-ram-bytes`, so it does not use it. A request with a missing or empty `model` now gets the primary served name (#1727).
+- **Qwen4 35B-A3B:** 0.41.0 runs RadixArk's DFlash2 drafter (#1660) from gufo-org's GGUF (#1755), now used by the [stock Qwen4 profiles](#december-9-gufo-qwen4-dflash2), and adds the UD-Q8_K_XL model (#1679), now [provisioned](#december-9-gufo-qwen4-ud-q8_k_xl). Upstream's asset lock moves Unsloth's GGUF to `400b9113`, with Qwen's December 7 MTP update in each quant's first shard. The pins here stay at `85a51187`, which 0.41.0 loads. The release also fixes a memory overwrite that broke MTP decoding on prompts near 125,000 tokens and rotary embeddings from position 131,072, keeps Qwen4 tool image order (#1742) and releases mapped GGUF pages after upload (#1657).
+- **Flash-Next:** now runs on the engine shared with Qwen4 (#1628). The target reads n-gram embedding rows through the OS page cache (#1671), and prompt lookup splices the prompt list's next entry into copied answer lines (#1655).
+- **Removed:** DeepSeek V4 Flash (#1715), with DeepSeek V4.1 Flash added (#1640). Neither is provisioned here.
+- **Extension API:** 0.3.67 became 0.3.76. The pinned IQ module `795b3fc` built unchanged against the new image with the [documented offline install](gufo-extensions.md#iq4_xs-profiles-on-this-host) in 158 s. It emitted the same 212 compiler warnings as for 0.40.0: unused code or parameters (75), missing initializers (45), signed comparisons (38), dialect or pragma compatibility (36), missed loop unrolling (12) and switch cases (6). The offline `gufo extension list` warned once that it could not fetch the registry and showed `flash_next_iq 0.3.0` installed and ready. The 0.40.0 store remains beside it.
+
+The native metric fixture and the GPUStack example are unchanged since 0.40.0, so the scrape configuration and dashboard need no change.
+
+Each launch used one session at 262,144 tokens and the profile's drafter, on balanced power, after the Samsung 990 PRO thermal gate. Each answered the smoke request with `ready`, generated a 400-token greedy Fibonacci request with thinking off and passed `tests/live.py` (recall, forced and streamed tools, disconnect slot release, generation after cancellation). Each stop left no KFD process. Startup allocation is Gufo's `gpu_device_used_mib` at load completion. GTT is host-wide.
+
+| Profile | Ready | Startup allocation | Drafts kept on the Fibonacci request | GTT before / ready / after stop (GiB) | NVMe composite / sensor 2 at the gate |
+| --- | ---: | ---: | ---: | --- | --- |
+| `default`, DFlash2 | 61 s | 83,432 MiB | 186 / 205 | 0.90 / 82.51 / 0.90 | 55.85 / 69.85 °C |
+| `mtp` | 61 s | 86,497 MiB | 182 / 214 | 0.90 / 89.25 / 0.90 | 54.85 / 74.85 °C |
+| `iq4-xs`, MTP | 51 s | 74,405 MiB | 181 / 190 | 0.90 / 73.56 / 0.90 | 59.85 / 79.85 °C |
+| `iq4-xs-lora`, MTP | 51 s | 74,429 MiB | 180 / 192 | 0.90 / 73.59 / 0.90 | 57.85 / 73.85 °C |
+| `inkling-2-mini`, DFlash2 | 13 s | 25,384 MiB | 293 / 331 | 0.90 / 28.18 / 0.90 | 52.85 / 64.85 °C |
+
+The four Flash-Next profiles gave the same 216-token Fibonacci reply. `iq4-xs-lora` merged the 96 Huihui tensors at scale 1 in 4.54 s; the adapter did not change this reply. Inkling reasoned for 248 tokens before answering, as its guide describes even with thinking off. The live suite saw four streamed argument fragments on Flash-Next and five on Inkling. After the test traffic GTT reached 88.26 GiB on `default` and 90.19 GiB on `mtp`. Host swap in use rose from 0.61 to 1.27 GiB during the `default` traffic and was 1.03 GiB after the last stop; whether the desktop was in use was not recorded. Each launch logged only the 2 GiB `--cache-ram-bytes` warning and the live suite's deliberate disconnect. Another agent's CPU-only build container started during the `iq4-xs-lora` live test. Image input on Flash-Next and Inkling, Pi sessions, long prompts, more than one session and the fork profiles were outside this check. Whether stock 0.41.0 still refuses IQ4_XS experts without the module was not rechecked.
+
 ## December 9 Halogen 0.22.4
 
 The launcher pins Halogen 0.22.4 (image revision `a2954a816c8d`, digest `sha256:c91a93e828ea74f319bb2cab0906e50f9dc757508bb3fb88c2efaf67fc766090`). The Qwen4 manifest now provisions `qwen4-35b-a3b-drafter-v2.hgn` at `9a6b6b2db714af0045732d56b2197cdd91a3fdce`. The downloader fetched only the new 510,166,272-byte file and verified all nine text files. The optional vision tower also passed its hash check. The 55,716,032-byte v1 head remains beside the checkpoint on this host. The 0.22.2 image (`b245e942d4f9`) is also still available. [Pinned model files](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht4/tree/9a6b6b2db714af0045732d56b2197cdd91a3fdce)

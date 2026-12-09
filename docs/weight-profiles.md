@@ -93,15 +93,15 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 
 | Profile | Image configuration permitted by the launcher | Sources and local checks |
 | --- | --- | --- |
-| `default` | Stock 0.40.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
-| `mtp` | Stock 0.40.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
+| `default` | Stock 0.41.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
+| `mtp` | Stock 0.41.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
 | `lora` | Fork `525f8305`, Huihui adapter, AR or DFlash2 | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
-| `inkling-2-mini` | Stock 0.40.0, AR or DFlash2, BF16 projector | [Release DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
+| `inkling-2-mini` | Stock 0.41.0, AR or DFlash2, BF16 projector | [0.40.0 DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
 | `inkling-2-mini-lora` | Fork `525f8305`, AtomicChat adapter, AR or DFlash2 | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
 | `27b-heretic` | Fork `525f8305`, Heretic adapter, AR or DFlash2 | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
 | `qwen4-35b-a3b` | Stock 0.40.0, AR or MTP, BF16 projector | [Release image check](engine-updates.md#december-5-gufo-0400) |
 | `qwen4-35b-a3b-lora` | Fork `525f8305`, SC117 adapter, AR or MTP; images untested with the adapter | [December 7 fork profile checks](engine-updates.md#december-7-gufo-text-lora-fork-rebased-on-9594b1cc) |
-| `iq4-xs`, `iq4-xs-lora` | Stock 0.40.0 with the pinned IQ extension, AR or MTP | [0.40.0 profile checks](engine-updates.md#december-5-gufo-0400). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
+| `iq4-xs`, `iq4-xs-lora` | Stock 0.41.0 with the pinned IQ extension, AR or MTP | [0.41.0 text checks](engine-updates.md#december-9-gufo-0410). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
 
@@ -132,7 +132,7 @@ Locally generated files have only the first three columns. A missing local file 
 
 Restart the dashboard helper after changing the catalog, and refresh the page. Missing or incomplete profiles stay visible but cannot be started. After provisioning, run full verification, health, a real generation and the engine's live lifecycle test before treating the profile as validated.
 
-A profile does not add engine compatibility. In particular, Gufo 0.40.0’s stock Flash-Next loader requires an extension for the IQ4_XS shards used here. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
+A profile does not add engine compatibility. In particular, Gufo 0.40.0’s stock Flash-Next loader required an extension for the IQ4_XS shards used here; this was not rechecked for 0.41.0, which moved Flash-Next onto the engine shared with Qwen4. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
 
 ### Unused files kept on disk
 

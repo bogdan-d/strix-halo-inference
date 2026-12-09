@@ -1,6 +1,6 @@
 # Gufo memory, smaller quants and extensions
 
-Gufo 0.40.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. The pinned `795b3fc` built unchanged against 0.40.0 on December 5. [0.40.0 checks](engine-updates.md#december-5-gufo-0400) Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-5-gufo-0400) · [Weight profiles](weight-profiles.md)
+Gufo 0.41.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need version 0.3.0 of the `flash_next_iq` module built for this exact image. The pinned `795b3fc` built unchanged against 0.41.0 on December 9. [0.41.0 checks](engine-updates.md#december-9-gufo-0410) Community numbers below are the publishers’ claims unless marked as local measurements. [Release validation](engine-updates.md#december-9-gufo-0410) · [Weight profiles](weight-profiles.md)
 
 ## IQ4_XS profiles on this host
 
@@ -97,7 +97,7 @@ For an abliterated model on route 1, see [abliterated builds](abliterated-models
 
 ## Extensions
 
-Gufo extensions add models or quantizations as native code built into Gufo. An extension builds only against a host in the same extension API minor series: Gufo 0.40.0 reports API 0.3.67, so extensions declaring `>= 0.2.x` or older need Gufo 0.33.0 or earlier ([versioning](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/extension-api.md#versions)). The [reviewed registry](https://github.com/gufo-org/gufo-extension) lists extensions whose exact source revisions a maintainer reviewed for malicious or careless code; it does not vouch for quality or speed, and an installed extension runs native code with the user's permissions. Other sources install with a warning.
+Gufo extensions add models or quantizations as native code built into Gufo. An extension builds only against a host in the same extension API minor series: Gufo 0.41.0 reports API 0.3.76, so extensions declaring `>= 0.2.x` or older need Gufo 0.33.0 or earlier ([versioning](https://github.com/gufo-org/gufo/blob/v0.37.0/docs/extension-api.md#versions)). The [reviewed registry](https://github.com/gufo-org/gufo-extension) lists extensions whose exact source revisions a maintainer reviewed for malicious or careless code; it does not vouch for quality or speed, and an installed extension runs native code with the user's permissions. Other sources install with a warning.
 
 Found on GitHub on November 15, 2026. API versions are from each repository's `extension.json` on its default branch.
 
