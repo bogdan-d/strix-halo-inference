@@ -58,7 +58,7 @@ case "$ACTION" in
     if [[ "$ENGINE" == halogen && -x "$FABRIC_CLOCK" ]] && "$FABRIC_CLOCK" status >/dev/null; then
       sudo -n "$FABRIC_CLOCK" release || STATUS=1
     fi
-    free -h; exit "$STATUS" ;;
+    free -h || true; exit "$STATUS" ;;
   logs)
     podman container exists "$NAME" || { echo "No container logs available for $NAME. It may be stopped and auto-removed." >&2; exit 1; }
     exec podman logs --tail 100 "${FOLLOW[@]}" "$NAME" ;;

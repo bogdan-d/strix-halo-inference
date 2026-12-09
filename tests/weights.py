@@ -9,6 +9,11 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+# Every Gufo profile that drafts with DFlash2 must provision its drafter through its own manifest.
+for name, profile in json.loads((ROOT / 'config/weights.json').read_text())['gufo'].items():
+    if profile.get('dflash'):
+        rows = {line.split('\t')[2] for line in (ROOT / 'config' / profile['manifest']).read_text().splitlines() if line.strip()}
+        assert profile['dflash'] in rows, (name, profile['dflash'])
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     for name in ('bin', 'config', 'models', 'commands'):
