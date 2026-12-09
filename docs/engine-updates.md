@@ -1,5 +1,18 @@
 # Engine updates
 
+## December 9 Gufo Qwen4 DFlash2
+
+The stock `qwen4-35b-a3b` profile now drafts with DFlash2, which Gufo 0.41.0 runs for Qwen4 35B-A3B (#1660), instead of the MTP head built into its weights. The drafter is RadixArk's [Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2). 0.41.0 reads only DFlash2 GGUFs, since #1755 removed loading the original safetensors checkpoint, so the manifest pins upstream's conversion instead: `Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf`, 240,356,608 bytes, from [gufo-org/Qwen4-35B-A3B-DFlash2-GGUF](https://huggingface.co/gufo-org/Qwen4-35B-A3B-DFlash2-GGUF/tree/66d7eb473e4a26ce6331e7cf78a2551b439e341a) at `66d7eb473e4a26ce6331e7cf78a2551b439e341a`, the revision in Gufo's asset lock. Its card records the recipe: RadixArk's BF16 checkpoint at `cb9d9b21` converted with Gufo's `convert_dflash2.py`, then quantized with llama.cpp's `llama-quantize ... Q4_K_M`. Upstream reports the file byte-identical to what its removed loader produced from the checkpoint. RadixArk published the checkpoint without a licence on December 3 and added Apache-2.0 on December 7 (`e2d57346`) with the weights unchanged; the GGUF repository is Apache-2.0 with a NOTICE crediting RadixArk. The safetensors checkpoint was not downloaded. `bin/models.sh download gufo qwen4-35b-a3b` verified the two existing shards and fetched only the drafter, which passed its hash check. [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.41.0/docs/models/qwen4-35b-a3b.md) · [Weight profiles](weight-profiles.md#gufo-qwen4-35b-a3b)
+
+The `qwen4-35b-a3b-lora` profile keeps the built-in MTP head: its fork revision predates upstream's Qwen4 DFlash2 and moves to it in a later repin.
+
+| Launch | Ready | Startup allocation | GTT before / ready / after stop (GiB) | NVMe composite / sensor 2 at the gate |
+| --- | ---: | ---: | --- | --- |
+| `qwen4-35b-a3b`, DFlash2 | about 21 s | 29,522 MiB | 0.90 / 32.93 / 0.90 | 39.85 / 47.85 °C |
+| `qwen4-35b-a3b`, DFlash2, `VISION=on` | 22 s | 30,524 MiB | 0.90 / 33.92 / 0.90 | 45.85 / 55.85 °C |
+
+The first launch's timer failed; its log shows 19.7 s from load start to listening. Both loads logged `speculative=dflash2` with a draft limit of 7. The text launch answered the smoke request with `ready` and passed `tests/live.py` (recall, forced and streamed tools with four argument fragments, disconnect slot release, generation after cancellation). A 400-token greedy Fibonacci request with thinking off kept 309 of 367 drafted tokens over 80 draft rounds. At effort `low` the train-timetable question answered `155` after 26 reasoning tokens, keeping 23 of 28 drafts. The vision launch named the 224×224 red, blue, red–blue and blue–red images correctly, and kept 2 of 3 drafts on each two-image answer. Each launch logged only the 2 GiB `--cache-ram-bytes` warning and the live suite's deliberate disconnect. Upstream measures DFlash2 ahead of the updated built-in MTP head on short and code answers, and MTP about 15% ahead on summaries of documents of 30,000 tokens or more; `SPECULATIVE=off` remains the only alternative on this profile. Thinking-on tool calls, Pi sessions and long prompts were not tested with DFlash2.
+
 ## December 9 Gufo 0.41.0
 
 The launcher pins Gufo 0.41.0 at `06aea4c2`, image `ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:d7dd91fb093320dd655deaf8bf8a6c58ae38e383aaf5272c774ccf6a6a0a15c3`, pulled with `bin/update.py`. It is the latest release; Halogen and Strixite had no update. The release-image profiles use it, and the four fork LoRA profiles stay on `525f8305`. The 0.40.0 image remains on disk for rollback. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.41.0)
