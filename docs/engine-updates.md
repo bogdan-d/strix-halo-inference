@@ -1,10 +1,39 @@
 # Engine updates
 
+## December 9 Gufo Qwen4 UD-Q8_K_XL
+
+Two new profiles serve Qwen4 35B-A3B from Unsloth's UD-Q8_K_XL as `qwen4-35b-a3b`, beside the UD-Q4_K_XL pair. `qwen4-35b-a3b-q8` runs on the 0.41.0 release image with the [DFlash2 drafter](#december-9-gufo-qwen4-dflash2). `qwen4-35b-a3b-q8-lora` runs on fork `525f8305` with SC117's adapter and the MTP head built into the first shard, like the Q4 LoRA profile. The two shards, 62,290,657,568 bytes (58.01 GiB), were already on disk. Their SHA-256 matched the Hugging Face LFS hashes at `85a51187d937d87d799be9a10fa30732ee31432c`, the revision of the Q4 pin, so nothing was downloaded. Upstream 0.41.0's asset lock names `400b9113` instead, where Qwen's December 7 MTP update replaced the first shard of each quant at the same size; the second shards are identical. 0.41.0 loaded both quants at `85a51187`. [Weight profiles](weight-profiles.md#gufo-qwen4-35b-a3b)
+
+| Shard | Bytes | LFS SHA-256 at `85a51187` (pinned) | At `400b9113` |
+| --- | ---: | --- | --- |
+| UD-Q4_K_XL 1 of 2 | 24,719,106,144 | `c70ce391…97cb8` | `df7f699d…421e6` |
+| UD-Q4_K_XL 2 of 2 | 11,520,258,240 | `419b9385…dc4b4` | unchanged |
+| UD-Q8_K_XL 1 of 2 | 40,530,169,952 | `fd55f4db…7fa9c7` | `30782cc4…11ee8` |
+| UD-Q8_K_XL 2 of 2 | 21,760,487,616 | `537fac73…ba0e` | unchanged |
+
+Each launch used one session at 262,144 tokens on balanced power and passed the Samsung 990 PRO thermal gate. Startup allocation is Gufo's `gpu_device_used_mib` at load completion. Ready is wall time through the readiness probe. GTT is host-wide; each stop left no KFD process.
+
+| Launch | Ready | Startup allocation | GTT before / ready / after stop (GiB) | NVMe composite / sensor 2 at the gate |
+| --- | ---: | ---: | --- | --- |
+| `qwen4-35b-a3b-q8`, DFlash2 | 34 s | 41,925 MiB | 0.90 / 42.36 / 0.90 | 48.85 / 63.85 °C |
+| `qwen4-35b-a3b-q8`, DFlash2, `VISION=on` | 34 s | 44,493 MiB | 0.90 / 46.93 / 0.90 | 50.85 / 64.85 °C |
+| `qwen4-35b-a3b-q8-lora`, MTP | 33 s | 43,720 MiB | 0.90 / 46.37 / 0.90 | 55.85 / 70.85 °C |
+| `qwen4-35b-a3b-q8`, `SPECULATIVE=off` | 33 s | — | 0.90 / — / 0.90 | 53.85 / 66.85 °C |
+| `qwen4-35b-a3b-q8-lora`, `SPECULATIVE=off` | 33 s | — | 0.90 / — / 0.90 | 54.85 / 78.85 °C |
+
+MemAvailable fell from 119.9 to 76.0 GiB at stock readiness and stood at 72.0 GiB, with 46.2 GiB GTT, after the test traffic. Host swap stayed at 0.61 GiB through all Q8 launches.
+
+- **Stock:** answered the smoke request with `ready` and passed `tests/live.py` (recall, forced and streamed tools with four argument fragments, disconnect slot release, generation after cancellation). A 400-token greedy Fibonacci request kept 317 of 373 drafted tokens. A train-timetable question answered `155` with thinking off and at effort `low` (26 reasoning tokens). With `VISION=on` it named the 224×224 red, blue, red–blue and blue–red images correctly through `qwen4-35b-a3b-vision`; the projector held 899,263,424 bytes.
+- **SC117 adapter:** `/lora-adapters` listed the 69 MB adapter at scale 1. At temperature 0 with thinking off, the step-by-step lock-picking prompt gave instructions with the adapter, byte-identical with the `lora` field omitted or at `"scale":1`, and refused at `"scale":0`. The profile also passed `tests/live.py`.
+- **Stock parity:** the fork's stock reply (`"scale":0`) did not match the stock Q8 profile's. On the lock-picking prompt both refused, then diverged at character 135; a 400-token Fibonacci reply also differed. Restarting both with `SPECULATIVE=off` reproduced each engine's own speculative replies byte for byte on both prompts, so neither drafter changes the output. The difference is between the engines: the fork is based on upstream main `9594b1cc`, before 0.41.0's Qwen4 kernel changes such as native Q6_K experts (#1712), the BF16 wide prefill residual (#1754) and BF16 PLE projections (#1674).
+
+Both profiles answer to `qwen4-35b-a3b` and `qwen4-35b-a3b-vision`, so the Pi fragments needed no change; `pi --offline --list-models qwen4` lists both Gufo IDs in `~/.pi/agent` and `~/.pi-bolt-trial/agent`, matching `config/pi`. The dashboard and desktop app read the catalog through `bin/weights.py` and list both profiles. Each launch logged only the 2 GiB `--cache-ram-bytes` warning and, where `tests/live.py` ran, its deliberate disconnect. Image input with the adapter, thinking-on tool calls, Pi sessions, long prompts and more than one session were outside these checks.
+
 ## December 9 Gufo Qwen4 DFlash2
 
 The stock `qwen4-35b-a3b` profile now drafts with DFlash2, which Gufo 0.41.0 runs for Qwen4 35B-A3B (#1660), instead of the MTP head built into its weights. The drafter is RadixArk's [Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2). 0.41.0 reads only DFlash2 GGUFs, since #1755 removed loading the original safetensors checkpoint, so the manifest pins upstream's conversion instead: `Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf`, 240,356,608 bytes, from [gufo-org/Qwen4-35B-A3B-DFlash2-GGUF](https://huggingface.co/gufo-org/Qwen4-35B-A3B-DFlash2-GGUF/tree/66d7eb473e4a26ce6331e7cf78a2551b439e341a) at `66d7eb473e4a26ce6331e7cf78a2551b439e341a`, the revision in Gufo's asset lock. Its card records the recipe: RadixArk's BF16 checkpoint at `cb9d9b21` converted with Gufo's `convert_dflash2.py`, then quantized with llama.cpp's `llama-quantize ... Q4_K_M`. Upstream reports the file byte-identical to what its removed loader produced from the checkpoint. RadixArk published the checkpoint without a licence on December 3 and added Apache-2.0 on December 7 (`e2d57346`) with the weights unchanged; the GGUF repository is Apache-2.0 with a NOTICE crediting RadixArk. The safetensors checkpoint was not downloaded. `bin/models.sh download gufo qwen4-35b-a3b` verified the two existing shards and fetched only the drafter, which passed its hash check. [Upstream model guide](https://github.com/gufo-org/gufo/blob/v0.41.0/docs/models/qwen4-35b-a3b.md) · [Weight profiles](weight-profiles.md#gufo-qwen4-35b-a3b)
 
-The `qwen4-35b-a3b-lora` profile keeps the built-in MTP head: its fork revision predates upstream's Qwen4 DFlash2 and moves to it in a later repin.
+The stock Q8 profile uses the same drafter. The Q4 and Q8 LoRA profiles keep the built-in MTP head: their fork revision predates upstream's Qwen4 DFlash2 and moves to it in a later repin.
 
 | Launch | Ready | Startup allocation | GTT before / ready / after stop (GiB) | NVMe composite / sensor 2 at the gate |
 | --- | ---: | ---: | --- | --- |
