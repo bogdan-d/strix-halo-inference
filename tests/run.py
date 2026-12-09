@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="strix-halo-run-") as directory:
     shutil.copy(ROOT / "config/pins.env", temp / "config/pins.env")
     shutil.copy(ROOT / "config/npu-files.tsv", temp / "config/npu-files.tsv")
     (temp / "config/weights").mkdir()
-    for manifest in (ROOT / "config/weights").glob("*-projector.tsv"):
+    for manifest in (ROOT / "config/weights").glob("*.tsv"):
         shutil.copy(manifest, temp / "config/weights")
     models = temp / "bin/models.sh"
     models.write_text('''#!/bin/sh
@@ -344,7 +344,22 @@ else:
                         ("--lora", "/models/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/Qwen4-35B-A3B-abliterated-P3-LoRA-r2-F16.gguf"),
                         ("--served-model-name", "qwen4-35b-a3b")):
         assert launch[launch.index(flag) + 1] == value, launch
+    assert launch[launch.index("--speculative") + 1] == "dflash2" and "--mtp-model" not in launch
     calls.unlink()
+
+    for profile in ("qwen4-35b-a3b", "qwen4-35b-a3b-lora", "qwen4-35b-a3b-q8", "qwen4-35b-a3b-q8-lora"):
+        result = run("gufo", "start", "--weights", profile, SPECULATIVE="mtp", VISION="on")
+        assert result.returncode == 0, result
+        launch = next(call for call in recorded() if call[0] == "run")
+        assert launch[launch.index("--speculative") + 1] == "mtp" and "--dflash-model" not in launch
+        assert launch[launch.index("--mtp-model") + 1] == "/models/unsloth/Qwen4-35B-A3B-GGUF/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf"
+        assert "--mmproj" in launch and f"check gufo {profile} --mtp" in (temp / "models-calls").read_text().splitlines()
+        calls.unlink()
+    for engine in ("halogen", "gufo", "strixite"):
+        result = run(engine, "start", SPECULATIVE="mtp")
+        assert result.returncode and "SPECULATIVE=mtp requires" in result.stderr, result
+        assert not any(call[0] == "run" for call in recorded())
+        calls.unlink()
 
     result = run("gufo", "start", "--weights", "27b-heretic", "--wait", CONTEXT="")
     assert result.returncode == 0 and "pi --provider gufo --model qwen3.8-27b --thinking xhigh" in result.stdout, result

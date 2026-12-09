@@ -16,11 +16,13 @@ with tempfile.TemporaryDirectory() as directory:
     for name in ('models.sh', 'weights.py'):
         shutil.copy(ROOT / 'bin' / name, root / 'bin' / name)
     shutil.copy(ROOT / 'config/pins.env', root / 'config/pins.env')
-    entry = {'label': 'Fixture', 'model': 'trial/weights.gguf', 'mtp': 'trial/mtp.gguf', 'manifest': 'trial.tsv', 'projector_manifest': 'projector.tsv'}
+    entry = {'label': 'Fixture', 'model': 'trial/weights.gguf', 'dflash': 'trial/draft.gguf', 'manifest': 'trial.tsv',
+             'projector_manifest': 'projector.tsv', 'mtp_manifest': 'mtp.tsv'}
     (root / 'config/weights.json').write_text(json.dumps({'gufo': {'trial': entry}}))
     digest = hashlib.sha256(b'weights').hexdigest()
     (root / 'config/trial.tsv').write_text(f'{digest}\t7\ttrial/weights.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     (root / 'config/projector.tsv').write_text(f'{digest}\t7\ttrial/vision/mmproj-BF16.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
+    (root / 'config/mtp.tsv').write_text(f'{digest}\t7\ttrial/mtp.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     curl = root / 'commands/curl'
     curl.write_text('''#!/usr/bin/env python3
 import sys
@@ -42,6 +44,9 @@ Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
     assert missing.returncode != 0 and 'download gufo trial --projector' in missing.stderr, missing
     assert run('download', '--projector').returncode == 0 and projector.read_bytes() == b'weights'
     assert run('verify', '--projector').returncode == 0
+    missing = run('check', '--mtp')
+    assert missing.returncode and 'download gufo trial --mtp' in missing.stderr, missing
+    assert run('download', '--mtp').returncode == 0 and run('verify', '--mtp').returncode == 0
     target = root / 'models/trial/weights.gguf'
     target.write_bytes(b'corrupt')
     result = run('download')

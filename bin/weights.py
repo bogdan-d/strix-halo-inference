@@ -23,7 +23,7 @@ def profiles(engine: str) -> dict:
     for name, entry in entries.items():
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name):
             raise ValueError(f'Invalid weight profile: {name}')
-        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'projector_manifest'):
+        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'projector_manifest', 'mtp_manifest'):
             if entry.get(key):
                 relative(entry[key])
         if not entry.get('model') or not entry.get('manifest'):
@@ -40,6 +40,8 @@ def profiles(engine: str) -> dict:
         heads = [key for key in ('mtp', 'dflash') if entry.get(key)]
         if len(heads) > 1 or (engine != 'gufo' and 'dflash' in heads):
             raise ValueError(f'Draft heads require a Gufo profile with a single drafting method: {name}')
+        if entry.get('mtp_manifest') and heads != ['dflash']:
+            raise ValueError(f'Optional MTP requires a Gufo DFlash2 profile: {name}')
         if 'served_model' in entry and (engine not in ('halogen', 'gufo') or not isinstance(entry['served_model'], str)
                                         or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', entry['served_model'])):
             raise ValueError(f'Invalid served model ID for {engine}/{name}')
@@ -95,6 +97,11 @@ def available(entry: dict) -> bool:
     return manifest_available(entry['manifest'], entry.get('directory', '')) and extension_ready(entry)
 
 
+def single_file(manifest: str) -> str:
+    row, = (ROOT / 'config' / manifest).read_text().splitlines()
+    return relative(row.split('\t')[2])
+
+
 def dashboard_profiles(engine: str, entries: dict) -> list[dict]:
     result = []
     for name, entry in entries.items():
@@ -118,29 +125,36 @@ if __name__ == '__main__':
             # One field per line: Bash reads this without evaluating configuration as shell code.
             if action == 'launch':
                 projector = ''
-                if args[1:] == ['on']:
+                if args[1:2] == ['on']:
                     if not entry.get('projector_manifest'):
                         raise ValueError(f'VISION=on is unqualified for {engine}/{args[0]}. Use VISION=off.')
                     # Strixite discovers both vision files under STRIX_MODELS_DIR.
                     if engine != 'strixite':
-                        row, = (ROOT / 'config' / entry['projector_manifest']).read_text().splitlines()
-                        projector = relative(row.split('\t')[2])
+                        projector = single_file(entry['projector_manifest'])
+                mtp = entry.get('mtp', '')
+                dflash = entry.get('dflash', '')
+                if args[2:] == ['mtp']:
+                    if not entry.get('mtp_manifest'):
+                        raise ValueError(f'SPECULATIVE=mtp requires a Gufo profile with an optional MTP head: {engine}/{args[0]}')
+                    mtp = single_file(entry['mtp_manifest'])
+                    dflash = ''
                 if not extension_ready(entry):
                     raise ValueError('Gufo IQ extension missing for the pinned image. See docs/gufo-extensions.md before installing.')
-                for key in ('model', 'mtp'):
-                    print(entry.get(key, ''))
+                print(entry['model'])
+                print(mtp)
                 print(extension_store(entry) or '')
                 print(entry.get('adapter', ''))
-                print(entry.get('dflash', ''))
+                print(dflash)
                 print(entry.get('served_model', 'halogen-qwen3.8-flash-next' if engine == 'halogen' else 'qwen3.8-flash-next'))
                 print(entry.get('context', 262144))
                 print(projector)
                 print('fork' if entry.get('fork') else '')
-            elif action == 'projector':
-                if not entry.get('projector_manifest'):
-                    raise ValueError(f'Image input is unqualified for {engine}/{args[0]}.')
-                print('')  # Projector manifests use paths relative to the models root.
-                print(entry['projector_manifest'])
+            elif action in ('projector', 'mtp'):
+                manifest = entry.get(f'{action}_manifest')
+                if not manifest:
+                    raise ValueError(f'No optional {action} for {engine}/{args[0]}.')
+                print('')  # Optional manifests use paths relative to the models root.
+                print(manifest)
             elif action == 'extension':
                 print(extension_store(entry) or '')
             elif action == 'manifest':

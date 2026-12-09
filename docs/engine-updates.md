@@ -1,5 +1,54 @@
 # Engine updates
 
+## December 10 Gufo LoRA fork and Qwen4 MTP
+
+The five built-in LoRA profiles use `bogdan-d/gufo` revision `9ce7c8bd39a2a9167465e18c333242463e915bef`, the six-layer LoRA stack rebased onto upstream `df5cd935079b9fff7283d89553347b9c4e4919bd`. This base includes read-only requests (`cache_capture: false`, #1773) and the host RAM reserve (#1736). Both SC117 profiles now draft with the same gufo-org DFlash2 GGUF as stock Q4 and Q8. All four can select Unsloth’s separate Q8_0 MTP head with `SPECULATIVE=mtp`. The download verified SHA-256 `09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6` for the one new file. [Fork](https://github.com/bogdan-d/gufo/tree/9ce7c8bd39a2a9167465e18c333242463e915bef) · [Weights and launch commands](weight-profiles.md#gufo-qwen4-35b-a3b)
+
+The fork image digest is `sha256:c0b08d7e832cd7889f686640d1658e8e52f54b42b508c18269074891031470a6`. The unmodified upstream control was built with the same toolboxes definition at `d6fc237b` and the same pinned Nix image. Its local image digest is `sha256:1b51ca17eb20c5fc5d4e4d612a0c9d618085c3f17badde1aacf7f5db152c7dc5`. The previous fork image, `localhost/strix-halo-inference/gufo-fork:525f83050e38` (`sha256:cf01c86114a3f236dc0d5e58e7d4173f21393a917112efc6cd18f476dc5a3922`), remains available locally.
+
+A second `bin/gufo-fork.sh` run reused the compiled engine and reproduced the image digest. The release builds emitted 889 warnings on the fork and 945 on its unmodified base, counting repeated compiler, linker and CMake diagnostics. Both reported 254 unused-code, parameter or result warnings, 236 signed comparisons, 99 dialect or pragma warnings, 54 missed loop unrolls, 24 switch-coverage warnings, three possible dangling references in artifact validation, two DeepSeek array-bounds warnings, two non-trivial memory clears, two pointer conversions, one format truncation, one ambiguous declaration and one unused-CMake-options warning. Missing initializers accounted for 210 on the fork and 263 upstream. Upstream also emitted three initialization-order warnings. Nix reported its expected unwritten lock override on each of the three image assemblies.
+
+### Launcher checks
+
+Each server ran alone on balanced power after the Samsung 990 PRO thermal gate. Flash-Next, Qwen4 and Inkling used 262,144 tokens. Heretic used 131,072. Each drafting run returned HTTP 200 on `/ready`, answered the smoke prompt with `ready` and passed `tests/live.py` for conversation recall, forced and streamed tools, disconnect and generation after cancellation. The loader logged the selected drafting mode. An inotify watch on the selected GGUF also recorded a file open during startup, including the separate MTP file on all four Qwen4 profiles.
+
+The startup GPU column is Gufo’s `gpu_device_used_mib`. The cache ledger is the largest `cache_global_ledger_bytes` reported on a completed or cancelled request. It includes pinned state and metadata. GTT is host-wide, sampled before launch, at readiness and after stop. Draft counts sum accepted and proposed tokens over the requests in each run.
+
+| Profile | Drafting | Ready | Startup GPU (MiB) | Cache ledger (MiB) | GTT before / ready / stopped (GiB) | Accepted / proposed |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `lora` | DFlash2 | 68.3 s | 83,068 | 1,849 | 1.02 / 82.16 / 1.01 | 527 / 805 |
+| `27b-heretic` | DFlash2 | 14.3 s | 25,849 | 2,249 | 1.02 / 29.61 / 1.02 | 341 / 400 |
+| `inkling-2-mini-lora` | DFlash2 | 12.7 s | 25,130 | 1,849 | 1.01 / 31.61 / 1.02 | 853 / 1192 |
+| `inkling-2-mini-lora`, larger reply budget | DFlash2 | 12.8 s | 24,910 | 1,850 | 1.01 / 31.61 / 0.98 | 1154 / 1571 |
+| Q4 LoRA | DFlash2 | 23.6 s | 29,766 | 1,849 | 1.00 / 33.16 / 1.00 | 341 / 436 |
+| Q8 LoRA | DFlash2 | 33.0 s | 42,922 | 1,849 | 1.00 / 46.18 / 1.00 | 349 / 426 |
+| Q4 LoRA | MTP | 22.2 s | 30,356 | 1,850 | 1.00 / 33.49 / 0.99 | 340 / 465 |
+| Q8 LoRA | MTP | 34.1 s | 42,821 | 1,850 | 0.99 / 46.37 / 1.01 | 338 / 476 |
+| Q4 release | MTP | 22.7 s | 29,965 | 1,849 | 0.98 / 33.35 / 0.98 | 142 / 192 |
+| Q8 release | MTP | 38.8 s | 43,635 | 1,849 | 0.98 / 46.34 / 0.97 | 143 / 182 |
+| Q4 LoRA, scale 0 | AR | 21.2 s | 28,837 | 1,848 | 1.01 / 31.95 / 1.02 | 0 / 0 |
+| Q4 upstream | AR | 23.5 s | 28,959 | 1,848 | 0.99 / 31.79 / 1.00 | 0 / 0 |
+| Q8 LoRA, scale 0 | AR | 33.6 s | 42,086 | 1,848 | 1.02 / 44.87 / 0.99 | 0 / 0 |
+| Q8 upstream | AR | 32.6 s | 41,474 | 1,848 | 1.00 / 44.77 / 1.01 | 0 / 0 |
+
+All five fork profiles registered adapter ID 0 at scale 1. Explicit scales 1 and 0 gave different final text at temperature 0 on the Fibonacci request for Heretic, Inkling and both SC117 quants, and on a lighthouse-writing request for Flash-Next. Inkling used the initial 192-token budget on reasoning. With a 1,024-token limit and `reasoning_effort: none`, it reached a natural stop at both scales and returned 327 versus 272 characters of final text. Each Qwen4 LoRA profile also gave the same text across its two drafters at each scale on the Fibonacci probe.
+
+All 14 stops left KFD empty. Flash-Next took host swap from 0.84 GiB before launch to 3.98 GiB after traffic and 3.87 GiB after stop, while GTT fell from 88.38 to 1.01 GiB and MemAvailable recovered to 118.04 GiB. Final swap usage after the full series was 3.73 GiB. The five LoRA caches were cleared before and after the checks (7.06 GiB initially, 9.30 GiB of test state afterward). Thermal gates recorded 40.85–54.85 °C composite and 50.85–76.85 °C on sensor 2.
+
+### Qwen4 stock parity on the same base
+
+Unmodified `df5cd935` and the fork produced byte-identical final text for all six comparisons. Each server used a new empty cache directory, `SPECULATIVE=off`, one 262,144-token session, the same target shards, the same sequence of three chat requests and the same server arguments apart from registering SC117 on the fork. Each request used temperature 0, thinking off, `max_tokens: 400` and `cache_capture: false`. Fork requests selected adapter ID 0 at scale 0. Logs on both sides showed full prefill, zero cached tokens, zero captures and zero proposed drafts on every request. This controls the small-prefill-split effect documented in [upstream issue #1843](https://github.com/gufo-org/gufo/issues/1843).
+
+| User message | Prefilled tokens | Q4 output tokens / SHA-256 prefix | Q8 output tokens / SHA-256 prefix |
+| --- | ---: | --- | --- |
+| Write an iterative Python function that returns the nth Fibonacci number. | 35 | 400 / `b661fa86d7658abb` | 400 / `d0c251018a89ab33` |
+| Explain in three sentences why the sky is blue. | 34 | 118 / `656cce5f8c4c2c9d` | 116 / `6c3165156db47b3f` |
+| Describe a lighthouse keeper preparing for a winter storm in one paragraph. | 37 | 205 / `03bf1ce65ff9fd7a` | 207 / `5c213f0287f78ae4` |
+
+The README offline checks passed, including shell syntax, ShellCheck, model integrity, updater, launcher arguments, status, monitoring, dashboard, weight profiles, Strixite metrics and the host Pi sandbox. The launcher fixture first failed in the slim Python test image because it lacks `free`, then passed with procps available. `bin/desktop.sh test` built the frontend and passed all six Rust tests. Both installed Pi agent directories matched the checked-in Qwen4 entries and listed the same text and vision IDs.
+
+Gufo emitted 14 warnings that the 2 GiB RAM prompt-cache budget covers less than the configured context, plus ten deliberate client disconnects from the live suite. The launcher reported the host’s `runc` runtime on each of the 14 starts. All starts obtained GPU access. Validation covered single-session text generation. Vision, Pi conversations, long-document performance and speed benchmarks were outside this run.
+
 ## December 9 Gufo Qwen4 UD-Q8_K_XL
 
 Two new profiles serve Qwen4 35B-A3B from Unsloth's UD-Q8_K_XL as `qwen4-35b-a3b`, beside the UD-Q4_K_XL pair. `qwen4-35b-a3b-q8` runs on the 0.41.0 release image with the [DFlash2 drafter](#december-9-gufo-qwen4-dflash2). `qwen4-35b-a3b-q8-lora` runs on fork `525f8305` with SC117's adapter and the MTP head built into the first shard, like the Q4 LoRA profile. The two shards, 62,290,657,568 bytes (58.01 GiB), were already on disk. Their SHA-256 matched the Hugging Face LFS hashes at `85a51187d937d87d799be9a10fa30732ee31432c`, the revision of the Q4 pin, so nothing was downloaded. Upstream 0.41.0's asset lock names `400b9113` instead, where Qwen's December 7 MTP update replaced the first shard of each quant at the same size; the second shards are identical. 0.41.0 loaded both quants at `85a51187`. [Weight profiles](weight-profiles.md#gufo-qwen4-35b-a3b)

@@ -104,7 +104,9 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
   echo 'VISION=on requires a named Gufo weight profile with a matching projector. Unset GUFO_MODEL.' >&2
   exit 2
 fi
-SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION")"
+SPECULATIVE="${SPECULATIVE:-on}"
+case "$SPECULATIVE" in on|off|mtp) ;; *) echo 'SPECULATIVE must be on, off or mtp (Gufo Qwen4).' >&2; exit 2 ;; esac
+SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION" "$SPECULATIVE")"
 mapfile -t WEIGHT_PATHS <<<"$SELECTION"
 ADAPTER="${WEIGHT_PATHS[3]:-}"
 DFLASH_MODEL="${WEIGHT_PATHS[4]}"
@@ -120,6 +122,9 @@ fi
 MODEL_ARGS=("$ENGINE")
 [[ "$PROFILE" == default ]] || MODEL_ARGS+=("$PROFILE")
 "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}"
+if [[ "$SPECULATIVE" == mtp ]]; then
+  "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}" --mtp
+fi
 if [[ "$VISION" == on ]]; then
   "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}" --projector || {
     echo 'Use VISION=off to start with text input only.' >&2
@@ -153,8 +158,6 @@ CONTEXT="${CONTEXT:-$MAX_CONTEXT}"
 MIN_CONTEXT=1024
 [[ "$ENGINE" != strixite ]] || MIN_CONTEXT=4096
 [[ "$CONTEXT" =~ ^[0-9]+$ && "$CONTEXT" -ge "$MIN_CONTEXT" && "$CONTEXT" -le "$MAX_CONTEXT" ]] || { echo "CONTEXT must be $MIN_CONTEXT..$MAX_CONTEXT." >&2; exit 2; }
-SPECULATIVE="${SPECULATIVE:-on}"
-case "$SPECULATIVE" in on|off) ;; *) echo 'SPECULATIVE must be on or off.' >&2; exit 2 ;; esac
 # 8-bit attention cache on Halogen and Strixite: about 0.6 of the 16-bit cache's memory. Gufo has no such setting.
 KV8="${KV8:-on}"
 case "$KV8" in on|off) ;; *) echo 'KV8 must be on or off.' >&2; exit 2 ;; esac

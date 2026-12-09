@@ -6,11 +6,12 @@ source "$ROOT/config/pins.env"
 
 COMPONENT=manifest
 DOWNLOAD_ARGS="${*:2}"
-if [[ "${!#}" == --projector ]]; then
-  COMPONENT=projector
+if [[ "${!#}" == --projector || "${!#}" == --mtp ]]; then
+  COMPONENT="${!#}"
+  COMPONENT="${COMPONENT#--}"
   set -- "${@:1:$#-1}"
 fi
-[[ $# -ge 2 && $# -le 3 ]] || { echo "Usage: bin/models.sh download|verify|check ENGINE [PROFILE] [--projector]" >&2; exit 2; }
+[[ $# -ge 2 && $# -le 3 ]] || { echo "Usage: bin/models.sh download|verify|check ENGINE [PROFILE] [--projector|--mtp]" >&2; exit 2; }
 PROFILE="${3:-default}"
 ACTION="${1:-}"
 ENGINE="${2:-}"
@@ -34,12 +35,12 @@ if [[ "$ENGINE" != npu ]]; then
   MANIFEST="$ROOT/config/${FIELDS[1]}"
   [[ "$PROFILE" == default && "$COMPONENT" == manifest ]] || REVISION=
 else
-  [[ "$COMPONENT" == manifest ]] || { echo 'NPU has no vision projector.' >&2; exit 2; }
+  [[ "$COMPONENT" == manifest ]] || { echo "NPU has no optional $COMPONENT." >&2; exit 2; }
   [[ "$PROFILE" == default ]] || { echo 'NPU has no weight profiles.' >&2; exit 2; }
 fi
 [[ -s "$MANIFEST" ]] || { echo "Missing or empty manifest: $MANIFEST. Provision this profile first." >&2; exit 1; }
 # Optional Hugging Face token for gated repositories and higher rate limits: HF_TOKEN from the environment, else from the ignored .env.
-if [[ "$COMPONENT" == projector ]]; then
+if [[ "$COMPONENT" != manifest ]]; then
   unset HF_TOKEN
 elif [[ "$ACTION" == download && -z "${HF_TOKEN:-}" && -f "$ROOT/.env" ]]; then
   HF_TOKEN="$(sed -n -E "s/^HF_TOKEN=[\"']?([^\"'[:space:]]*)[\"']?[[:space:]]*$/\1/p" "$ROOT/.env" | tail -n 1)"
