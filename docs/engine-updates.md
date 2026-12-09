@@ -1,5 +1,54 @@
 # Engine updates
 
+## December 9 Halogen 0.22.4
+
+The launcher pins Halogen 0.22.4 (image revision `a2954a816c8d`, digest `sha256:c91a93e828ea74f319bb2cab0906e50f9dc757508bb3fb88c2efaf67fc766090`). The Qwen4 manifest now provisions `qwen4-35b-a3b-drafter-v2.hgn` at `9a6b6b2db714af0045732d56b2197cdd91a3fdce`. The downloader fetched only the new 510,166,272-byte file and verified all nine text files. The optional vision tower also passed its hash check. The 55,716,032-byte v1 head remains beside the checkpoint on this host. The 0.22.2 image (`b245e942d4f9`) is also still available. [Pinned model files](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht4/tree/9a6b6b2db714af0045732d56b2197cdd91a3fdce)
+
+- 0.22.3 changes Qwen4’s default when a request omits temperature. It samples at temperature 1.0, top_p 0.95 and top_k 20. Flash-Next and 27B retain their defaults. Qwen4 also keeps a larger prefill arena at 1M context when memory allows and has multi-session decode improvements. This launcher uses one slot at 262,144 tokens. [0.22.3 changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.4/CHANGELOG.md#0223)
+- The new reasoning-only presence penalty is off. Pi already sends an explicit penalty for each Qwen4 thinking level. [When and how to opt in](weight-profiles.md#halogen-qwen4-35b-a3b)
+- 0.22.4 prefers the v2 draft head beside the Qwen4 checkpoint and falls back to v1 when only v1 is present. The launcher's manifest check requires v2, so existing installs run `bin/models.sh download halogen qwen4-35b-a3b` before the next start; it keeps v1. Upstream measured about 4% faster single-stream greedy decode with v2. Both local Qwen4 start logs show the engine checking and loading 36 tensors (0.48 GiB) from v2 with both files present. [0.22.4 changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.4/CHANGELOG.md#0224)
+
+The launcher smoke request, `tests/live.py` and the tracked abliterated, fork-map and NPU-load GPU benchmarks already send `temperature: 0`. The documented Heretic generation check now does too. The Pi coding and thinking comparisons use their profiles’ explicit sampling parameters. The decision requests in `tests/npu_live.py` and `.scratch/npu/slowdown.py` select the highest-scoring NPU classifier option, which ignores temperature. [NPU decisions](https://github.com/peonist-ai/halogen-flash-server/blob/v0.22.4/docs/NPU.md#decisions)
+
+All six registered profiles ran one at a time on balanced power with one slot, 262,144 positions, 8-bit KV and speculation on. The launcher used separate SSD caches for the checks. Each start passed the Samsung 990 PRO thermal gate, returned healthy with both API and engine at 0.22.4, generated `ready` and passed `tests/live.py` (recall, forced and streamed tools, disconnect and generation afterward). Each stop released its KFD process before the next start. GTT is host-wide.
+
+| Profile | Ready (s) | GTT before / ready / after stop (GiB) | NVMe composite at start (°C) |
+| --- | ---: | --- | ---: |
+| Qwen4, initial check | 12.6 | 0.79 / 13.44 / 0.79 | 50.85 |
+| `27b` | 14.7 | 0.79 / 23.92 / 0.78 | 49.85 |
+| `27b-heretic` | 16.7 | 0.78 / 23.91 / 0.83 | 47.85 |
+| Qwen4, matched prompts | 15.6 | 0.83 / 13.41 / 0.78 | 46.85 |
+| Flash-Next `default` | 54.9 | 0.78 / 17.35 / 1.31 | 46.85 |
+| `abliterated-r2` | 39.6 | 1.31 / 17.38 / 0.83 | 48.85 |
+| `abliterated-ht43`, vision on | 30.3 | 0.83 / 17.36 / 0.81 | 49.85 |
+
+The two non-streaming requests used the original user messages, `Explain in three sentences why the sky is blue.` and `Write an iterative Python function that returns the nth Fibonacci number.`, with `temperature: 0`, `max_tokens: 600` and `chat_template_kwargs.enable_thinking: false`. Rates are engine-reported decode tokens per second. The December 7 baseline has one request per cell. For each matching route, three alternating sky/Fibonacci pairs on one 0.22.4 launch give the median and the full request range. Each repeated reply had the same token count, text hash and draft counts on 0.22.4. The table excludes the preliminary Qwen4 run, which used different Fibonacci wording.
+
+| Route | Prompt | Dec 7 tok/s | Dec 9 tok/s, median [min–max] | Output tokens | Accepted / drafted (old → new if changed) |
+| --- | --- | ---: | ---: | ---: | --- |
+| Flash-Next `default` | Sky | 65.3 | 62.6 [55.6–71.0] | 67 | 40/54 |
+| Flash-Next `default` | Fibonacci | 113.6 | 121.1 [117.5–122.2] | 216 | 182/192 |
+| `27b` | Sky | 39.5 | 39.4 [38.8–39.6] | 79 | 55/119 |
+| `27b` | Fibonacci | 71.5 | 71.2 [70.0–71.9] | 214 | 179/224 |
+| `27b-heretic` (stock ID) | Sky | 34.6 | 34.8 [34.7–35.4] | 79 | 54/120 |
+| `27b-heretic` (stock ID) | Fibonacci | 63.9 | 64.6 [63.9–65.9] | 214 | 180/221 |
+| `27b-heretic` (`:heretic`) | Sky | 36.9 | 37.1 [37.0–37.5] | 92 | 65/129 |
+| `27b-heretic` (`:heretic`) | Fibonacci | 59.2 | 59.8 [59.6–60.3] | 214 | 178/228 |
+| Qwen4 | Sky | 111.9 | 117.2 [114.0–118.4] | 114 | 66/112 → 70/124 |
+| Qwen4 | Fibonacci | 138.9 | 166.0 [163.8–166.4] | 520 | 371/531 → 408/540 |
+| `abliterated-r2` | Sky | — | 68.5 (one request) | 70 | 44/54 |
+| `abliterated-r2` | Fibonacci | — | 119.2 (one request) | 214 | 180/188 |
+| `abliterated-ht43`, vision on | Sky | — | 79.7 (one request) | 63 | 42/44 |
+| `abliterated-ht43`, vision on | Fibonacci | — | 112.6 (one request) | 222 | 182/196 |
+
+Qwen4’s medians were 4.7% above the single December 7 reading on sky and 19.5% above it on Fibonacci, with the same output lengths at temperature 0. The Flash-Next Fibonacci median was 6.7% above its December 7 reading. The December 9 ranges come from three requests in one launch, the first without cached prompt tokens and the rest with cache hits, so they show within-launch variation only. The comparison changed both the image and the draft head, so it does not isolate v2’s share. The December 7 Flash-Next sky and stock 27B readings fell inside the new ranges. On the adapter-loaded server the four December 7 readings were 0.02–0.42 tok/s below the new minima, but the median changes (+0.7% to +1.1%) were smaller than the widths of those ranges. December 7 supplies no estimate of between-launch variance, and its reply hashes were not recorded. These comparisons describe two short prompts on a shared desktop. [December 7 Qwen4 baseline](#december-7-halogen-qwen4-35b-a3b) · [December 7 Flash-Next and 27B baselines](#december-7-halogen-0222)
+
+Flash-Next loaded the 54-tensor r2 HT4 draft overlay on all three profiles. Both 27B profiles used the checkpoint’s own draft head. The Heretic profile loaded three rank-3 adapters (128, 112 and 110 linears) with zero refusals. Each adapter ID answered its own smoke request. The HT43 vision launch identified the synthetic 224×224 red and blue images. All seven live checks delivered four streamed argument fragments.
+
+Across seven starts, the launcher issued seven supplementary-group notices under runc. Both dense 27B starts logged that wide concurrency was disabled and the wide tick did not apply. Halogen issued three low-contiguous-memory warnings (all Flash-Next profiles) and six post-allocation memory notices. Weight pinning and KV allocation recorded 6,333 kernel compaction stalls, including 180 failed compactions. The largest count was on `abliterated-r2` (2,293 stalls, 120 failed). All model allocations succeeded. Host swap in use went from 7.4 MiB to 1,073 MiB at the final stop. After Flash-Next default stopped, GTT fell from 17.35 to 1.31 GiB. KFD was empty and a newly active desktop capture process accounted for 424 MiB of GTT. The final stop left 0.81 GiB GTT and no KFD process or running container.
+
+The README offline suite, Bash syntax, ShellCheck, cache policy, Pi sandbox and Halogen Prometheus rule checks passed without warnings. Regenerating the 166-file NPU manifest from the pinned image gave identical content. The installed fabric-clock helper matched the 0.22.4 tag. The new sampling defaults and optional thinking penalty, NPU inference, long prompts, multiple sessions and Pi sessions were outside the live checks.
+
 ## December 7 Gufo text LoRA fork rebased on 9594b1cc
 
 The fork LoRA profiles now use Gufo commit `525f83050e38d0049b89c1df1cc456a62bebb8c5` on the fork's `lora/qwen4` branch: the same LoRA PR stack, [gufo-org/gufo#1534](https://github.com/gufo-org/gufo/pull/1534) through [#1538](https://github.com/gufo-org/gufo/pull/1538) plus [#1681](https://github.com/gufo-org/gufo/pull/1681), rebased from upstream main `5daf52f5` onto `9594b1cc`. The fork image digest is `sha256:cf01c86114a3f236dc0d5e58e7d4173f21393a917112efc6cd18f476dc5a3922`, built with the existing toolboxes revision `d6fc237b` in 4 minutes. A second run of `bin/gufo-fork.sh` produced the same digest, but it reused the engine build from the first run, so it shows that the image assembly reproduces, not a clean recompile. [Fork build instructions](weight-profiles.md#per-request-text-lora)
