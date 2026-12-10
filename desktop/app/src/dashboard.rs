@@ -7,10 +7,10 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tauri::{ipc::Channel, Webview};
 use tokio::{io::AsyncReadExt, process::Command, sync::oneshot, time::timeout};
@@ -24,8 +24,7 @@ pub struct Backend {
     revision: AtomicU64,
     viewer: Mutex<Option<(u64, oneshot::Sender<()>)>>,
     active_viewers: Arc<AtomicUsize>,
-    running: Mutex<Vec<&'static str>>,
-    close_warned: AtomicBool,
+    close_warned: Mutex<Vec<String>>,
 }
 impl Backend {
     pub fn new(root: PathBuf) -> Self {
@@ -36,8 +35,7 @@ impl Backend {
             revision: AtomicU64::new(0),
             viewer: Mutex::new(None),
             active_viewers: Arc::new(AtomicUsize::new(0)),
-            running: Mutex::new(Vec::new()),
-            close_warned: AtomicBool::new(false),
+            close_warned: Mutex::new(Vec::new()),
         }
     }
     pub fn has_viewers(&self) -> bool {
@@ -46,12 +44,38 @@ impl Backend {
     pub fn is_busy(&self) -> bool {
         !self.busy.lock().unwrap().is_empty()
     }
-    // Warn once per app session when the last polled state shows a running engine; the next close goes through.
+    // Asks Podman at close time, independent of polling. Each running engine container warns once; a close
+    // that finds only acknowledged containers goes through. Blocks the caller for at most two seconds.
     pub fn close_warning(&self) -> Option<String> {
-        let engine = *self.running.lock().unwrap().first()?;
-        if self.close_warned.swap(true, Ordering::SeqCst) {
-            return None;
-        }
+        let query = run(
+            command(&self.root, "podman", &["ps", "--format", "json"]),
+            2,
+        );
+        let list: Vec<Value> = match tauri::async_runtime::block_on(query) {
+            Ok(result) if result.status == 200 => {
+                serde_json::from_str(&result.text).unwrap_or_default()
+            }
+            other => {
+                eprintln!("close check: {other:?}");
+                Vec::new()
+            }
+        };
+        let running: Vec<(&str, String)> = ENGINES
+            .into_iter()
+            .flat_map(|engine| {
+                list.iter()
+                    .filter(move |c| {
+                        c["State"] == "running"
+                            && c["Names"].as_array().is_some_and(|names| {
+                                names.iter().any(|n| *n == format!("strix-halo-{engine}"))
+                            })
+                    })
+                    .map(move |c| (engine, c["Id"].as_str().unwrap_or_default().to_owned()))
+            })
+            .collect();
+        let mut warned = self.close_warned.lock().unwrap();
+        let engine = running.iter().find(|(_, id)| !warned.contains(id))?.0;
+        *warned = running.into_iter().map(|(_, id)| id).collect();
         let name = format!("{}{}", engine[..1].to_uppercase(), &engine[1..]);
         Some(format!("{name} is still running and will keep using memory. Click Stop {name}, or close again to leave it running."))
     }
@@ -246,14 +270,37 @@ pub async fn dashboard_action(
     argv.extend(args);
     // Starts leave conmon, pasta and the NPU collector running. Give them their own user scope, so stopping
     // the app's own unit (logout, KDE) cannot kill them under a running container. --scope execs in place,
-    // keeping this PID, its pipes and the process-group timeout. Without a user manager, run directly.
-    let long_lived = matches!(action, Action::Start { .. } | Action::Monitoring { start: true });
+    // keeping this PID, its pipes and the process-group timeout. Without a reachable user manager, run directly.
+    // A per-launch suffix keeps a scope that outlived a timed-out start from blocking the retry.
+    let long_lived = matches!(
+        action,
+        Action::Start { .. } | Action::Monitoring { start: true }
+    );
     if long_lived
-        && std::env::var_os("XDG_RUNTIME_DIR")
-            .is_some_and(|dir| Path::new(&dir).join("systemd/private").exists())
+        && run(
+            command(
+                &backend.root,
+                "systemctl",
+                &["--user", "show", "--property=Version"],
+            ),
+            2,
+        )
+        .await
+        .is_ok_and(|r| r.status == 200)
     {
-        let unit = format!("--unit=strix-halo-{target}");
-        let scope = ["systemd-run", "--user", "--scope", "--collect", "--quiet", &unit, "--"];
+        let launch = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default();
+        let unit = format!("--unit=strix-halo-{target}-{}", launch.as_millis());
+        let scope = [
+            "systemd-run",
+            "--user",
+            "--scope",
+            "--collect",
+            "--quiet",
+            &unit,
+            "--",
+        ];
         argv.splice(0..0, scope.map(str::to_owned));
     }
     let mut cmd = command(
@@ -458,10 +505,6 @@ pub async fn dashboard_state(
     }
     let extra = details(&backend).await?;
     let mut value = state_from(&containers, &backend.busy.lock().unwrap(), &ready)?;
-    *backend.running.lock().unwrap() = ENGINES
-        .into_iter()
-        .filter(|engine| value["engines"][*engine]["state"] != "stopped")
-        .collect();
     value["weights"] = extra["weights"].clone();
     value["caches"] = extra["caches"].clone();
     Ok(value)

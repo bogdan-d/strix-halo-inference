@@ -39,6 +39,9 @@ print(json.dumps([{'id': 'default', 'available': True, 'label': 'Fixture', 'visi
                    'vision_download': f'bin/models.sh download {engine} default --projector'}]))
 """)
         (root/'commands/podman').write_text('#!/usr/bin/env python3\nfrom pathlib import Path\nprint(Path("containers.json").read_text())\n')
+        # Record the scope instead of creating a real user unit that could collide with a live engine's.
+        (root/'commands/systemctl').write_text('#!/bin/sh\nexit 0\n')
+        (root/'commands/systemd-run').write_text('#!/bin/sh\necho "$@" > scope.txt\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n')
         # Keep the real curl deadlines while directing fixture traffic to a private listener.
         curl = shutil.which('curl')
         assert curl
@@ -60,7 +63,7 @@ print('fixture refused');sys.exit(1)
             # Native backend invokes bash, as the real launchers are Bash scripts.
             (root/'bin'/name).write_text('#!/bin/bash\nexec python3 "'+str(root/'action.py')+'" "$@"\n')
         (root/'action.py').write_text(stub)
-        for name in ('podman','curl'):
+        for name in ('podman','curl','systemctl','systemd-run'):
             (root/'commands'/name).chmod(0o755)
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1',0)); port=reservation.getsockname()[1]
@@ -109,6 +112,7 @@ print('fixture refused');sys.exit(1)
                 view.evaluate('document.querySelector(".engine-start[data-id=gufo]").click();true')
                 wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("fixture refused")'))
                 assert json.loads((root/'action.json').read_text())=={'argv':['gufo','start','--weights','default'],'npu':None,'vision':'off'}
+                assert ' --unit=strix-halo-gufo-' in (root/'scope.txt').read_text()
                 (root/'action.json').unlink()
                 assert view.evaluate('!document.querySelector("#vision-halogen").checked')
                 view.evaluate('document.querySelector("#vision-halogen").click();document.querySelector("#npu").click();true')
@@ -134,12 +138,19 @@ print('fixture refused');sys.exit(1)
                 view.evaluate('tail("halogen");true')
                 wait_for(lambda:int((root/'viewer.pid').read_text())!=pid)
                 pid=int((root/'viewer.pid').read_text())
-                (root/'containers.json').write_text(json.dumps([{'Names':['strix-halo-gufo'],'State':'running','StartedAt':1}]))
-                wait_for(lambda:view.evaluate('state?.engines.gufo.state')=='starting')
+                # Close asks Podman itself, so an engine started since the last poll still warns.
+                gufo=lambda id:(root/'containers.json').write_text(json.dumps([{'Id':id,'Names':['strix-halo-gufo'],'State':'running','StartedAt':1}]))
+                warned=lambda:view.evaluate('document.querySelector("#notice").textContent.startsWith("Gufo is still running")')
+                gufo('first')
                 view.evaluate('window.__TAURI__.window.getCurrentWindow().close(); true')
-                wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.startsWith("Gufo is still running")'))
+                wait_for(warned)
                 time.sleep(2.5)  # The warning must survive the next state poll.
-                assert app.poll() is None and view.evaluate('document.querySelector("#notice").textContent.startsWith("Gufo is still running")')
+                assert app.poll() is None and warned()
+                # The acknowledgement covers only that container; a new run warns again.
+                gufo('second')
+                view.evaluate('failure="";document.querySelector("#notice").textContent="";window.__TAURI__.window.getCurrentWindow().close(); true')
+                wait_for(warned)
+                assert app.poll() is None
                 browser.close_view(view)
                 app.wait(timeout=5)
                 wait_for(lambda:not Path(f'/proc/{pid}').exists())
