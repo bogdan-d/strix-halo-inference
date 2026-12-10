@@ -38,7 +38,7 @@ assert action == 'dashboard'
 print(json.dumps([{'id': 'default', 'available': True, 'label': 'Fixture', 'vision_available': engine != 'gufo',
                    'vision_download': f'bin/models.sh download {engine} default --projector'}]))
 """)
-        (root/'commands/podman').write_text('#!/usr/bin/env python3\nfrom pathlib import Path\nprint(Path("containers.json").read_text())\n')
+        (root/'commands/podman').write_text('#!/usr/bin/env python3\nimport json,sys\nfrom pathlib import Path\ntext=Path("containers.json").read_text()\nif "{{.Names}} {{.ID}}" in sys.argv:\n    text="\\n".join(f"{c[\'Names\'][0]} {c[\'Id\']}" for c in json.loads(text) if c.get("State")=="running")\n    print("WARN[0000] stub warning",file=sys.stderr)\nprint(text)\n')
         # Record the scope instead of creating a real user unit that could collide with a live engine's.
         (root/'commands/systemctl').write_text('#!/bin/sh\nexit 0\n')
         (root/'commands/systemd-run').write_text('#!/bin/sh\necho "$@" > scope.txt\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n')

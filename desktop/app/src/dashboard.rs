@@ -46,38 +46,43 @@ impl Backend {
     }
     // Asks Podman at close time, independent of polling. Each running engine container warns once; a close
     // that finds only acknowledged containers goes through. Blocks the caller for at most two seconds.
+    // `run` appends stderr, so only exact `strix-halo-<engine> <id>` lines count; Podman warnings cannot match.
     pub fn close_warning(&self) -> Option<String> {
         let query = run(
-            command(&self.root, "podman", &["ps", "--format", "json"]),
+            command(
+                &self.root,
+                "podman",
+                &["ps", "--filter", "status=running", "--format", "{{.Names}} {{.ID}}"],
+            ),
             2,
         );
-        let list: Vec<Value> = match tauri::async_runtime::block_on(query) {
-            Ok(result) if result.status == 200 => {
-                serde_json::from_str(&result.text).unwrap_or_default()
-            }
+        let text = match tauri::async_runtime::block_on(query) {
+            Ok(result) if result.status == 200 => result.text,
             other => {
                 eprintln!("close check: {other:?}");
-                Vec::new()
+                return None;
             }
         };
-        let running: Vec<(&str, String)> = ENGINES
-            .into_iter()
-            .flat_map(|engine| {
-                list.iter()
-                    .filter(move |c| {
-                        c["State"] == "running"
-                            && c["Names"].as_array().is_some_and(|names| {
-                                names.iter().any(|n| *n == format!("strix-halo-{engine}"))
-                            })
-                    })
-                    .map(move |c| (engine, c["Id"].as_str().unwrap_or_default().to_owned()))
+        let running: Vec<(&str, &str)> = text
+            .lines()
+            .filter_map(|line| {
+                let (name, id) = line.split_once(' ')?;
+                let engine = ENGINES.into_iter().find(|e| name == format!("strix-halo-{e}"))?;
+                Some((engine, id.trim()))
             })
             .collect();
         let mut warned = self.close_warned.lock().unwrap();
-        let engine = running.iter().find(|(_, id)| !warned.contains(id))?.0;
-        *warned = running.into_iter().map(|(_, id)| id).collect();
-        let name = format!("{}{}", engine[..1].to_uppercase(), &engine[1..]);
-        Some(format!("{name} is still running and will keep using memory. Click Stop {name}, or close again to leave it running."))
+        let mut fresh: Vec<String> = running
+            .iter()
+            .filter(|(_, id)| !warned.iter().any(|w| w == id))
+            .map(|(engine, _)| format!("{}{}", engine[..1].to_uppercase(), &engine[1..]))
+            .collect();
+        *warned = running.iter().map(|(_, id)| id.to_string()).collect();
+        fresh.dedup();
+        let names = fresh.join(" and ");
+        let stop = fresh.iter().map(|n| format!("Stop {n}")).collect::<Vec<_>>().join(" or ");
+        let verb = if fresh.len() == 1 { "is" } else { "are" };
+        (!fresh.is_empty()).then(|| format!("{names} {verb} still running and will keep using memory. Click {stop}, or close again to leave it running."))
     }
     fn acquire(&self, target: &str, state: &str) -> Result<Busy<'_>, String> {
         let mut busy = self.busy.lock().unwrap();
