@@ -70,7 +70,7 @@ scrape_configs:
       - action: labelkeep
         regex: '__name__|job|instance|model'
 
-  # Same collector. Per-process series stay bounded: it sends at most 32 processes, active or holding GPU memory.
+  # Same collector. Each open DRM client reports at most two engine counters.
   - job_name: gpu
     metrics_path: /gpu
     static_configs:
@@ -79,9 +79,9 @@ scrape_configs:
     metric_relabel_configs:
       - source_labels: [__name__]
         action: keep
-        regex: 'gpu_process_(busy_seconds_total|memory_bytes|compute_occupancy_percent)'
+        regex: 'gpu_drm_client_engine_seconds_total|gpu_process_(memory_bytes|compute_occupancy_percent)'
       - action: labelkeep
-        regex: '__name__|job|instance|name|pid|region'
+        regex: '__name__|job|instance|name|pid|start_ticks|client|engine|region'
 
   - job_name: gufo
     metrics_path: /metrics

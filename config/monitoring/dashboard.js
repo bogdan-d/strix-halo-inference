@@ -1,7 +1,7 @@
 // @ts-check
 /** @typedef {"percent"|"ratio"|"bytes"|"bytes/s"|"tokens/s"|"per-second"|"count"|"seconds"|"watts"|"celsius"|"flag"} Unit */
 /** @typedef {{label: string, expr: string, unit?: Unit, of?: string, gate?: string}} Series */
-/** @typedef {{title: string, sub?: string, note?: string, unit: Unit, gate?: string, window?: string, series: Series[]}} Panel */
+/** @typedef {{title: string, sub?: string, note?: string, showLabel?: boolean, unit: Unit, gate?: string, window?: string, series: Series[]}} Panel */
 /** @typedef {{name: string, job: string, note: string, gates: Record<string, string>, status: Panel[], tiles: Panel[], charts: Panel[], extras: Panel[]}} Section */
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
@@ -135,7 +135,7 @@ function tile(section, panel, small) {
         unit: series.unit ?? panel.unit, of: totals[index] && Number(totals[index].value[1]),
       }));
     }))).flat();
-    const labelled = rows.length > 1 || (rows.length === 1 && panel.series.length > 1);
+    const labelled = rows.length > 1 || (rows.length === 1 && (panel.showLabel || panel.series.length > 1));
     values.className = `values${labelled ? " multi" : ""}`;
     values.replaceChildren(...(rows.length ? rows : [{label: "", value: NaN, unit: panel.unit, of: undefined}]).map(row => {
       const [number, suffix] = format(row.value, row.unit);

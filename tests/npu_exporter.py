@@ -45,13 +45,15 @@ with tempfile.TemporaryDirectory(prefix='npu-exporter-', dir=root/'cache/test') 
     script = fixture/'bin/npu-exporter.py'
     script.write_text((root/'bin/npu-exporter.py').read_text().replace('PORT = 9098',f'PORT = {port}'))
     (fixture/'bin/npu_metrics.py').write_text('def npu_metrics(): return None\n')
-    (fixture/'bin/gpu_metrics.py').write_text('def gpu_metrics(): return ""\n')
+    (fixture/'bin/gpu_metrics.py').write_text('def gpu_metrics(): return "gpu_sentinel 1\\n"\n')
     def run(action):
         return subprocess.run([sys.executable,str(script),action],capture_output=True,text=True,timeout=8)
     try:
         assert run('start').returncode == 0
         record = (fixture/'cache/monitoring/npu.json').read_text()
         assert run('start').returncode == 0 and (fixture/'cache/monitoring/npu.json').read_text() == record
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/gpu', timeout=2) as response:
+            assert response.status == 200 and response.read() == b'gpu_sentinel 1\n'
         try:
             urllib.request.urlopen(f'http://127.0.0.1:{port}/metrics',timeout=2)
             raise AssertionError('idle NPU must refuse scrape')

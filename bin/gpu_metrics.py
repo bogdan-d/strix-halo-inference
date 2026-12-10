@@ -1,141 +1,190 @@
-"""Per-process GPU use from DRM fdinfo and KFD sysfs, readable as the collector's user without extra privileges.
-
-DRM fdinfo counts work submitted through the kernel's DRM scheduler (desktop, browsers, Vulkan). ROCm engines submit
-through KFD user-mode queues instead, so their fdinfo has memory but no engine time; KFD's per-process CU occupancy
-covers them."""
+"""Per-process DRM engine time, requested buffer sizes and KFD wave occupancy on the Strix Halo iGPU."""
 import os
 from pathlib import Path
 import re
+from threading import Lock
+from typing import NamedTuple
 
 PROC = Path('/proc')
 SYS = Path('/sys')
-# Both share the shader array that inference uses; video, JPEG and copy engines do not compete with it.
 ENGINES = ('gfx', 'compute')
 UNITS = {'': 1, 'KiB': 1 << 10, 'MiB': 1 << 20, 'GiB': 1 << 30}
 MIN_MEMORY = 1 << 20
-MAX_PROCESSES = 32
 
 
-def parse_fdinfo(text: str) -> dict | None:
-    """The DRM client key, shader-engine nanoseconds and memory bytes from one fdinfo, or None for a non-DRM file."""
+class Process(NamedTuple):
+    pid: int
+    name: str
+    parent: int
+    start: int
+
+    @property
+    def labels(self) -> str:
+        return f'name="{self.name}",pid="{self.pid}"'
+
+
+def identity(entry: Path) -> Process | None:
+    try:
+        if entry.stat().st_uid != os.getuid():
+            return None
+        text = (entry / 'stat').read_text(errors='replace')
+        comm, tail = text[text.index('(') + 1:].rsplit(')', 1)
+        fields = tail.split()
+        comm = re.sub(r'^\.(.+)-wrapped$', r'\1', comm.strip())
+        return Process(int(entry.name), re.sub(r'[^\w.+-]', '_', comm) or 'unknown', int(fields[1]), int(fields[19]))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+class Client(NamedTuple):
+    id: int
+    engines: dict[str, int]
+    memory: dict[str, int]
+
+
+def parse_fdinfo(text: str) -> Client | None:
     fields = {key.strip(): value.strip() for key, _, value in (line.partition(':') for line in text.splitlines())}
     if 'drm-client-id' not in fields:
         return None
-    busy = sum(int(fields[f'drm-engine-{engine}'].split()[0]) for engine in ENGINES if f'drm-engine-{engine}' in fields)
+    engines = {engine: int(fields[f'drm-engine-{engine}'].split()[0])
+               for engine in ENGINES if f'drm-engine-{engine}' in fields}
     memory = {}
     for region in ('vram', 'gtt'):
         if value := fields.get(f'drm-total-{region}'):
             number, *unit = value.split()
             memory[region] = int(number) * UNITS[unit[0] if unit else '']
-    return {'client': (fields.get('drm-pdev'), fields['drm-client-id']), 'busy_ns': busy, 'memory': memory}
+    return Client(int(fields['drm-client-id']), engines, memory)
 
 
-def name(comm: str) -> str:
-    """A readable label: Nix wraps binaries as .gufo-wrapped, and comm may hold any byte."""
-    comm = re.sub(r'^\.(.+)-wrapped$', r'\1', comm.strip())
-    return re.sub(r'[^\w.+-]', '_', comm) or 'unknown'
+def drm_clients(entry: Path) -> dict[int, Client]:
+    clients = {}
+    try:
+        fds = os.listdir(entry / 'fd')
+    except OSError:
+        return clients
+    for fd in fds:
+        try:
+            if os.readlink(entry / 'fd' / fd).startswith('/dev/dri/'):
+                client = parse_fdinfo((entry / 'fdinfo' / fd).read_text())
+                if client:
+                    clients[client.id] = client
+        except (OSError, ValueError, KeyError, IndexError):
+            continue
+    return clients
 
 
-def stat(proc: Path, pid: int) -> tuple[str, int]:
-    """The process's comm and parent PID."""
-    text = (proc / str(pid) / 'stat').read_text()
-    return text[text.index('(') + 1:text.rindex(')')], int(text[text.rindex(')') + 2:].split()[1])
+class KfdDevice(NamedTuple):
+    gpu: int
+    units: int
+    busy: int
 
 
-def drm_processes(proc: Path = PROC) -> dict[int, dict]:
-    """Busy nanoseconds and memory per process. Forked children inherit the parent's DRM file, so each client is
-    credited once, to the holder whose parent does not hold it. Unreadable processes belong to other users."""
-    holders: dict[tuple, dict[int, dict]] = {}
+def kfd_device(sys: Path) -> KfdDevice | None:
+    """This host has one DRM card and one non-CPU KFD node."""
+    try:
+        busy = int(next((sys / 'class/drm').glob('card*/device/gpu_busy_percent')).read_text())
+        if not 0 <= busy <= 100:
+            return None
+        for node in (sys / 'class/kfd/kfd/topology/nodes').glob('*'):
+            gpu = int((node / 'gpu_id').read_text())
+            if gpu:
+                lines = (node / 'properties').read_text().splitlines()
+                props = dict(line.split() for line in lines if len(line.split()) == 2)
+                units = int(props['simd_count']) // int(props['simd_per_cu'])
+                if units > 0:
+                    return KfdDevice(gpu, units, busy)
+    except (OSError, ValueError, KeyError, ZeroDivisionError, StopIteration):
+        pass
+    return None
+
+
+def wave_occupancy(sys: Path, entry: Path, process: Process, device: KfdDevice) -> float | None:
+    sensor = sys / f'class/kfd/kfd/proc/{process.pid}/stats_{device.gpu}/cu_occupancy'
+    try:
+        if device.busy == 0:
+            # Opening the sensor wakes the GPU. Its presence confirms driver support.
+            return 0.0 if sensor.is_file() else None
+        with sensor.open() as reading:
+            # The open file pins the KFD entry. Check its holder before requesting sensor data.
+            if identity(entry) != process:
+                return None
+            return 100 * int(reading.read()) / device.units
+    except (OSError, ValueError):
+        return None
+
+
+def snapshot(proc: Path, sys: Path) -> tuple[dict[int, dict[Process, Client]], dict[Process, float]]:
+    device = kfd_device(sys)
+    kfd_pids = {p.name for p in (sys / 'class/kfd/kfd/proc').glob('[0-9]*')} if device else set()
+    holders: dict[int, dict[Process, Client]] = {}
+    occupancy: dict[Process, float] = {}
     for entry in proc.iterdir():
-        if not entry.name.isdigit():
+        if not entry.name.isdigit() or (process := identity(entry)) is None:
             continue
-        try:
-            fds = os.listdir(entry / 'fd')
-        except OSError:
+        clients = drm_clients(entry)
+        waves = wave_occupancy(sys, entry, process, device) if device and entry.name in kfd_pids else None
+        if not clients and waves is None:
             continue
-        for fd in fds:
-            try:
-                if not os.readlink(entry / 'fd' / fd).startswith('/dev/dri/'):
-                    continue
-                info = parse_fdinfo((entry / 'fdinfo' / fd).read_text())
-            except OSError:
-                continue
-            if info:
-                holders.setdefault(info['client'], {})[int(entry.name)] = info
-    processes: dict[int, dict] = {}
-    parents: dict[int, tuple[str, int]] = {}
-    for clients in holders.values():
-        for pid in clients:
-            try:
-                parents.setdefault(pid, stat(proc, pid))
-            except (OSError, ValueError):
-                parents.setdefault(pid, ('', 0))
-        owner = min((pid for pid in clients if parents[pid][1] not in clients), default=min(clients))
-        info = clients[owner]
-        process = processes.setdefault(owner, {'name': name(parents[owner][0]), 'busy_ns': 0, 'memory': {}})
-        process['busy_ns'] += info['busy_ns']
-        for region, size in info['memory'].items():
-            process['memory'][region] = process['memory'].get(region, 0) + size
-    return processes
-
-
-def kfd_occupancy(proc: Path = PROC, sys: Path = SYS) -> dict[int, float]:
-    """Percent of compute units holding each KFD process's waves at this instant. Each read briefly takes the GPU out of
-    GFXOFF, so an idle GPU reads as zero without asking it."""
-    units = {}
-    for node in (sys / 'class/kfd/kfd/topology/nodes').glob('*'):
-        try:
-            gpu, text = (node / 'gpu_id').read_text().strip(), (node / 'properties').read_text()
-        except OSError:
+        # A PID can exit, be reused or change credentials while we read fdinfo and sysfs.
+        if identity(entry) != process:
             continue
-        props = dict(line.split() for line in text.splitlines() if len(line.split()) == 2)
-        if gpu != '0' and int(props.get('simd_per_cu', 0)):
-            units[gpu] = int(props['simd_count']) // int(props['simd_per_cu'])
-    awake = any(path.read_text().strip() not in ('', '0') for path in (sys / 'class/drm').glob('card*/device/gpu_busy_percent'))
-    result = {}
-    for entry in (sys / 'class/kfd/kfd/proc').glob('*'):
-        if not entry.name.isdigit():
-            continue
-        percent = 0.0
-        for stats in entry.glob('stats_*'):
-            total = units.get(stats.name.removeprefix('stats_'))
-            if awake and total:
-                try:
-                    percent += 100 * int((stats / 'cu_occupancy').read_text()) / total
-                except (OSError, ValueError):
-                    pass
-        result[int(entry.name)] = percent
-    return result
+        for client in clients.values():
+            holders.setdefault(client.id, {})[process] = client
+        if waves is not None:
+            occupancy[process] = waves
+    return holders, occupancy
 
 
-def gpu_metrics(proc: Path = PROC, sys: Path = SYS) -> str:
-    """Prometheus text for the busiest DRM clients and every KFD process, keyed by name and PID."""
-    processes = drm_processes(proc)
-    occupancy = kfd_occupancy(proc, sys)
-    for pid in occupancy:
-        if pid not in processes:
-            try:
-                processes[pid] = {'name': name(stat(proc, pid)[0]), 'busy_ns': 0, 'memory': {}}
-            except (OSError, ValueError):
-                processes[pid] = {'name': 'unknown', 'busy_ns': 0, 'memory': {}}
-    shown = [pid for pid, process in processes.items()
-             if pid in occupancy or process['busy_ns'] or sum(process['memory'].values()) >= MIN_MEMORY]
-    shown.sort(key=lambda pid: (pid not in occupancy, -processes[pid]['busy_ns'], -sum(processes[pid]['memory'].values())))
-    busy = ['# TYPE gpu_process_busy_seconds_total counter']
-    memory = ['# TYPE gpu_process_memory_bytes gauge']
-    compute = ['# TYPE gpu_process_compute_occupancy_percent gauge']
-    for pid in shown[:MAX_PROCESSES]:
-        process = processes[pid]
-        labels = f'name="{process["name"]}",pid="{pid}"'
-        if process['busy_ns']:
-            busy.append(f'gpu_process_busy_seconds_total{{{labels}}} {process["busy_ns"] / 1e9:.9f}')
-        for region, size in sorted(process['memory'].items()):
-            if size:
-                memory.append(f'gpu_process_memory_bytes{{{labels},region="{region}"}} {size}')
-        if pid in occupancy:
-            compute.append(f'gpu_process_compute_occupancy_percent{{{labels}}} {occupancy[pid]:g}')
-    return '\n'.join(busy + memory + compute) + '\n'
+class GpuCollector:
+    def __init__(self):
+        self.lock = Lock()
+        self.counters: dict[tuple[int, int, int, str], tuple[int, int]] = {}
 
+    def collect(self, proc: Path = PROC, sys: Path = SYS) -> str:
+        busy = ['# HELP gpu_drm_client_engine_seconds_total DRM engine time since this client was first observed.',
+                '# TYPE gpu_drm_client_engine_seconds_total counter']
+        memory = ['# HELP gpu_process_memory_bytes Requested DRM buffer bytes by process and memory region.',
+                  '# TYPE gpu_process_memory_bytes gauge']
+        compute = ['# HELP gpu_process_compute_occupancy_percent KFD wave occupancy as a percentage of GPU wave capacity.',
+                   '# TYPE gpu_process_compute_occupancy_percent gauge']
+        sizes: dict[Process, dict[str, int]] = {}
+        # The HTTP server is threaded. Update the high-water marks in scrape order.
+        with self.lock:
+            holders, occupancy = snapshot(proc, sys)
+            visible = set(occupancy)
+            counters = {}
+            for clients in holders.values():
+                # Forked children can share the same open DRM file with their parent.
+                pids = {p.pid for p in clients}
+                owner = min((p for p in clients if p.parent not in pids), default=min(clients))
+                client = clients[owner]
+                for engine, value in client.engines.items():
+                    key = (owner.pid, owner.start, client.id, engine)
+                    # fdinfo may briefly go backwards. Start each newly observed series at zero so
+                    # rediscovery or a collector restart cannot count the client's prior work.
+                    initial, high = self.counters.get(key, (value, value))
+                    high = max(high, value)
+                    counters[key] = initial, high
+                    labels = f'{owner.labels},start_ticks="{owner.start}",client="{client.id}",engine="{engine}"'
+                    busy.append(f'gpu_drm_client_engine_seconds_total{{{labels}}} {(high - initial) / 1e9:.9f}')
+                    if high:
+                        visible.add(owner)
+                regions = sizes.setdefault(owner, {})
+                for region, size in client.memory.items():
+                    regions[region] = regions.get(region, 0) + size
+            self.counters = counters
+
+        for process, regions in sizes.items():
+            if process in visible or sum(regions.values()) >= MIN_MEMORY:
+                for region, size in regions.items():
+                    if size:
+                        memory.append(f'gpu_process_memory_bytes{{{process.labels},region="{region}"}} {size}')
+        for process, percent in occupancy.items():
+            compute.append(f'gpu_process_compute_occupancy_percent{{{process.labels}}} {percent:g}')
+        return '\n'.join(busy + memory + compute) + '\n'
+
+
+gpu_metrics = GpuCollector().collect
 
 if __name__ == '__main__':
     print(gpu_metrics(), end='')
