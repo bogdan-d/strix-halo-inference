@@ -1,4 +1,5 @@
 """Per-process DRM engine time, requested buffer sizes and KFD wave occupancy on the Strix Halo iGPU."""
+from collections import defaultdict
 import os
 from pathlib import Path
 import re
@@ -10,6 +11,7 @@ SYS = Path('/sys')
 ENGINES = ('gfx', 'compute')
 UNITS = {'': 1, 'KiB': 1 << 10, 'MiB': 1 << 20, 'GiB': 1 << 30}
 MIN_MEMORY = 1 << 20
+PROCESS_SAMPLE_BUDGET = 199  # The GPU job allows 200 samples, including the omitted-sample gauge.
 
 
 class Process(NamedTuple):
@@ -46,8 +48,11 @@ def parse_fdinfo(text: str) -> Client | None:
     fields = {key.strip(): value.strip() for key, _, value in (line.partition(':') for line in text.splitlines())}
     if 'drm-client-id' not in fields:
         return None
-    engines = {engine: int(fields[f'drm-engine-{engine}'].split()[0])
-               for engine in ENGINES if f'drm-engine-{engine}' in fields}
+    # AMDGPU only prints engines with nonzero usage. An idle client still needs a rate baseline.
+    engines = dict.fromkeys(ENGINES, 0) if fields.get('drm-driver') == 'amdgpu' else {}
+    for engine in ENGINES:
+        if value := fields.get(f'drm-engine-{engine}'):
+            engines[engine] = int(value.split()[0])
     memory = {}
     for region in ('vram', 'gtt'):
         if value := fields.get(f'drm-total-{region}'):
@@ -139,6 +144,7 @@ class GpuCollector:
     def __init__(self):
         self.lock = Lock()
         self.counters: dict[tuple[int, int, int, str], tuple[int, int]] = {}
+        self.previous_counters = self.counters
 
     def collect(self, proc: Path = PROC, sys: Path = SYS) -> str:
         busy = ['# HELP gpu_drm_client_engine_seconds_total DRM engine time since this client was first observed.',
@@ -147,11 +153,13 @@ class GpuCollector:
                   '# TYPE gpu_process_memory_bytes gauge']
         compute = ['# HELP gpu_process_compute_occupancy_percent KFD wave occupancy as a percentage of GPU wave capacity.',
                    '# TYPE gpu_process_compute_occupancy_percent gauge']
+        engines: dict[Process, list[tuple[int, str]]] = defaultdict(list)
         sizes: dict[Process, dict[str, int]] = {}
         # The HTTP server is threaded. Update the high-water marks in scrape order.
         with self.lock:
             holders, occupancy = snapshot(proc, sys)
             visible = set(occupancy)
+            active = {process for process, percent in occupancy.items() if percent > 0}
             counters = {}
             for clients in holders.values():
                 # Forked children can share the same open DRM file with their parent.
@@ -160,28 +168,48 @@ class GpuCollector:
                 client = clients[owner]
                 for engine, value in client.engines.items():
                     key = (owner.pid, owner.start, client.id, engine)
-                    # fdinfo may briefly go backwards. Start each newly observed series at zero so
-                    # rediscovery or a collector restart cannot count the client's prior work.
-                    initial, high = self.counters.get(key, (value, value))
-                    high = max(high, value)
+                    # A missed fdinfo read leaves a gap in output but preserves one scrape of history.
+                    initial, previous = self.counters.get(key) or self.previous_counters.get(key, (value, value))
+                    high = max(previous, value)
                     counters[key] = initial, high
                     labels = f'{owner.labels},start_ticks="{owner.start}",client="{client.id}",engine="{engine}"'
-                    busy.append(f'gpu_drm_client_engine_seconds_total{{{labels}}} {(high - initial) / 1e9:.9f}')
+                    line = f'gpu_drm_client_engine_seconds_total{{{labels}}} {(high - initial) / 1e9:.9f}'
+                    engines[owner].append((high - previous, line))
+                    if high > previous:
+                        active.add(owner)
                     if high:
                         visible.add(owner)
                 regions = sizes.setdefault(owner, {})
                 for region, size in client.memory.items():
                     regions[region] = regions.get(region, 0) + size
-            self.counters = counters
+            self.previous_counters, self.counters = self.counters, counters
 
-        for process, regions in sizes.items():
+        def priority(process: Process) -> tuple[bool, int, int]:
+            return (process not in active, -sum(sizes.get(process, {}).values()), process.pid)
+
+        remaining = PROCESS_SAMPLE_BUDGET
+        omitted = 0
+        for process in sorted(sizes.keys() | occupancy.keys(), key=priority):
+            regions = sizes.get(process, {})
+            samples = []
+            if process in occupancy:
+                samples.append((compute, f'gpu_process_compute_occupancy_percent{{{process.labels}}} {occupancy[process]:g}'))
             if process in visible or sum(regions.values()) >= MIN_MEMORY:
                 for region, size in regions.items():
                     if size:
-                        memory.append(f'gpu_process_memory_bytes{{{process.labels},region="{region}"}} {size}')
-        for process, percent in occupancy.items():
-            compute.append(f'gpu_process_compute_occupancy_percent{{{process.labels}}} {percent:g}')
-        return '\n'.join(busy + memory + compute) + '\n'
+                        samples.append((memory, f'gpu_process_memory_bytes{{{process.labels},region="{region}"}} {size}'))
+            samples.extend((busy, line) for _, line in sorted(engines[process], reverse=True))
+            # Keep each process together unless it alone exceeds the entire budget.
+            take = min(remaining, len(samples))
+            if take < len(samples) <= PROCESS_SAMPLE_BUDGET:
+                take = 0
+            for family, line in samples[:take]:
+                family.append(line)
+            remaining -= take
+            omitted += len(samples) - take
+        coverage = ['# HELP gpu_process_samples_omitted Process samples omitted from this scrape to stay within its limit.',
+                    '# TYPE gpu_process_samples_omitted gauge', f'gpu_process_samples_omitted {omitted}']
+        return '\n'.join(busy + memory + compute + coverage) + '\n'
 
 
 gpu_metrics = GpuCollector().collect

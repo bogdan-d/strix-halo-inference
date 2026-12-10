@@ -60,6 +60,8 @@ replaced by the panel's window, else by a window derived from the scrape interva
     "status": [
       {"title": "Host scrape", "unit": "flag", "gate": "none", "note": "Collection health only, not engine readiness.",
        "series": [{"label": "", "expr": "up{job='host'}"}]},
+      {"title": "GPU process scrape", "unit": "flag", "gate": "gpu", "note": "Shows whether all eligible GPU process samples fit in the latest scrape.",
+       "series": [{"label": "samples omitted", "expr": "gpu_process_samples_omitted{job='gpu'} == bool 0"}]},
       {"title": "Collectors", "unit": "flag", "note": "One status per enabled collector. A successful collector does not guarantee every sensor exists.",
        "series": [{"label": "{{collector}}", "expr": "node_scrape_collector_success{job='host'}"}]}
     ],
@@ -68,7 +70,7 @@ replaced by the panel's window, else by a window derived from the scrape interva
        "series": [{"label": "", "expr": "100 * (1 - avg by(job, instance) (rate(node_cpu_seconds_total{job='host',mode='idle'}[$__rate_interval])))"}]},
       {"title": "GPU busy", "unit": "percent", "note": "AMDGPU driver busy percentage. Includes all GPU users.",
        "series": [{"label": "{{card}}", "expr": "node_drm_gpu_busy_percent{job='host'}"}]},
-      {"title": "GPU users", "sub": "engine time and wave occupancy", "unit": "percent", "gate": "gpu", "note": "DRM lines show time on each shader engine. ROCm lines such as Gufo show in-flight wave occupancy as a percentage of the iGPU’s wave capacity.",
+      {"title": "GPU users", "sub": "estimated engine rates and wave occupancy", "unit": "percent", "gate": "gpu", "note": "DRM lines estimate each engine’s busy-time rate and can briefly exceed 100% as clients hand off work. ROCm lines such as Gufo show in-flight wave occupancy as a percentage of the iGPU’s wave capacity.",
        "series": [{"label": "{{name}} {{pid}} {{engine}}", "expr": "topk(4, 100 * sum by(name, pid, start_ticks, engine) (rate(gpu_drm_client_engine_seconds_total{job='gpu'}[$__rate_interval])) > 0.5)"},
                   {"label": "{{name}} {{pid}} waves", "expr": "gpu_process_compute_occupancy_percent{job='gpu'}"}]},
       {"title": "GPU memory", "sub": "requested VRAM + GTT", "showLabel": true, "unit": "bytes", "gate": "gpu", "note": "Requested buffer sizes from DRM fdinfo (drm-total-vram and drm-total-gtt). A buffer shared across processes counts toward each holder’s total.",
@@ -88,7 +90,7 @@ replaced by the panel's window, else by a window derived from the scrape interva
       {"title": "CPU and GPU activity", "unit": "percent",
        "series": [{"label": "CPU non-idle", "expr": "100 * (1 - avg by(job, instance) (rate(node_cpu_seconds_total{job='host',mode='idle'}[$__rate_interval])))"},
                   {"label": "GPU {{card}}", "expr": "node_drm_gpu_busy_percent{job='host'}"}]},
-      {"title": "GPU use by process", "unit": "percent", "gate": "gpu", "note": "At each chart step, the five busiest process and DRM engine pairs above 0.5% are shown alongside KFD wave occupancy. A rise in another process’s activity during a slowdown can point to GPU contention.",
+      {"title": "GPU use by process", "unit": "percent", "gate": "gpu", "note": "The chart shows the five highest estimated DRM engine-time rates above 0.5%, plus KFD wave occupancy. Prometheus extrapolates each client’s rate separately, so a process can briefly exceed 100% on one engine during a handover.",
        "series": [{"label": "{{name}} {{pid}} {{engine}}", "expr": "topk(5, 100 * sum by(name, pid, start_ticks, engine) (rate(gpu_drm_client_engine_seconds_total{job='gpu'}[$__rate_interval])) > 0.5)"},
                   {"label": "{{name}} {{pid}} waves", "expr": "gpu_process_compute_occupancy_percent{job='gpu'}"}]},
       {"title": "Memory counters", "unit": "bytes", "note": "Unstacked, overlapping kernel counters. Cache is not guaranteed reclaimable while Halogen has pinned file-backed weights. Do not add GTT to physical RAM usage.",

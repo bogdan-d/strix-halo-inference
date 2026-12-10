@@ -22,8 +22,8 @@ drm-engine-compute:\t500000000 ns
 drm-engine-dec:\t9000000000 ns
 """
 # A ROCm engine: memory through the render node, work through KFD queues, so no engine lines.
-GUFO = "drm-client-id:\t9\ndrm-pdev:\t0000:c3:00.0\ndrm-total-gtt:\t48 GiB\ndrm-total-vram:\t4276 KiB\n"
-IDLE = "drm-client-id:\t11\ndrm-pdev:\t0000:c3:00.0\ndrm-total-gtt:\t4 KiB\n"
+GUFO = "drm-driver:\tamdgpu\ndrm-client-id:\t9\ndrm-pdev:\t0000:c3:00.0\ndrm-total-gtt:\t48 GiB\ndrm-total-vram:\t4276 KiB\n"
+IDLE = "drm-driver:\tamdgpu\ndrm-client-id:\t11\ndrm-pdev:\t0000:c3:00.0\ndrm-total-gtt:\t4 KiB\n"
 
 
 def process(root, pid, comm, ppid, fds):
@@ -65,8 +65,20 @@ with tempfile.TemporaryDirectory(prefix='gpu-metrics-') as directory:
     assert 'gpu_process_memory_bytes{name="gufo",pid="200",region="gtt"} 51539607552' in text
     waves = 'gpu_process_compute_occupancy_percent{name="gufo",pid="200"}'
     assert f'{waves} 25' in text
-    assert 'pid="101"' not in text and 'odd' not in text
+    assert 'pid="101"' not in text and 'gpu_process_memory_bytes{name="odd__name_"' not in text
     assert gpu.identity(root / 'proc/300').name == 'odd__name_'
+
+    # AMDGPU omits unused engines. Preserve the first burst and a high-water mark across a missed read.
+    idle_gfx = 'gpu_drm_client_engine_seconds_total{name="odd__name_",pid="300",start_ticks="123",client="11",engine="gfx"}'
+    assert f'{idle_gfx} 0.000000000' in text and f'{idle_gfx.replace("gfx", "compute")} 0.000000000' in text
+    fdinfo = root / 'proc/300/fdinfo/3'
+    fdinfo.write_text(IDLE + 'drm-engine-gfx: 2000000000 ns\n')
+    assert f'{idle_gfx} 2.000000000' in collect()
+    fdinfo.unlink()
+    assert idle_gfx not in collect()
+    for raw, expected in [(1, 2), (2, 2), (3, 3)]:
+        fdinfo.write_text(IDLE + f'drm-engine-gfx: {raw * 10**9} ns\n')
+        assert f'{idle_gfx} {expected:.9f}' in collect()
 
     # Closing client 8 cannot reset client 7. A driver dip on 7 must hold until it catches up.
     (root / 'proc/100/fd/6').unlink()
@@ -114,4 +126,32 @@ with tempfile.TemporaryDirectory(prefix='gpu-metrics-') as directory:
         text = collect()
         assert waves not in text and 'client="7",engine="gfx"' in text
         path.write_text(contents)
-print('GPU client closure, counter dips, PID reuse, ownership and KFD sensor checks passed.')
+
+# Three two-engine clients and two memory regions per process, plus one active KFD process: 201 samples.
+collector = gpu.GpuCollector()
+desktop = [gpu.Process(pid, 'desktop', 0, 123) for pid in range(1, 26)]
+holders = {}
+for process in desktop:
+    for client_id in range(3 * process.pid, 3 * process.pid + 3):
+        client = gpu.Client(client_id, {'gfx': 0, 'compute': 0}, {'vram': 1 << 20, 'gtt': process.pid << 20})
+        holders[client_id] = {process: client}
+with patch.object(gpu, 'snapshot', return_value=(holders, {desktop[0]: 25})):
+    assert 'pid="2"' not in collector.collect()
+    holders[6][desktop[1]].engines['gfx'] = 1_000_000_000
+    samples = [line for line in collector.collect().splitlines() if not line.startswith('#')]
+    assert len(samples) == 194 and 'gpu_process_samples_omitted 8' in samples
+    assert any('pid="1"' in line and 'occupancy' in line for line in samples)
+    assert any('pid="2"' in line and line.endswith(' 1.000000000') for line in samples)
+    assert all('pid="3"' not in line for line in samples)
+
+# A single large process still has its memory, occupancy and busiest engine represented.
+owner = desktop[0]
+many = {i: {owner: gpu.Client(i, {'gfx': 0, 'compute': 0}, {'gtt': 1 << 20})} for i in range(100)}
+with patch.object(gpu, 'snapshot', return_value=(many, {owner: 10})):
+    collector.collect()
+    many[0][owner].engines['gfx'] = 2_000_000_000
+    samples = [line for line in collector.collect().splitlines() if not line.startswith('#')]
+    assert len(samples) == 200 and 'gpu_process_samples_omitted 3' in samples
+    assert any('client="0",engine="gfx"} 2.000000000' in line for line in samples)
+    assert any('memory_bytes{' in line for line in samples) and any('occupancy_percent{' in line for line in samples)
+print('GPU sample budget, first burst, counter continuity, ownership and KFD sensor checks passed.')

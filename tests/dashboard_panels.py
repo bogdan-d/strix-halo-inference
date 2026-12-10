@@ -18,9 +18,9 @@ def compose(section: dict, panel: dict, series: dict, expr: str, window: str) ->
     return f"({body}) {gate}" if gate else body
 
 
-def expression(job: str, title: str, index: int = 0) -> str:
+def expression(job: str, title: str, index: int = 0, window: str = "1m") -> str:
     section = SECTIONS[job]
     panels = [panel for group in ("status", "tiles", "charts", "extras") for panel in section[group] if panel["title"] == title]
     assert len(panels) == 1, (job, title, len(panels))
     series = panels[0]["series"][index]
-    return compose(section, panels[0], series, series["expr"], "1m")
+    return compose(section, panels[0], series, series["expr"], window)

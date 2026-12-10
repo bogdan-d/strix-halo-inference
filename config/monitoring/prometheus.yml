@@ -70,7 +70,7 @@ scrape_configs:
       - action: labelkeep
         regex: '__name__|job|instance|model'
 
-  # Same collector. Each open DRM client reports at most two engine counters.
+  # Same collector. Reserve one of the 200 samples for the omitted-sample count.
   - job_name: gpu
     metrics_path: /gpu
     static_configs:
@@ -79,7 +79,7 @@ scrape_configs:
     metric_relabel_configs:
       - source_labels: [__name__]
         action: keep
-        regex: 'gpu_drm_client_engine_seconds_total|gpu_process_(memory_bytes|compute_occupancy_percent)'
+        regex: 'gpu_drm_client_engine_seconds_total|gpu_process_(memory_bytes|compute_occupancy_percent|samples_omitted)'
       - action: labelkeep
         regex: '__name__|job|instance|name|pid|start_ticks|client|engine|region'
 
