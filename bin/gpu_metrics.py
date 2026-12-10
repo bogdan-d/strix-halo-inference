@@ -191,22 +191,26 @@ class GpuCollector:
         omitted = 0
         for process in sorted(sizes.keys() | occupancy.keys(), key=priority):
             regions = sizes.get(process, {})
+            # (family, line, shows work in this scrape)
             samples = []
             if process in occupancy:
-                samples.append((compute, f'gpu_process_compute_occupancy_percent{{{process.labels}}} {occupancy[process]:g}'))
+                samples.append((compute, f'gpu_process_compute_occupancy_percent{{{process.labels}}} {occupancy[process]:g}',
+                                occupancy[process] > 0))
             if process in visible or sum(regions.values()) >= MIN_MEMORY:
                 for region, size in regions.items():
                     if size:
-                        samples.append((memory, f'gpu_process_memory_bytes{{{process.labels},region="{region}"}} {size}'))
-            samples.extend((busy, line) for _, line in sorted(engines[process], reverse=True))
-            # Keep each process together unless it alone exceeds the entire budget.
+                        samples.append((memory, f'gpu_process_memory_bytes{{{process.labels},region="{region}"}} {size}', False))
+            samples.extend((busy, line, delta > 0) for delta, line in sorted(engines[process], reverse=True))
+            # Keep each process together unless it alone exceeds the entire budget. A process that cannot fit
+            # still keeps the samples showing its work, ahead of idle processes; an idle one is left out.
+            total = len(samples)
+            if remaining < total <= PROCESS_SAMPLE_BUDGET:
+                samples = [sample for sample in samples if sample[2]]
             take = min(remaining, len(samples))
-            if take < len(samples) <= PROCESS_SAMPLE_BUDGET:
-                take = 0
-            for family, line in samples[:take]:
+            for family, line, _ in samples[:take]:
                 family.append(line)
             remaining -= take
-            omitted += len(samples) - take
+            omitted += total - take
         coverage = ['# HELP gpu_process_samples_omitted Process samples omitted from this scrape to stay within its limit.',
                     '# TYPE gpu_process_samples_omitted gauge', f'gpu_process_samples_omitted {omitted}']
         return '\n'.join(busy + memory + compute + coverage) + '\n'

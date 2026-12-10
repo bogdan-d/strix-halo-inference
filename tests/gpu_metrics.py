@@ -154,4 +154,20 @@ with patch.object(gpu, 'snapshot', return_value=(many, {owner: 10})):
     assert len(samples) == 200 and 'gpu_process_samples_omitted 3' in samples
     assert any('client="0",engine="gfx"} 2.000000000' in line for line in samples)
     assert any('memory_bytes{' in line for line in samples) and any('occupancy_percent{' in line for line in samples)
+# A second active process that cannot fit whole keeps its changing counter ahead of an idle process.
+big, busy, idle = (gpu.Process(pid, 'app', 0, 123) for pid in (500, 600, 700))
+clients = [(big, 80, 1 << 30), (busy, 30, 1 << 20), (idle, 1, 1 << 20)]
+holders = {}
+for process, count, size in clients:
+    for i in range(count):
+        holders[process.pid + i] = {process: gpu.Client(process.pid + i, {'gfx': 0, 'compute': 0}, {'gtt': size})}
+with patch.object(gpu, 'snapshot', return_value=(holders, {big: 50})):
+    collector = gpu.GpuCollector()
+    collector.collect()
+    holders[600][busy].engines['gfx'] = 1_000_000_000
+    samples = [line for line in collector.collect().splitlines() if not line.startswith('#')]
+    assert 'gpu_process_samples_omitted 60' in samples and len(samples) == 167
+    assert [line for line in samples if 'pid="600"' in line] == [
+        'gpu_drm_client_engine_seconds_total{name="app",pid="600",start_ticks="123",client="600",engine="gfx"} 1.000000000']
+    assert sum('pid="700"' in line for line in samples) == 3
 print('GPU sample budget, first burst, counter continuity, ownership and KFD sensor checks passed.')
