@@ -134,13 +134,19 @@ print('fixture refused');sys.exit(1)
                 view.evaluate('tail("halogen");true')
                 wait_for(lambda:int((root/'viewer.pid').read_text())!=pid)
                 pid=int((root/'viewer.pid').read_text())
+                (root/'containers.json').write_text(json.dumps([{'Names':['strix-halo-gufo'],'State':'running','StartedAt':1}]))
+                wait_for(lambda:view.evaluate('state?.engines.gufo.state')=='starting')
+                view.evaluate('window.__TAURI__.window.getCurrentWindow().close(); true')
+                wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.startsWith("Gufo is still running")'))
+                time.sleep(2.5)  # The warning must survive the next state poll.
+                assert app.poll() is None and view.evaluate('document.querySelector("#notice").textContent.startsWith("Gufo is still running")')
                 browser.close_view(view)
                 app.wait(timeout=5)
                 wait_for(lambda:not Path(f'/proc/{pid}').exists())
                 saved=json.loads((root/'cache/desktop/window-state.json').read_text())
                 assert saved['width']==1200 and saved['height']==800,saved
                 assert app.returncode==0
-                print('Native IPC policy, environment, refused actions, busy-close guard, logs/reload cleanup, single-instance and state-save checks passed.')
+                print('Native IPC policy, environment, refused actions, busy-close guard, running-engine close warning, logs/reload cleanup, single-instance and state-save checks passed.')
             finally:
                 if app.poll() is None:
                     app.terminate();app.wait(timeout=5)

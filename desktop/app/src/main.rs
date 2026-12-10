@@ -73,13 +73,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
         let handle = app.handle().clone();
         window.on_window_event(move |event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. }
-                if handle.state::<dashboard::Backend>().is_busy() => {
-                    api.prevent_close();
-                    if let Some(window) = handle.get_webview_window("main") {
-                        let _ = window.eval("document.getElementById('notice').textContent='An operation is running. Wait for it to finish before closing.'");
-                    }
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                let backend = handle.state::<dashboard::Backend>();
+                // The engine warning goes in the page's failure text, so it stays until the next action.
+                let script = if backend.is_busy() {
+                    "document.getElementById('notice').textContent='An operation is running. Wait for it to finish before closing.'".to_owned()
+                } else if let Some(text) = backend.close_warning() {
+                    format!("failure={};document.getElementById('notice').textContent=failure", serde_json::json!(text))
+                } else {
+                    return;
+                };
+                api.prevent_close();
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.eval(&script);
                 }
+            }
             tauri::WindowEvent::Destroyed => handle.state::<dashboard::Backend>().stop_logs(None),
             _ => {}
         });

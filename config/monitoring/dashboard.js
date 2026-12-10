@@ -338,7 +338,7 @@ function render() {
   byId("monitoring").className = `chip ${monitoring === "on" ? "ok" : monitoring === "partial" ? "bad" : ""}`;
   byId("monitoring").textContent = monitoring ?? "unknown";
   const monitor = /** @type {HTMLButtonElement} */ (byId("monitor"));
-  monitor.textContent = monitoring === "off" ? "Start" : "Stop";
+  monitor.textContent = monitoring === "off" ? "Start monitoring" : "Stop monitoring";
   monitor.disabled = !state || monitoring === "starting" || monitoring === "stopping";
   for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("engines").querySelectorAll(".engine-start"))) {
     const engine = state?.engines[el.dataset.id ?? ""], name = SOURCES.find(source => source.id === el.dataset.id)?.name;

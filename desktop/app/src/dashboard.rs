@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -24,6 +24,8 @@ pub struct Backend {
     revision: AtomicU64,
     viewer: Mutex<Option<(u64, oneshot::Sender<()>)>>,
     active_viewers: Arc<AtomicUsize>,
+    running: Mutex<Vec<&'static str>>,
+    close_warned: AtomicBool,
 }
 impl Backend {
     pub fn new(root: PathBuf) -> Self {
@@ -34,6 +36,8 @@ impl Backend {
             revision: AtomicU64::new(0),
             viewer: Mutex::new(None),
             active_viewers: Arc::new(AtomicUsize::new(0)),
+            running: Mutex::new(Vec::new()),
+            close_warned: AtomicBool::new(false),
         }
     }
     pub fn has_viewers(&self) -> bool {
@@ -41,6 +45,15 @@ impl Backend {
     }
     pub fn is_busy(&self) -> bool {
         !self.busy.lock().unwrap().is_empty()
+    }
+    // Warn once per app session when the last polled state shows a running engine; the next close goes through.
+    pub fn close_warning(&self) -> Option<String> {
+        let engine = *self.running.lock().unwrap().first()?;
+        if self.close_warned.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        let name = format!("{}{}", engine[..1].to_uppercase(), &engine[1..]);
+        Some(format!("{name} is still running and will keep using memory. Click Stop {name}, or close again to leave it running."))
     }
     fn acquire(&self, target: &str, state: &str) -> Result<Busy<'_>, String> {
         let mut busy = self.busy.lock().unwrap();
@@ -229,10 +242,24 @@ pub async fn dashboard_action(
     authorize(&webview)?;
     let (target, state, args) = action_args(&action)?;
     let _busy = backend.acquire(target, state)?;
+    let mut argv = vec!["bash".to_owned()];
+    argv.extend(args);
+    // Starts leave conmon, pasta and the NPU collector running. Give them their own user scope, so stopping
+    // the app's own unit (logout, KDE) cannot kill them under a running container. --scope execs in place,
+    // keeping this PID, its pipes and the process-group timeout. Without a user manager, run directly.
+    let long_lived = matches!(action, Action::Start { .. } | Action::Monitoring { start: true });
+    if long_lived
+        && std::env::var_os("XDG_RUNTIME_DIR")
+            .is_some_and(|dir| Path::new(&dir).join("systemd/private").exists())
+    {
+        let unit = format!("--unit=strix-halo-{target}");
+        let scope = ["systemd-run", "--user", "--scope", "--collect", "--quiet", &unit, "--"];
+        argv.splice(0..0, scope.map(str::to_owned));
+    }
     let mut cmd = command(
         &backend.root,
-        "bash",
-        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        &argv[0],
+        &argv[1..].iter().map(String::as_str).collect::<Vec<_>>(),
     );
     if let Action::Start {
         engine,
@@ -431,6 +458,10 @@ pub async fn dashboard_state(
     }
     let extra = details(&backend).await?;
     let mut value = state_from(&containers, &backend.busy.lock().unwrap(), &ready)?;
+    *backend.running.lock().unwrap() = ENGINES
+        .into_iter()
+        .filter(|engine| value["engines"][*engine]["state"] != "stopped")
+        .collect();
     value["weights"] = extra["weights"].clone();
     value["caches"] = extra["caches"].clone();
     Ok(value)
