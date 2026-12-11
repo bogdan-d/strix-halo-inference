@@ -1,5 +1,31 @@
 # Engine updates
 
+## December 11 Gufo LoRA fork on 09ab80f1
+
+The five built-in LoRA profiles use `bogdan-d/gufo` revision `f5423d67fd4a9c8683b9e5902349d798f7b16875`, the LoRA stack rebased onto upstream `09ab80f1541fd299f364a01e914059c68a23cdb7`. Upstream merged #1534 (`7c576ce3`), so the stack is now five PRs: #1535–#1538 and #1681. Profiles, adapters and drafters are unchanged from December 10. [Fork](https://github.com/bogdan-d/gufo/tree/f5423d67fd4a9c8683b9e5902349d798f7b16875) · [Weights and launch commands](weight-profiles.md#per-request-text-lora)
+
+The fork image digest is `sha256:a18570d7a7ed352c7c037396cffccdb2773d19991d5c85dd96dfef090e78ea67`, built by `bin/gufo-fork.sh` with the same toolboxes definition at `d6fc237b` and the same pinned Nix image. The build reported only Nix's expected unwritten lock override. The previous fork image, `localhost/strix-halo-inference/gufo-fork:9ce7c8bd39a2` (`sha256:c0b08d7e832cd7889f686640d1658e8e52f54b42b508c18269074891031470a6`), remains available locally.
+
+### Launcher checks
+
+Each profile ran alone with its default DFlash2 drafter on balanced power after the Samsung 990 PRO thermal gate, with its prompt cache emptied first. Flash-Next, Qwen4 and Inkling used 262,144 tokens. Heretic used 131,072. Each start returned HTTP 200 on `/ready` and passed `tests/live.py` for conversation recall, forced and streamed tools, disconnect and generation after cancellation. Four smoke requests answered `ready`. The Flash-Next harness kept only the smoke check's exit status and the log's one-token natural stop. Each `load_completed` line logged `speculative=dflash2`, and `/lora-adapters` listed adapter ID 0 at scale 1.
+
+Columns follow December 10. Ready is wall time of `bin/run.sh gufo start --wait`. Draft counts sum the logged chat requests: smoke, `tests/live.py` and the two scale probes, which allowed 400 tokens (1,024 on Inkling). They are not comparable with December 10’s request mix.
+
+| Profile | Drafting | Ready | Startup GPU (MiB) | Cache ledger (MiB) | GTT before / ready / stopped (GiB) | Accepted / proposed |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `lora` | DFlash2 | 67.9 s | 83,116 | 1,849 | 1.33 / 82.65 / 1.35 | 195 / 438 |
+| `27b-heretic` | DFlash2 | 15.0 s | 25,031 | 2,249 | 1.33 / 30.73 / 0.97 | 353 / 413 |
+| `inkling-2-mini-lora` | DFlash2 | 12.7 s | 26,102 | 1,849 | 0.96 / 29.59 / 0.93 | 1138 / 1495 |
+| Q4 LoRA | DFlash2 | 20.9 s | 30,158 | 1,849 | 0.93 / 31.82 / 0.89 | 660 / 794 |
+| Q8 LoRA | DFlash2 | 34.3 s | 44,092 | 1,849 | 0.89 / 46.12 / 1.20 | 674 / 784 |
+
+Explicit scales 1 and 0 gave different final text at temperature 0 with thinking off on all five, using the December 10 probes. Flash-Next’s lighthouse paragraph returned 677 versus 908 characters, and Heretic’s Fibonacci function 635 versus 418, all at natural stops. Inkling with `reasoning_effort: none` returned 327 versus 272 characters, the same lengths as December 10. Both Qwen4 quants reached the 400-token limit at both scales with different text.
+
+All five stops left KFD empty and no container. Flash-Next took host swap from 1.28 GiB before launch to 4.05 GiB after traffic and 3.95 GiB after stop, while MemAvailable recovered to 115.85 GiB. The other four profiles did not raise swap, which ended the series at 3.24 GiB. Desktop applications stayed open, and the GPU was 2% busy before the first launch. Flash-Next’s first chat request took 15.6 s to its first token on a 17-token prompt. The other profiles took 88–348 ms. This was not investigated. The five caches held 6.6 GiB of test state afterward and were cleared. Thermal gates recorded 40.85–49.85 °C composite and 46.85–64.85 °C on sensor 2.
+
+Each server log had two warnings and no errors: the 2 GiB RAM prompt-cache budget covers less than the configured context, and one deliberate client disconnect from the live suite. Stock parity, the MTP drafter, release-image controls, vision, Pi conversations and speed benchmarks were not rerun. Stock parity on this stack was checked at the engine level during the fork qualification.
+
 ## December 10 Gufo LoRA fork and Qwen4 MTP
 
 The five built-in LoRA profiles use `bogdan-d/gufo` revision `9ce7c8bd39a2a9167465e18c333242463e915bef`, the six-layer LoRA stack rebased onto upstream `df5cd935079b9fff7283d89553347b9c4e4919bd`. This base includes read-only requests (`cache_capture: false`, #1773) and the host RAM reserve (#1736). Both SC117 profiles now draft with the same gufo-org DFlash2 GGUF as stock Q4 and Q8. All four can select Unsloth’s separate Q8_0 MTP head with `SPECULATIVE=mtp`. The download verified SHA-256 `09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6` for the one new file. [Fork](https://github.com/bogdan-d/gufo/tree/9ce7c8bd39a2a9167465e18c333242463e915bef) · [Weights and launch commands](weight-profiles.md#gufo-qwen4-35b-a3b)
