@@ -17,3 +17,5 @@ The evidence was in `/tmp/lora-check/lora/` (`server.log`, `probes.json`, `resul
 - If the slow request follows swap-in or first-touch of expert weights rather than the fork, note it in `docs/weight-profiles.md` and close this as an environment effect.
 
 ## Comments
+
+- December 12, upstream main `74c4e335` image (whole LoRA stack merged), launcher check with swap at 0.37 GiB before and after and no other GPU client: the first chat request (17 tokens, `cache=miss`) took 4,245 ms to its first token with `queue_ms=46.9` and `prefill_tps=4.0`, against a `prefill_ms=9.7` estimate. The next two requests took 124 and 121 ms. The other four LoRA profiles took 81–338 ms on their first request. So the slow first request reproduces without swap pressure, about 4 s rather than 15.6 s; it is not only an environment effect.

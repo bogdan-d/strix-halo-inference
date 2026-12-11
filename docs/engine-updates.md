@@ -1,5 +1,27 @@
 # Engine updates
 
+## December 12 Gufo LoRA image on upstream main 74c4e335
+
+Upstream merged the whole text LoRA stack: #1537 (`17498738`), #1538 (`d4b294e3`), #1681 (`74c4e335`) and the follow-up #1945 (`32863c84`). The five built-in LoRA profiles now run an image built from upstream `gufo-org/gufo` main at `74c4e33597380da41836244f47f6168e61b9e60c` instead of the fork, because no release contains the stack yet; v0.41.0 predates it. Profiles, adapters and drafters are unchanged from December 11. [Upstream commit](https://github.com/gufo-org/gufo/commit/74c4e33597380da41836244f47f6168e61b9e60c) · [Weights and launch commands](weight-profiles.md#per-request-text-lora)
+
+The image digest is `sha256:831eabb55ce10847d19b8c670d711cac7047b125c3f3d60769a7b4ded937a76b`, built by `bin/gufo-fork.sh` with the same toolboxes definition at `d6fc237b` and the same pinned Nix image. The build reported only Nix's expected unwritten lock override. The previous fork image, `localhost/strix-halo-inference/gufo-fork:f5423d67fd4a` (`sha256:a18570d7a7ed352c7c037396cffccdb2773d19991d5c85dd96dfef090e78ea67`), remains available locally.
+
+### Launcher checks
+
+Each profile ran alone with its default DFlash2 drafter on balanced power after the GPU contention and Samsung 990 PRO thermal gate (45.85–51.85 °C composite), with its prompt cache emptied first. Each start returned HTTP 200 on `/ready`, answered the smoke request with `ready` and passed `tests/live.py`. Each `load_completed` line logged `speculative=dflash2`, and `/lora-adapters` listed adapter ID 0 at scale 1. Load is the server's `load_completed` time, not the launcher's wall time.
+
+| Profile | Load | GTT ready (GiB) | First request TTFT | Scale 1 / 0 reply (characters) |
+| --- | ---: | ---: | ---: | ---: |
+| `lora` | 57.8 s | 85.27 | 4,245 ms | 680 / 862 |
+| `27b-heretic` | 12.5 s | 30.20 | 338 ms | 653 / 549 |
+| `inkling-2-mini-lora` | 11.1 s | 30.86 | 82 ms | 647 / 503 |
+| Q4 LoRA | 19.5 s | 30.79 | 96 ms | 938 / 912 |
+| Q8 LoRA | 32.3 s | 46.01 | 150 ms | 912 / 1,209 |
+
+Explicit scales 1 and 0 gave different final text at temperature 0 with thinking off (Inkling: `reasoning_effort: none`) on all five, all at natural stops. The probes are new, so the lengths are not comparable with December 11. Flash-Next's first chat request again took seconds to its first token, 4.2 s on a 17-token prompt against a 9.7 ms estimate, now with swap steady at 0.37 GiB and no other GPU client; its next requests took 121–124 ms. This is tracked locally and not investigated.
+
+All five stops left KFD empty, no container and GTT at 0.82 GiB; swap stayed at 0.37 GiB. Each server log had two warnings and no errors: the 2 GiB RAM prompt-cache budget covers less than the configured context, and one deliberate client disconnect from the live suite. Stock parity, the MTP drafter, release-image controls, vision, Pi conversations and speed benchmarks were not rerun here; upstream's review of each PR covered stock parity.
+
 ## December 11 Gufo LoRA fork on 09ab80f1
 
 The five built-in LoRA profiles use `bogdan-d/gufo` revision `f5423d67fd4a9c8683b9e5902349d798f7b16875`, the LoRA stack rebased onto upstream `09ab80f1541fd299f364a01e914059c68a23cdb7`. Upstream merged #1534 (`7c576ce3`), so the stack is now five PRs: #1535–#1538 and #1681. Profiles, adapters and drafters are unchanged from December 10. [Fork](https://github.com/bogdan-d/gufo/tree/f5423d67fd4a9c8683b9e5902349d798f7b16875) · [Weights and launch commands](weight-profiles.md#per-request-text-lora)
