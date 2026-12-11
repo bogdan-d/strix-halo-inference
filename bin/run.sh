@@ -215,7 +215,8 @@ elif [[ "$ENGINE" == gufo ]]; then
     --cache-ram-bytes 2147483648 --cache-disk /cache
     --cache-disk-bytes 17179869184)
   if [[ "$VISION" == on ]]; then
-    ARGS+=(--mmproj "/models/${WEIGHT_PATHS[7]}" --served-model-name "$PI_MODEL")
+    # Clients resend every screenshot in each request; the 8 MiB default holds about seven.
+    ARGS+=(--mmproj "/models/${WEIGHT_PATHS[7]}" --served-model-name "$PI_MODEL" --max-request-bytes 67108864)
   fi
   if [[ "$SPECULATIVE" == off ]]; then
     ARGS+=(--speculative off)
