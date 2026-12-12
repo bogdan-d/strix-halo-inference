@@ -174,10 +174,10 @@ WEIGHT_LABEL="$PROFILE"
 [[ "$ENGINE" != gufo || -z "${GUFO_MODEL:-}" ]] || WEIGHT_LABEL=custom
 GUFO_MODEL="${GUFO_MODEL:-${WEIGHT_PATHS[0]}}"
 PI_MODEL="$SERVED_MODEL"
+# Gufo serves the -vision alias itself; Halogen answers any unknown model name with its model.
+[[ "$VISION" == off || "$ENGINE" == strixite ]] || PI_MODEL="$SERVED_MODEL-vision"
 if [[ "$ENGINE" == gufo ]]; then
-  if [[ "$VISION" == on ]]; then
-    PI_MODEL="$SERVED_MODEL-vision"
-  else
+  if [[ "$VISION" == off ]]; then
     # Gufo searches beside the target and one directory above it even without --mmproj.
     MODEL_DIR="$(dirname -- "$GUFO_MODEL")"
     for DIR in "$MODEL_DIR" "$(dirname -- "$MODEL_DIR")"; do
