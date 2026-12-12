@@ -205,7 +205,10 @@ if [[ "$ENGINE" == halogen ]]; then
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == gufo ]]; then
-  ARGS+=(--label "io.strix-halo-inference.pi-model=$PI_MODEL")
+  DEFAULT_SECCOMP="$(podman info --format '{{.Host.Security.SECCOMPProfilePath}}')"
+  SECCOMP="$CACHE_ROOT/gufo-seccomp.json"
+  python "$ROOT/bin/gufo-seccomp.py" "$DEFAULT_SECCOMP" "$SECCOMP"
+  ARGS+=(--security-opt "seccomp=$SECCOMP" --label "io.strix-halo-inference.pi-model=$PI_MODEL")
   if [[ -n "${WEIGHT_PATHS[2]:-}" ]]; then
     ARGS+=(--volume "${WEIGHT_PATHS[2]}:/extensions:ro" --env GUFO_EXTENSIONS_DIR=/extensions)
   fi

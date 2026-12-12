@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(prefix="strix-halo-run-") as directory:
     (temp / "bin").mkdir()
     (temp / "config").mkdir()
     shutil.copy(ROOT / "bin/run.sh", temp / "bin/run.sh")
+    shutil.copy(ROOT / "bin/gufo-seccomp.py", temp / "bin/gufo-seccomp.py")
     shutil.copy(ROOT / "bin/weights.py", temp / "bin/weights.py")
     shutil.copy(ROOT / "config/weights.json", temp / "config/weights.json")
     shutil.copy(ROOT / "config/pins.env", temp / "config/pins.env")
@@ -43,7 +44,9 @@ if sys.argv[1:3] == ["container", "exists"] and os.environ.get("MISSING"):
     sys.exit(1)
 if sys.argv[1:3] == ["image", "exists"] and os.environ.get("MISSING_IMAGE"):
     sys.exit(1)
-if sys.argv[1] == "info":
+if sys.argv[1] == "info" and "SECCOMPProfilePath" in sys.argv[-1]:
+    print(os.environ["SECCOMP_FIXTURE"])
+elif sys.argv[1] == "info":
     print("true" if "Rootless" in sys.argv[-1] else "runc")
 elif sys.argv[1] == "run":
     sys.exit(1) if os.environ.get("RUN_FAILS") else print("fixture-container")
@@ -77,7 +80,12 @@ else:
     clock = temp / "halogen-fabric-clock"
     clock.write_text('#!/bin/sh\n[ -n "$CLOCK_HELD" ]\n')
     clock.chmod(0o755)
+    seccomp = temp / "seccomp.json"
+    base = {"defaultAction": "SCMP_ACT_ERRNO", "defaultErrnoRet": 38,
+            "syscalls": [{"names": ["read", "write"], "action": "SCMP_ACT_ALLOW"}]}
+    seccomp.write_text(json.dumps(base))
     env = dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}", CALLS=str(calls),
+               SECCOMP_FIXTURE=str(seccomp),
                CACHE_ROOT=str(temp / "cache"), MODELS_DIR=str(temp / "models"),
                REQUEST_RECORD=str(temp / "payload"), CONTEXT="262144", SPECULATIVE="on",
                MODELS_CALLS=str(temp / "models-calls"), FABRIC_CLOCK=str(clock),
@@ -197,6 +205,7 @@ else:
     (temp / "models-calls").unlink()
     assert run("halogen", "start").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
+    assert "--security-opt" not in launch
     assert not any("NPU" in arg or "xrt" in arg for arg in launch), launch
     assert "HALOGEN_KV8=1" in launch
     assert "io.strix-halo-inference.vision=off" in launch
@@ -293,7 +302,21 @@ else:
     assert f"{store}:/extensions:ro" in launch and "GUFO_EXTENSIONS_DIR=/extensions" in launch
     assert "--userns=keep-id:uid=1000,gid=1000" in launch
     assert launch[launch.index("--mtp-model") + 1].endswith("/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf")
-    assert not any(arg in ("--privileged", "--security-opt", "--user") for arg in launch)
+    assert not any(arg in ("--privileged", "--user") for arg in launch)
+    assert launch.count("--security-opt") == 1
+    profile = Path(env["CACHE_ROOT"]) / "gufo-seccomp.json"
+    assert launch[launch.index("--security-opt") + 1] == f"seccomp={profile}"
+    generated = json.loads(profile.read_text())
+    assert generated["syscalls"].pop() == {"names": ["io_uring_setup", "io_uring_register"], "action": "SCMP_ACT_ALLOW"}
+    assert generated == base == json.loads(seccomp.read_text())
+    # Never reuse the previous file if the host policy now permits io_uring_enter.
+    for changed in ({"defaultAction": "SCMP_ACT_ALLOW"},
+                    {"syscalls": [{"names": ["io_uring_enter"], "action": "SCMP_ACT_ALLOW"}]}):
+        calls.unlink()
+        seccomp.write_text(json.dumps(base | changed))
+        result = run("gufo", "start")
+        assert result.returncode != 0 and not any(call[0] == "run" for call in recorded())
+    seccomp.write_text(json.dumps(base))
     calls.unlink()
     assert run("gufo", "start").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
