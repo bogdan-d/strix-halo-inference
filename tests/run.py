@@ -480,6 +480,10 @@ else:
             "defaultProvider": "openai-codex", "defaultModel": "gpt", "theme": "dark",
             "modelThinkingLevels": {"openai-codex/gpt": "high", "gufo/stale": "xhigh"},
             "compaction": {"modelOverrides": {"gufo/stale": {"reserveTokens": 1}}}}))
+    # The accounts extension's last-used model overrides settings.json at TUI startup; only one directory has it.
+    picked = '{"provider":"openai-codex","model":"gpt","thinking":"medium"}'
+    selection = agents[0] / "pi-accounts-selection.json"
+    selection.write_text(picked)
     def pi(agent):
         return json.loads((agent / "models.json").read_text()), json.loads((agent / "settings.json").read_text())
     assert run("halogen", "start", "--weights", "27b-heretic", VISION="on", CONTEXT="65536").returncode == 0
@@ -493,6 +497,8 @@ else:
         assert settings["modelThinkingLevels"] == {"openai-codex/gpt": "high", "halogen/halogen-qwen3.8-27b:heretic": "xhigh"}
         assert settings["compaction"]["modelOverrides"] == {
             "halogen/halogen-qwen3.8-27b:heretic": {"reserveTokens": 16384, "keepRecentTokens": 16384}}
+    assert json.loads(selection.read_text()) == {"provider": "halogen", "model": "halogen-qwen3.8-27b:heretic", "thinking": "xhigh"}
+    assert not (agents[1] / "pi-accounts-selection.json").exists() and not (agents[0] / "pi-accounts-selection.json.lock").exists()
     # Stopping another engine while this one runs leaves the profile alone.
     assert run("gufo", "stop", ACTIVE="strix-halo-halogen").returncode == 0
     assert pi(agents[0])[1]["defaultProvider"] == "halogen"
@@ -502,13 +508,16 @@ else:
         assert models == {"providers": {"flm": unrelated}}
         assert settings == {"defaultProvider": "openai-codex", "defaultModel": "gpt", "theme": "dark",
                             "modelThinkingLevels": {"openai-codex/gpt": "high"}, "compaction": {"modelOverrides": {}}}
+    assert selection.read_text() == picked and not (agents[1] / "pi-accounts-selection.json").exists()
     # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.
     assert run("gufo", "start", VISION="on").returncode == 0
     entry, = pi(agents[0])[0]["providers"]["gufo"]["models"]
     assert (entry["id"], entry["input"], entry["contextWindow"]) == ("qwen3.8-flash-next-vision", ["text", "image"], 262144)
     settings = pi(agents[0])[1] | {"defaultProvider": "anthropic", "defaultModel": "claude"}
     (agents[0] / "settings.json").write_text(json.dumps(settings))
+    selection.write_text('{"provider":"anthropic","model":"claude","thinking":"high"}')
     assert run("gufo", "stop").returncode == 0
     assert [pi(agent)[1]["defaultModel"] for agent in agents] == ["claude", "gpt"]
+    assert json.loads(selection.read_text())["model"] == "claude"
     assert not (Path(env["CACHE_ROOT"]) / "pi-profile.json").exists()
 print("Launcher argument, logs and readiness policy checks passed.")

@@ -5,18 +5,23 @@ bin/pi_profile.py activate ENGINE WEIGHT_PROFILE PI_MODEL CONTEXT VISION
 bin/pi_profile.py restore
 
 config/pi holds one catalog entry per model; the launch decides the ID, context and image input.
+Pi's settings.json default is used for new sessions, but the pi-stuff accounts extension restores the model in
+pi-accounts-selection.json at TUI startup, so that file is switched and restored too where it exists.
 """
 import copy
 import json
 import os
 import shutil
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS = ("halogen", "gufo", "strixite")
 STATE = Path(os.environ.get("CACHE_ROOT", Path.home() / ".cache/strix-halo-inference")) / "pi-profile.json"
 DIRS = os.environ.get("PI_AGENT_DIRS", "~/.pi/agent:~/.pi-bolt-trial/agent")
+SELECTION = "pi-accounts-selection.json"
 
 
 def agent_dirs() -> list[Path]:
@@ -27,15 +32,50 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def save(path: Path, data: dict) -> None:
-    if path.exists() and load(path) == data:
-        return
+def write(path: Path, text: str) -> None:
     temp = path.with_name(path.name + ".strix-halo.tmp")
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
-        file.write(json.dumps(data, indent=2) + "\n")
+        file.write(text)
     if path.exists():
         shutil.copymode(path, temp)
     os.replace(temp, path)
+
+
+def save(path: Path, data: dict) -> None:
+    if not path.exists() or load(path) != data:
+        write(path, json.dumps(data, indent=2) + "\n")
+
+
+@contextmanager
+def selection_lock(path: Path):
+    """The accounts extension's proper-lockfile protocol: a PATH.lock directory, stale after 30 seconds."""
+    lock = path.with_name(path.name + ".lock")
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 30:
+                    lock.rmdir()
+                    continue
+            except FileNotFoundError:
+                continue
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.1)
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def selected_provider(text: str | None) -> str | None:
+    try:
+        return json.loads(text or "{}").get("provider")
+    except ValueError:
+        return None
 
 
 def ours(key: str) -> bool:
@@ -52,9 +92,9 @@ def restore() -> None:
         for table in (settings.get("modelThinkingLevels", {}), settings.get("compaction", {}).get("modelOverrides", {})):
             for key in [key for key in table if ours(key)]:
                 del table[key]
-        # A default chosen in Pi while the engine ran is the user's; only a local-engine default is replaced.
+        previous = saved.get(str(agent), {})
+        # A model chosen in Pi while the engine ran is the user's; only a local-engine selection is replaced.
         if settings.get("defaultProvider") in PROVIDERS:
-            previous = saved.get(str(agent), {})
             for key in ("defaultProvider", "defaultModel"):
                 if previous.get(key) is None:
                     settings.pop(key, None)
@@ -62,6 +102,14 @@ def restore() -> None:
                     settings[key] = previous[key]
         save(agent / "models.json", models)
         save(agent / "settings.json", settings)
+        selection = agent / SELECTION
+        if selection.exists():
+            with selection_lock(selection):
+                if selected_provider(selection.read_text()) in PROVIDERS:
+                    if previous.get("selection"):
+                        write(selection, previous["selection"])
+                    else:
+                        selection.unlink()
     STATE.unlink(missing_ok=True)
 
 
@@ -91,6 +139,7 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
     agents = agent_dirs()
     # Save the previous defaults before the first change, so an interrupted switch can still be undone.
     previous = {str(agent): {name: load(agent / "settings.json").get(name) for name in ("defaultProvider", "defaultModel")}
+                | {"selection": (agent / SELECTION).read_text() if (agent / SELECTION).exists() else None}
                 for agent in agents}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     save(STATE, {"provider": engine, "model": model_id, "dirs": previous})
@@ -104,6 +153,10 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
         settings.update(defaultProvider=engine, defaultModel=model_id)
         save(agent / "models.json", models)
         save(agent / "settings.json", settings)
+        selection = agent / SELECTION
+        if selection.exists():
+            with selection_lock(selection):
+                write(selection, json.dumps({"provider": engine, "model": model_id, "thinking": thinking or "medium"}))
     print(f"Pi default set to {key} in {', '.join(str(agent) for agent in agents) or 'no agent directory'}")
 
 
