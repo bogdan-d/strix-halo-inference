@@ -54,6 +54,10 @@ case "$ACTION" in
     [[ "$ENGINE" != strixite ]] || STOP_TIMEOUT=90
     STATUS=0
     podman stop --time "$STOP_TIMEOUT" "$NAME" || STATUS=$?
+    # Also clears a profile left by a crashed engine, but never while another engine still serves it.
+    if [[ -z "$(podman ps --filter label=io.strix-halo-inference.managed=true --format '{{.Names}}')" ]]; then
+      python "$ROOT/bin/pi_profile.py" restore || { echo 'Could not restore the Pi configuration.' >&2; STATUS=1; }
+    fi
     # Release even when the container already exited, so a failed NPU start does not keep the clock held.
     if [[ "$ENGINE" == halogen && -x "$FABRIC_CLOCK" ]] && "$FABRIC_CLOCK" status >/dev/null; then
       sudo -n "$FABRIC_CLOCK" release || STATUS=1
@@ -174,10 +178,10 @@ WEIGHT_LABEL="$PROFILE"
 [[ "$ENGINE" != gufo || -z "${GUFO_MODEL:-}" ]] || WEIGHT_LABEL=custom
 GUFO_MODEL="${GUFO_MODEL:-${WEIGHT_PATHS[0]}}"
 PI_MODEL="$SERVED_MODEL"
-# Gufo serves the -vision alias itself; Halogen answers any unknown model name with its model.
-[[ "$VISION" == off || "$ENGINE" == strixite ]] || PI_MODEL="$SERVED_MODEL-vision"
 if [[ "$ENGINE" == gufo ]]; then
-  if [[ "$VISION" == off ]]; then
+  if [[ "$VISION" == on ]]; then
+    PI_MODEL="$SERVED_MODEL-vision"
+  else
     # Gufo searches beside the target and one directory above it even without --mmproj.
     MODEL_DIR="$(dirname -- "$GUFO_MODEL")"
     for DIR in "$MODEL_DIR" "$(dirname -- "$MODEL_DIR")"; do
@@ -246,6 +250,8 @@ printf 'Starting %s:' "$ENGINE"; printf ' %q' "${ARGS[@]}"; echo
 CID="$("${ARGS[@]}" 9>&-)" || { [[ -z "$NPU_MODELS" ]] || sudo -n "$FABRIC_CLOCK" release; exit 1; }
 echo "$CID"
 exec 9>&-
+python "$ROOT/bin/pi_profile.py" activate "$ENGINE" "$WEIGHT_LABEL" "$PI_MODEL" "$CONTEXT" "$VISION" \
+  || echo 'Could not update the Pi configuration; the engine is still starting.' >&2
 echo "Container started, not yet ready. Check bin/run.sh $ENGINE status and bin/run.sh $ENGINE logs"
 if [[ "$WAIT" == true ]]; then
   trap 'echo "Stopped waiting. Container was not stopped. Inspect its status or logs." >&2; exit 130' INT
@@ -253,13 +259,15 @@ if [[ "$WAIT" == true ]]; then
   DEADLINE=$((SECONDS + START_TIMEOUT))
   while (( SECONDS < DEADLINE )); do
     RUNNING="$(timeout 5 podman inspect --format '{{.State.Running}}' "$CID")" || { echo "Cannot inspect startup container $CID. Check bin/run.sh $ENGINE logs." >&2; exit 1; }
-    [[ "$RUNNING" == true ]] || { echo "Container exited before readiness. Check bin/run.sh $ENGINE logs." >&2; exit 1; }
+    if [[ "$RUNNING" != true ]]; then
+      python "$ROOT/bin/pi_profile.py" restore || true
+      echo "Container exited before readiness. Check bin/run.sh $ENGINE logs." >&2; exit 1
+    fi
     REMAINING=$((DEADLINE - SECONDS))
     (( REMAINING > 0 )) || break
     PROBE=$((REMAINING < 5 ? REMAINING : 5))
     if curl --fail --silent --max-time "$PROBE" "$BASE$HEALTH" >/dev/null; then
       echo "$ENGINE ready at $BASE/v1"
-      echo "With this model registered in Pi: pi --provider $ENGINE --model $PI_MODEL --thinking xhigh"
       [[ "$ENGINE" != strixite ]] || echo 'Normal Pi tools are not sandboxed. See docs/strixite.md for the guarded coding-test boundary.'
       exit
     fi

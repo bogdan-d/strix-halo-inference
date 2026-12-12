@@ -20,6 +20,8 @@ with tempfile.TemporaryDirectory(prefix="strix-halo-run-") as directory:
     shutil.copy(ROOT / "bin/run.sh", temp / "bin/run.sh")
     shutil.copy(ROOT / "bin/gufo-seccomp.py", temp / "bin/gufo-seccomp.py")
     shutil.copy(ROOT / "bin/weights.py", temp / "bin/weights.py")
+    shutil.copy(ROOT / "bin/pi_profile.py", temp / "bin/pi_profile.py")
+    shutil.copytree(ROOT / "config/pi", temp / "config/pi")
     shutil.copy(ROOT / "config/weights.json", temp / "config/weights.json")
     shutil.copy(ROOT / "config/pins.env", temp / "config/pins.env")
     shutil.copy(ROOT / "config/npu-files.tsv", temp / "config/npu-files.tsv")
@@ -89,7 +91,7 @@ else:
                CACHE_ROOT=str(temp / "cache"), MODELS_DIR=str(temp / "models"),
                REQUEST_RECORD=str(temp / "payload"), CONTEXT="262144", SPECULATIVE="on",
                MODELS_CALLS=str(temp / "models-calls"), FABRIC_CLOCK=str(clock),
-               MEMLOCK_KIB="unlimited")
+               MEMLOCK_KIB="unlimited", PI_AGENT_DIRS=f"{temp}/pi/agent:{temp}/pi-bolt-trial/agent")
     env.pop("NPU_MODELS", None)
 
     def run(*args, **overrides):
@@ -128,7 +130,7 @@ else:
     assert not calls.exists()
     result = run("gufo", "start", "--wait")
     assert result.returncode == 0 and "gufo ready" in result.stdout, result
-    assert "pi --provider gufo --model qwen3.8-flash-next" in result.stdout
+    assert "Pi default set to gufo/qwen3.8-flash-next in" in result.stdout
     result = run("halogen", "start", "--wait", UNREADY="1", START_TIMEOUT="1")
     assert result.returncode == 1 and "Startup timeout" in result.stderr, result
     result = run("halogen", "start", "--wait", EXITED="1")
@@ -138,7 +140,7 @@ else:
     calls.unlink()
     result = run("strixite", "start", "--wait", UNRELATED_SECRET="never-forward")
     assert result.returncode == 0 and "strixite ready at http://127.0.0.1:5300/v1" in result.stdout, result
-    assert "pi --provider strixite --model qwen3.8-flash-next" in result.stdout
+    assert "Pi default set to strixite/qwen3.8-flash-next in" in result.stdout
     assert "Normal Pi tools are not sandboxed" in result.stdout
     recorded = [json.loads(line) for line in calls.read_text().splitlines()]
     launch = next(call for call in recorded if call[0] == "run")
@@ -190,7 +192,8 @@ else:
     calls.unlink()
     for engine, seconds in (("halogen", "60"), ("gufo", "60"), ("strixite", "90")):
         assert run(engine, "stop").returncode == 0
-        assert json.loads(calls.read_text().splitlines()[-1]) == ["stop", "--time", seconds, f"strix-halo-{engine}"]
+        assert [call for call in map(json.loads, calls.read_text().splitlines()) if call[0] == "stop"][-1] == \
+            ["stop", "--time", seconds, f"strix-halo-{engine}"]
     result = run("strixite", "smoke")
     assert result.returncode == 0, result
     payload = json.loads((temp / "payload").read_text())
@@ -385,7 +388,7 @@ else:
         calls.unlink()
 
     result = run("gufo", "start", "--weights", "27b-heretic", "--wait", CONTEXT="")
-    assert result.returncode == 0 and "pi --provider gufo --model qwen3.8-27b --thinking xhigh" in result.stdout, result
+    assert result.returncode == 0 and "Pi default set to gufo/qwen3.8-27b in" in result.stdout, result
     launch = next(call for call in recorded() if call[0] == "run")
     assert fork in launch and "--mtp-model" not in launch
     assert "io.strix-halo-inference.pi-model=qwen3.8-27b" in launch
@@ -466,4 +469,46 @@ else:
         assert run("halogen", "stop", **overrides).returncode == code, overrides
         released = recorded()[-1] == ["sudo", "-n", str(clock), "release"]
         assert released == bool(overrides), overrides
+
+    # Pi gets only the running model, as its default, and its previous default back on stop.
+    agents = [Path(item) for item in env["PI_AGENT_DIRS"].split(":")]
+    unrelated = {"baseUrl": "http://127.0.0.1:1/v1", "models": [{"id": "npu"}]}
+    for agent in agents:
+        agent.mkdir(parents=True)
+        (agent / "models.json").write_text(json.dumps({"providers": {"flm": unrelated, "gufo": {"models": []}}}))
+        (agent / "settings.json").write_text(json.dumps({
+            "defaultProvider": "openai-codex", "defaultModel": "gpt", "theme": "dark",
+            "modelThinkingLevels": {"openai-codex/gpt": "high", "gufo/stale": "xhigh"},
+            "compaction": {"modelOverrides": {"gufo/stale": {"reserveTokens": 1}}}}))
+    def pi(agent):
+        return json.loads((agent / "models.json").read_text()), json.loads((agent / "settings.json").read_text())
+    assert run("halogen", "start", "--weights", "27b-heretic", VISION="on", CONTEXT="65536").returncode == 0
+    for agent in agents:
+        models, settings = pi(agent)
+        assert models["providers"]["flm"] == unrelated and list(models["providers"]) == ["flm", "halogen"]
+        entry, = models["providers"]["halogen"]["models"]
+        assert (entry["id"], entry["input"], entry["contextWindow"], entry["maxTokens"]) == \
+            ("halogen-qwen3.8-27b:heretic", ["text", "image"], 65536, 16384)
+        assert (settings["defaultProvider"], settings["defaultModel"]) == ("halogen", "halogen-qwen3.8-27b:heretic")
+        assert settings["modelThinkingLevels"] == {"openai-codex/gpt": "high", "halogen/halogen-qwen3.8-27b:heretic": "xhigh"}
+        assert settings["compaction"]["modelOverrides"] == {
+            "halogen/halogen-qwen3.8-27b:heretic": {"reserveTokens": 16384, "keepRecentTokens": 16384}}
+    # Stopping another engine while this one runs leaves the profile alone.
+    assert run("gufo", "stop", ACTIVE="strix-halo-halogen").returncode == 0
+    assert pi(agents[0])[1]["defaultProvider"] == "halogen"
+    assert run("halogen", "stop").returncode == 0
+    for agent in agents:
+        models, settings = pi(agent)
+        assert models == {"providers": {"flm": unrelated}}
+        assert settings == {"defaultProvider": "openai-codex", "defaultModel": "gpt", "theme": "dark",
+                            "modelThinkingLevels": {"openai-codex/gpt": "high"}, "compaction": {"modelOverrides": {}}}
+    # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.
+    assert run("gufo", "start", VISION="on").returncode == 0
+    entry, = pi(agents[0])[0]["providers"]["gufo"]["models"]
+    assert (entry["id"], entry["input"], entry["contextWindow"]) == ("qwen3.8-flash-next-vision", ["text", "image"], 262144)
+    settings = pi(agents[0])[1] | {"defaultProvider": "anthropic", "defaultModel": "claude"}
+    (agents[0] / "settings.json").write_text(json.dumps(settings))
+    assert run("gufo", "stop").returncode == 0
+    assert [pi(agent)[1]["defaultModel"] for agent in agents] == ["claude", "gpt"]
+    assert not (Path(env["CACHE_ROOT"]) / "pi-profile.json").exists()
 print("Launcher argument, logs and readiness policy checks passed.")

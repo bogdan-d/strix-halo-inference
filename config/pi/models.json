@@ -46,46 +46,6 @@
           }
         },
         {
-          "id": "halogen-qwen3.8-flash-next-vision",
-          "name": "Qwen3.8 Flash Next (Halogen Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 262144,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": null,
-            "low": "low",
-            "medium": "medium",
-            "high": null,
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-            "chat_template_kwargs": {"preserve_thinking": true}
-          },
-          "samplingParamsByThinkingLevel": {
-            "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        {
           "id": "halogen-qwen3.8-27b",
           "name": "Qwen3.8 27B (Halogen)",
           "reasoning": true,
@@ -126,50 +86,10 @@
           }
         },
         {
-          "id": "halogen-qwen3.8-27b-vision",
-          "name": "Qwen3.8 27B (Halogen Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 262144,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": null,
-            "low": "low",
-            "medium": "medium",
-            "high": null,
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-            "chat_template_kwargs": {"preserve_thinking": true}
-          },
-          "samplingParamsByThinkingLevel": {
-            "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        {
           "id": "halogen-qwen3.8-27b:heretic",
           "name": "Qwen3.8 27B Heretic (Halogen)",
           "reasoning": true,
-          "input": ["text", "image"],
+          "input": ["text"],
           "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
           "contextWindow": 262144,
           "maxTokens": 32768,
@@ -210,46 +130,6 @@
           "name": "Qwen4 35B-A3B (Halogen)",
           "reasoning": true,
           "input": ["text"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 262144,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": null,
-            "low": "low",
-            "medium": null,
-            "high": "high",
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-            "chat_template_kwargs": {"preserve_thinking": true}
-          },
-          "samplingParamsByThinkingLevel": {
-            "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        {
-          "id": "halogen-qwen4-35b-a3b-vision",
-          "name": "Qwen4 35B-A3B (Halogen Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
           "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
           "contextWindow": 262144,
           "maxTokens": 32768,
@@ -373,86 +253,6 @@
           }
         },
         {
-          "id": "qwen3.8-flash-next-vision",
-          "name": "Qwen3.8 Flash Next (Gufo Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 262144,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": null,
-            "low": "low",
-            "medium": "medium",
-            "high": null,
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-            "chat_template_kwargs": {"preserve_thinking": true}
-          },
-          "samplingParamsByThinkingLevel": {
-            "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        {
-          "id": "qwen3.8-27b-vision",
-          "name": "Qwen3.8 27B (Gufo Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 131072,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": null,
-            "low": "low",
-            "medium": "medium",
-            "high": null,
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-            "chat_template_kwargs": {"preserve_thinking": true}
-          },
-          "samplingParamsByThinkingLevel": {
-            "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        {
           "id": "inkling-2-mini",
           "name": "Inkling 2 Mini (Gufo)",
           "reasoning": true,
@@ -481,78 +281,10 @@
           "samplingParams": {"temperature": 1.0}
         },
         {
-          "id": "inkling-2-mini-vision",
-          "name": "Inkling 2 Mini (Gufo Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 262144,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": "minimal",
-            "low": "low",
-            "medium": "medium",
-            "high": "high",
-            "xhigh": "xhigh",
-            "max": "max"
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {"temperature": 1.0}
-        },
-        {
           "id": "qwen4-35b-a3b",
           "name": "Qwen4 35B-A3B (Gufo)",
           "reasoning": true,
           "input": ["text"],
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-          "contextWindow": 262144,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": null,
-            "low": "low",
-            "medium": null,
-            "high": "high",
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "compat": {
-            "supportsStore": false,
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": true,
-            "supportsUsageInStreaming": true,
-            "supportsLongCacheRetention": false,
-            "maxTokensField": "max_tokens",
-            "thinkingFormat": "openai"
-          },
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-            "chat_template_kwargs": {"preserve_thinking": true}
-          },
-          "samplingParamsByThinkingLevel": {
-            "off": {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        {
-          "id": "qwen4-35b-a3b-vision",
-          "name": "Qwen4 35B-A3B (Gufo Vision)",
-          "reasoning": true,
-          "input": ["text", "image"],
           "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
           "contextWindow": 262144,
           "maxTokens": 32768,

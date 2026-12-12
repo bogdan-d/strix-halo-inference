@@ -32,6 +32,7 @@
     "27b-heretic": {
       "label": "Qwen3.8 27B Heretic adapters \u00b7 HT4",
       "served_model": "halogen-qwen3.8-27b",
+      "pi_model": "halogen-qwen3.8-27b:heretic",
       "model": "peonist-ai/halogen-qwen3.8-27b-ht4-heretic/qwen38-27b-ht4.hgn",
       "directory": "peonist-ai/halogen-qwen3.8-27b-ht4-heretic",
       "manifest": "weights/halogen-27b-heretic.tsv",

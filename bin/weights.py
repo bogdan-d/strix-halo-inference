@@ -45,6 +45,10 @@ def profiles(engine: str) -> dict:
         if 'served_model' in entry and (engine not in ('halogen', 'gufo') or not isinstance(entry['served_model'], str)
                                         or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', entry['served_model'])):
             raise ValueError(f'Invalid served model ID for {engine}/{name}')
+        # A Halogen adapter profile names the adapter Pi should select: SERVED_MODEL:ADAPTER.
+        if 'pi_model' in entry and (engine != 'halogen' or not isinstance(entry['pi_model'], str)
+                                    or not entry['pi_model'].startswith(entry.get('served_model', '') + ':')):
+            raise ValueError(f'Invalid Pi model ID for {engine}/{name}')
         if 'context' in entry and not (type(entry['context']) is int and 1024 <= entry['context'] <= 262144):
             raise ValueError(f'Invalid context window for {engine}/{name}')
     return entries

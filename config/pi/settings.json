@@ -4,18 +4,11 @@
     "gufo/qwen3.8-flash-next": "xhigh",
     "gufo/qwen3.8-27b": "xhigh",
     "strixite/qwen3.8-flash-next": "xhigh",
-    "gufo/qwen3.8-flash-next-vision": "xhigh",
-    "gufo/qwen3.8-27b-vision": "xhigh",
     "gufo/inkling-2-mini": "xhigh",
-    "gufo/inkling-2-mini-vision": "xhigh",
     "gufo/qwen4-35b-a3b": "xhigh",
-    "gufo/qwen4-35b-a3b-vision": "xhigh",
     "halogen/halogen-qwen3.8-27b": "xhigh",
     "halogen/halogen-qwen3.8-27b:heretic": "xhigh",
-    "halogen/halogen-qwen4-35b-a3b": "xhigh",
-    "halogen/halogen-qwen3.8-flash-next-vision": "xhigh",
-    "halogen/halogen-qwen3.8-27b-vision": "xhigh",
-    "halogen/halogen-qwen4-35b-a3b-vision": "xhigh"
+    "halogen/halogen-qwen4-35b-a3b": "xhigh"
   },
   "compaction": {
     "modelOverrides": {
@@ -35,27 +28,11 @@
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       },
-      "gufo/qwen3.8-flash-next-vision": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
-      "gufo/qwen3.8-27b-vision": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
       "gufo/inkling-2-mini": {
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       },
-      "gufo/inkling-2-mini-vision": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
       "gufo/qwen4-35b-a3b": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
-      "gufo/qwen4-35b-a3b-vision": {
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       },
@@ -68,18 +45,6 @@
         "keepRecentTokens": 32768
       },
       "halogen/halogen-qwen4-35b-a3b": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
-      "halogen/halogen-qwen3.8-flash-next-vision": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
-      "halogen/halogen-qwen3.8-27b-vision": {
-        "reserveTokens": 32768,
-        "keepRecentTokens": 32768
-      },
-      "halogen/halogen-qwen4-35b-a3b-vision": {
         "reserveTokens": 32768,
         "keepRecentTokens": 32768
       }
