@@ -93,10 +93,18 @@ def restore() -> None:
             for key in [key for key in table if ours(key)]:
                 del table[key]
         previous = saved.get(str(agent), {})
+        current = models.get("providers", {})
+
+        def usable(provider) -> bool:
+            # A provider models.json defined at the start but no longer has, such as FLM's after its server
+            # stopped, is not restored: Pi would default to a model it cannot find.
+            return provider not in previous.get("providers", []) or provider in current
+
         # A model chosen in Pi while the engine ran is the user's; only a local-engine selection is replaced.
         if settings.get("defaultProvider") in PROVIDERS:
+            keep = usable(previous.get("defaultProvider"))
             for key in ("defaultProvider", "defaultModel"):
-                if previous.get(key) is None:
+                if previous.get(key) is None or not keep:
                     settings.pop(key, None)
                 else:
                     settings[key] = previous[key]
@@ -106,7 +114,7 @@ def restore() -> None:
         if selection.exists():
             with selection_lock(selection):
                 if selected_provider(selection.read_text()) in PROVIDERS:
-                    if previous.get("selection"):
+                    if previous.get("selection") and usable(selected_provider(previous["selection"])):
                         write(selection, previous["selection"])
                     else:
                         selection.unlink()
@@ -139,7 +147,8 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
     agents = agent_dirs()
     # Save the previous defaults before the first change, so an interrupted switch can still be undone.
     previous = {str(agent): {name: load(agent / "settings.json").get(name) for name in ("defaultProvider", "defaultModel")}
-                | {"selection": (agent / SELECTION).read_text() if (agent / SELECTION).exists() else None}
+                | {"selection": (agent / SELECTION).read_text() if (agent / SELECTION).exists() else None,
+                   "providers": list(load(agent / "models.json").get("providers", {}))}
                 for agent in agents}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     save(STATE, {"provider": engine, "model": model_id, "dirs": previous})

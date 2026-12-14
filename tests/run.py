@@ -519,5 +519,19 @@ else:
     assert run("gufo", "stop").returncode == 0
     assert [pi(agent)[1]["defaultModel"] for agent in agents] == ["claude", "gpt"]
     assert json.loads(selection.read_text())["model"] == "claude"
+    # A previous default whose provider left models.json meanwhile (FLM stopped first) is not restored;
+    # a built-in provider, which models.json never defines, still is.
+    settings = pi(agents[0])[1] | {"defaultProvider": "flm", "defaultModel": "npu"}
+    (agents[0] / "settings.json").write_text(json.dumps(settings))
+    selection.write_text('{"provider":"flm","model":"npu","thinking":"high"}')
+    assert run("halogen", "start").returncode == 0
+    for agent in agents:
+        models = pi(agent)[0]
+        del models["providers"]["flm"]
+        (agent / "models.json").write_text(json.dumps(models))
+    assert run("halogen", "stop").returncode == 0
+    assert "defaultProvider" not in pi(agents[0])[1] and "defaultModel" not in pi(agents[0])[1]
+    assert not selection.exists()
+    assert (pi(agents[1])[1]["defaultProvider"], pi(agents[1])[1]["defaultModel"]) == ("openai-codex", "gpt")
     assert not (Path(env["CACHE_ROOT"]) / "pi-profile.json").exists()
 print("Launcher argument, logs and readiness policy checks passed.")
