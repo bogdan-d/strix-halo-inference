@@ -30,13 +30,15 @@ Both IDs support vision. Send inline base64 image data URLs. Discovery at `/v1/m
 
 ## Launch choices
 
-- `--streams 1 --ctx 131072 --fit off` requests one stream with a fixed capacity. The 128K trial retrieved a value from a 38,643-token input with the same peak GTT as the 32K trial. That is the largest configuration tested here. The checkpoint advertises 1,048,576 positions. Full-window prompts and concurrency remain untested. Use `CONTEXT=32768` for the smaller configuration.
+- `--streams 1 --ctx 262144 --fit off` gives both IDs one shared 256K stream. Use `CONTEXT=131072` for the previous 128K window. The checkpoint advertises 1,048,576 positions. The launcher caps context at 262,144. Full-window prompts and concurrency remain untested.
 - `--vision` requires the embedded encoder. `--lookup 0` keeps prompt lookup off. The engine uses embedded MTP by default. To disable drafting on one request send `"spec": 0`. The launcher rejects `SPECULATIVE=off` and `SPECULATIVE=mtp` for this engine.
 - `--memory-reserve-gib 12` leaves headroom in admission planning. `--conversation-cache-mib 2048 --no-state-dir` keeps prompt reuse in RAM and avoids the SSD slowdown reported in [#168](https://github.com/jaedync/crucible-strix-halo/issues/168). The writable mount at `$CACHE_ROOT/crucible/mistral-5-nano` follows the usual cache layout. `bin/cache.sh crucible status` measures files only. Stop to discard in-memory state. Check `/v1/crucible/kv-pool` for spill and pool details.
 - `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
 - Readiness uses `/health`, status `ok`, one session and the requested context. The [dashboard](monitoring.md) has a health probe and shared host readings. `status` derives start-to-ready time from Podman timestamps and reports planned resident bytes before cache and reserve while startup lines are available. For observed memory use, read host GTT and RAM separately. Stop allows 130 seconds for graceful exit.
 
 ## Local trials
+
+At the [256K default](engine-updates.md#december-19-crucible-nano-at-256k), the stock ID recovered both identifiers from a 224,098-token synthetic ledger. Crucible planned 55.60 GiB before cache and reserve, up from 54.81 GiB at 128K.
 
 The [per-request checks](engine-updates.md#december-19-crucible-nano-per-request-abliteration) used the same checkpoint and image as the stock trials below. They cover stock parity, prefix isolation, tools, edited vision and the [five refusal probes](abliterated-models.md#mistral-5-nano-on-crucible).
 

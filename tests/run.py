@@ -65,7 +65,7 @@ if sys.argv[-1].endswith(("/health", "/ready")):
     with open(os.environ["CACHE_ROOT"] + "/start.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if ":8790/" in sys.argv[-1]:
-        print(json.dumps({"status":"ok", "sessions":1, "context":131072}))
+        print(json.dumps({"status":"ok", "sessions":1, "context":262144}))
     sys.exit(22 if os.environ.get("UNREADY") else 0)
 elif sys.argv[-1].endswith("/v1/models"):
     print('{"data":[{"id":"qwen3.8-flash-next"}]}')
@@ -475,7 +475,7 @@ else:
     assert (temp / "models-calls").read_text().splitlines() == ["check crucible mistral-5-nano"]
     launch = next(call for call in recorded() if call[0] == "run")
     for option, expected in {"--publish": "127.0.0.1:8790:8790", "--name": "strix-halo-crucible",
-                             "--stop-timeout": "130", "--ipc": "private", "--ctx": "131072", "--fit": "off",
+                             "--stop-timeout": "130", "--ipc": "private", "--ctx": "262144", "--fit": "off",
                              "--model-id": "mistral-5-nano", "--streams": "1", "--conversation-cache-mib": "2048",
                              "--ablate": "/models/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors",
                              "--ablate-mode": "request", "--lookup": "0", "--memory-reserve-gib": "12"}.items():
@@ -494,9 +494,11 @@ else:
         assert [m["id"] for m in entries] == ["mistral-5-nano", "mistral-5-nano-ablit"]
         assert (settings["defaultProvider"], settings["defaultModel"]) == ("crucible", "mistral-5-nano")
         for entry in entries:
-            assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text", "image"], 131072, 32768)
+            assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text", "image"], 262144, 32768)
             assert entry["reasoning"] and entry["thinkingLevelMap"] == entries[0]["thinkingLevelMap"]
             assert settings["modelThinkingLevels"]["crucible/" + entry["id"]] == "low"
+            assert settings["compaction"]["modelOverrides"]["crucible/" + entry["id"]] == {
+                "reserveTokens": 32768, "keepRecentTokens": 32768}
     assert run("crucible", "stop").returncode == 0
     assert ["stop", "--time", "130", "strix-halo-crucible"] in recorded()
     assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)

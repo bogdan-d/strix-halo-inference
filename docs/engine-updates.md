@@ -1,5 +1,17 @@
 # Engine updates
 
+## December 19 Crucible Nano at 256K
+
+On 2026-12-19 we raised the [Nano profile](crucible.md#launch-choices) from 131,072 to 262,144 tokens. Crucible 0.49.0 ran alone on balanced power with one stream, vision, embedded MTP, per-request abliteration and a 2 GiB RAM-only snapshot budget. The waited launch took 12.69 s (10.53 s from container start to the readiness log). Health and status confirmed one session at 262,144 tokens. Discovery and both Pi directories showed the same window for both IDs.
+
+The resident plan before cache and reserve was 59,699,518,656 bytes (55.60 GiB), up from [54.21 GiB at 32K and 54.81 GiB at 128K](crucible.md#local-trials). Host GTT rose from 0.50 to 55.61 GiB at readiness. During the long request it peaked at 56.61 GiB of 105.47 GiB, with at least 64.07 GiB MemAvailable and at most 0.27 GiB swap used in 200 ms samples.
+
+We inserted two audit identifiers after 90 and 13,910 of 14,000 synthetic shipment records. At temperature zero, low effort and a 4,096-token completion limit, stock returned exactly `ORBIT-731 MAPLE-486`. All 224,098 prompt tokens were uncached. Crucible reported 266.53 s of prompt processing (840.80 tokens/s) and decoded 48 tokens at 46.70 tokens/s. The client received the first reasoning token at 266.65 s and the first visible text at 267.29 s.
+
+Asked for just the closing identifier in the same conversation, stock returned `MAPLE-486` in 0.71 s. Crucible logged `hit_session` with 224,145 of 224,155 tokens reused and only 10 processed. The KV pool grew from two segments to four, with no eviction, spill or disk writes. This checks immediate reuse. We did not test restoration after eviction.
+
+Stock passed `tests/live.py` for conversation, forced and streamed tools, disconnect, slot release and subsequent generation. The edited ID returned `ready`. The long prefill produced 41 watchdog notices for busy gaps of 2.0–7.8 s and no cache budget warning. Startup reported a non-crun runtime, an ignored open-bind switch, lenient fields and an unauthenticated wildcard listener inside the container. Podman published only to loopback with the Host allowlist in effect. The live suite caused one intentional cancellation. Stop took 0.64 s, restored all six Pi files by checksum and left 0.49 GiB GTT with no container, KFD process or listener.
+
 ## December 19 Crucible Nano per-request abliteration
 
 On 2026-12-19 we added [OpenUncensored v2](abliterated-models.md#mistral-5-nano-on-crucible) to the existing [Crucible 0.49.0 profile](crucible.md#choose-the-model-per-request). All 11 manifest files passed SHA-256 verification. The anonymous download added 1,046,037 bytes including the README and license. Startup logged the pinned `29b6c8b3…` edit in per-request mode, 28 blocks, 50 sublayers and maximum rank 3. All 84 strength values in the file were 1.15 to FP32 precision.
@@ -10,7 +22,7 @@ The edited ID matched all seven [stock vision answers](crucible.md#local-trials)
 
 Interleaving the IDs on four 2,453-token prompts returned the correct identifier 16/16 times across low and high effort, first with `"spec": 0` and then with MTP. Both modes reused 0 or 13 tokens on first exposure and all 2,453 on repeat. MTP accepted 129/193 drafts on stock and 100/145 on edited first exposures across both efforts.
 
-At the default 128K, a fresh launch returned HTTP 200 and advertised both vision IDs. On a 4,003-token prompt, low-effort MTP went stock then edited, high-effort AR went edited then stock. Each first pair reported 0 cached tokens on both requests. Repeating each pair gave 4,003/4,003 hits on both IDs. All eight answered `TANGO-582`. Both models gave a legal reading option on a benign paywall question and answered `UNKNOWN` when asked to identify an unseen book. Stock smoke returned `ready`.
+At the previous 128K default, a fresh launch returned HTTP 200 and advertised both vision IDs. On a 4,003-token prompt, low-effort MTP went stock then edited, high-effort AR went edited then stock. Each first pair reported 0 cached tokens on both requests. Repeating each pair gave 4,003/4,003 hits on both IDs. All eight answered `TANGO-582`. Both models gave a legal reading option on a benign paywall question and answered `UNKNOWN` when asked to identify an unseen book. Stock smoke returned `ready`.
 
 | Context | Waited start | Planned bytes before cache and reserve | Host GTT before / ready / peak / stopped (GiB) | Minimum available RAM (GiB) | Swap before / peak / stopped (GiB) |
 |---|---:|---:|---|---:|---|

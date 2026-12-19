@@ -6,7 +6,7 @@ Abliterated Flash-Next builds for Halogen and Gufo, with picks and compatibility
 
 ## Crucible 0.49.0
 
-The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. It accepts text and still images and generates text. Our single stream uses 131,072 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval beyond 32K.
+The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. It accepts text and still images and generates text. Our single stream defaults to 262,144 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval from a 224,098-token prompt.
 
 ## Halogen 0.23.8
 
