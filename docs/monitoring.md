@@ -12,7 +12,9 @@ The default interface is the [native desktop app](desktop.md): `bin/desktop.sh r
 
 For a browser fallback, run `bin/dashboard.py` and open `http://127.0.0.1:9099/`. The page shares its JavaScript, CSS and panel definitions with the app. Opening `config/monitoring/dashboard.html` directly still provides read-only charts without the command helper. Keep its adjacent `.js` and `.css` files together.
 
-The page always shows host readings. Below them it shows whichever engine's metrics scrape is currently up, with headline speed, context, reuse and speculation readings, then charts and a collapsed **Additional metrics** section for engine-specific extras. With no engine running it says so. Engine semantics are documented separately for [Halogen](halogen-monitoring.md) and [Gufo](gufo-monitoring.md); similar headline names do not imply identical accounting. Hover over a reading for its caveat. Stop and restart monitoring to load new scrape/probe configuration; run `pull` first only when pinned images are missing or changed. Starting monitoring does not start an engine.
+The page always shows host readings. For Halogen and Gufo, a successful metrics scrape shows the engine below them, with headline speed, context, reuse and speculation readings, then charts and a collapsed **Additional metrics** section for engine-specific extras. With no engine running it says so. Engine semantics are documented separately for [Halogen](halogen-monitoring.md) and [Gufo](gufo-monitoring.md); similar headline names do not imply identical accounting. Hover over a reading for its caveat. Stop and restart monitoring to load new scrape/probe configuration; run `pull` first only when pinned images are missing or changed. Starting monitoring does not start an engine.
+
+[Crucible](crucible.md) exposes no native Prometheus endpoint. The `crucible` job uses blackbox-exporter to check `http://127.0.0.1:8790/health` for HTTP 200 and JSON status `ok`. Its section appears only when the scrape and `probe_success` both succeed. It shows readiness and probe duration. CPU, GPU and memory readings remain host-wide. The cache button counts files on disk and cannot measure the RAM prompt cache.
 
 Use the header controls to choose the chart range (15 minutes, 1 hour or 6 hours) and the refresh interval (1, 2, 5, 10, 15 or 30 seconds, default 2). Both choices are remembered by the browser. Polling pauses while the tab is hidden.
 
@@ -53,9 +55,9 @@ The helper adds the first loopback endpoint here that acts instead of only readi
 
 ### Weights and image input
 
-Stop the active engine, select a weight profile and set **Image input** before clicking **Start**. Halogen’s **Start with NPU** uses both selections. The browser remembers the weight profile for each engine. Image input choices stay with their profiles until the page reloads. Image input defaults off for Gufo and Halogen. A missing or wrong-sized projector file disables image input for that profile and shows the matching download command. Text-only starts need just the base profile and any required extension. The [profile catalog](../config/weights.json) lists the manifests for each engine.
+Stop the active engine, select a weight profile and set **Image input** before clicking **Start**. Halogen’s **Start with NPU** uses both selections. The browser remembers the weight profile for each engine. Image input choices stay with their profiles until the page reloads. Image input defaults on for Crucible and off for Gufo and Halogen. A missing or wrong-sized projector file disables image input for that profile and shows the matching download command. Text-only starts need just the base profile and any required extension. The [profile catalog](../config/weights.json) lists the manifests for each engine.
 
-The running card reads the weight profile and vision mode from container labels, including for terminal starts. Gufo also records the Pi model ID for the launch. A vision start uses the matching `-vision` alias. Older containers show `unknown` for missing labels.
+The running card reads the weight profile and vision mode from container labels, including for terminal starts. Gufo and Crucible also record the Pi model ID for the launch. Only Gufo vision starts use the matching `-vision` alias. Older containers show `unknown` for missing labels.
 
 Gufo’s `iq4-xs` and `iq4-xs-lora` profiles also require the pinned `flash_next_iq` module for the current engine image. See [extension setup and validation](gufo-extensions.md#iq4_xs-profiles-on-this-host).
 

@@ -35,8 +35,9 @@ def main():
         (root/'bin/weights.py').write_text("""import json, sys
 engine, action = sys.argv[1:]
 assert action == 'dashboard'
-print(json.dumps([{'id': 'default', 'available': True, 'label': 'Fixture', 'vision_available': engine != 'gufo',
-                   'vision_download': f'bin/models.sh download {engine} default --projector'}]))
+profile = 'mistral-5-nano' if engine == 'crucible' else 'default'
+print(json.dumps([{'id': profile, 'available': True, 'label': 'Fixture', 'vision_available': engine != 'gufo',
+                   'vision_download': f'bin/models.sh download {engine} {profile} --projector' if engine == 'gufo' else None}]))
 """)
         (root/'commands/podman').write_text('#!/usr/bin/env python3\nimport json,sys\nfrom pathlib import Path\ntext=Path("containers.json").read_text()\nif "{{.Names}} {{.ID}}" in sys.argv:\n    text="\\n".join(f"{c[\'Names\'][0]} {c[\'Id\']}" for c in json.loads(text) if c.get("State")=="running")\n    print("WARN[0000] stub warning",file=sys.stderr)\nprint(text)\n')
         # Record the scope instead of creating a real user unit that could collide with a live engine's.
@@ -57,7 +58,7 @@ if a[-1]=='--follow':
 assert not any(n in os.environ for n in ('WEIGHTS','GUFO_MODEL'))
 Path('action.json').write_text(json.dumps({'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}))
 time.sleep(2)
-print('fixture refused');sys.exit(1)
+print(a[0], 'fixture refused');sys.exit(1)
 '''
         for name in ('run.sh','cache.sh','monitor.sh'):
             # Native backend invokes bash, as the real launchers are Bash scripts.
@@ -113,13 +114,19 @@ print('fixture refused');sys.exit(1)
                 assert json.loads((root/'action.json').read_text())=={'argv':['gufo','start','--weights','default'],'npu':None,'vision':'off'}
                 assert ' --unit=strix-halo-gufo-' in (root/'scope.txt').read_text()
                 (root/'action.json').unlink()
+                assert view.evaluate('document.querySelector("#weights-crucible").value')=='mistral-5-nano'
+                assert view.evaluate('document.querySelector("#vision-crucible").checked')
+                view.evaluate('document.querySelector(".engine-start[data-id=crucible]").click();true')
+                wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("crucible fixture refused")'))
+                assert json.loads((root/'action.json').read_text())=={'argv':['crucible','start','--weights','mistral-5-nano'],'npu':None,'vision':'on'}
+                (root/'action.json').unlink()
                 assert view.evaluate('!document.querySelector("#vision-halogen").checked')
                 view.evaluate('document.querySelector("#vision-halogen").click();document.querySelector("#npu").click();true')
                 wait_for(lambda:(root/'action.json').exists())
                 view.evaluate('window.__TAURI__.window.getCurrentWindow().close(); true')
                 time.sleep(.2)
                 assert app.poll() is None, 'close interrupted a lifecycle operation'
-                wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("fixture refused")'))
+                wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("halogen fixture refused")'))
                 assert json.loads((root/'action.json').read_text())=={'argv':['halogen','start','--weights','default'],'npu':'decider-0.8b','vision':'on'}
                 view.evaluate('tail("halogen");true')
                 wait_for(lambda:view.evaluate('document.querySelector("#log").textContent.includes("fixture log ñ")'))

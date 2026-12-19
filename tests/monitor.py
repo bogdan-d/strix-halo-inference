@@ -7,7 +7,18 @@ import shutil
 import subprocess
 import tempfile
 
+import yaml
+import dashboard_panels
+
 ROOT = Path(__file__).resolve().parents[1]
+
+config = ROOT / "config/monitoring"
+jobs = yaml.safe_load((config / "prometheus.yml").read_text())["scrape_configs"]
+job = next(job for job in jobs if job["job_name"] == "crucible")
+assert job["metrics_path"] == "/probe" and job["params"]["target"] == ["http://127.0.0.1:8790/health"]
+module = yaml.safe_load((config / "blackbox.yml").read_text())["modules"][job["params"]["module"][0]]
+assert module["http"]["fail_if_body_json_not_matches_cel"] == "body.status == 'ok'"
+assert "probe_success{job='crucible'}" in dashboard_panels.expression("crucible", "Model readiness")
 
 with tempfile.TemporaryDirectory(prefix="strix-monitor-") as directory:
     temp = Path(directory)

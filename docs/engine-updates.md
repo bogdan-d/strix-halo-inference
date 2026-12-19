@@ -1,5 +1,21 @@
 # Engine updates
 
+## December 19 Crucible 0.49.0
+
+On 2026-12-19 we added [Crucible v0.49.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.49.0) at `sha256:3aa963bb1214bae5f2d27eaef8bf40327b9cb95fd03b555696d9c29fd89e35a3` after the [Mistral 5 Nano trials](crucible.md#local-trials). All eight files at revision `9cd610c3f4de49ebdaed5ca745acee74757713d6` passed SHA-256 verification. The read-only updater found all three pins current.
+
+The launcher ran each default alone on balanced power after the Samsung 990 PRO thermal gate. All three passed status, returned `ready` and stopped with no KFD process or listener left. Both Pi directories returned to their original checksums after every stop. GTT is host-wide and overlaps system RAM.
+
+| Engine | Context | Waited start | GTT ready / stopped | Stop |
+|---|---:|---:|---:|---:|
+| Crucible Nano with vision | 131,072 | 11.61 s | 55.59 / 0.48 GiB | 0.67 s |
+| Halogen Flash-Next | 262,144 | 25.91 s | 17.01 / 0.47 GiB | 1.41 s |
+| Gufo Flash-Next | 262,144 | 61.11 s | 87.60 / 0.48 GiB | 1.17 s |
+
+Crucible logged readiness 9.82 seconds after container start and planned 58,847,026,368 resident bytes before conversation cache and reserve. Discovery confirmed vision. Recall, forced tool use, streamed automatic tool use, disconnect, slot release and subsequent generation passed. A generated 672 × 420 inline PNG produced the exact answer `H62P: a blue square on the left and a red circle on the right.` The KV pool reported spill disabled and zero bytes written.
+
+The non-crun runtime had direct device access. Crucible flagged 113.2 GB GTT against a 130 GB target, warned about its unauthenticated internal wildcard listener and reported that serve ignores the image’s open-bind switch and accepts lenient request fields. We verified loopback-only publication and the Host allowlist. Halogen warned about fragmentation with 504 MiB in free 2 MiB blocks and reported 819 KV reservation compaction stalls, five failed. Gufo warned that 2 GiB of RAM cache covers 72,522 tokens. Swap rose from 455 MiB before the sequence to 964 MiB after Gufo stopped. No host settings changed.
+
 ## December 19 removal of Strixite
 
 On 2026-12-19 we removed Strixite from the launcher, updater, weight and Pi catalogs, cache and status commands, desktop app, dashboard and Prometheus configuration. We removed its manifests, pins, dedicated tests and operational guides. The coding comparison keeps the shared strict JSON guard. Earlier entries and benchmark results describe the setup at the time.

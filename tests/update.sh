@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMP="$(mktemp -d)"
 trap 'rm --preserve-root=all --one-file-system -r -- "$TEMP"' EXIT
-mkdir -p -- "$TEMP/bin" "$TEMP/config" "$TEMP/commands" "$TEMP/cache/halogen" "$TEMP/cache/gufo"
+mkdir -p -- "$TEMP/bin" "$TEMP/config" "$TEMP/commands" "$TEMP/cache/halogen" "$TEMP/cache/gufo" "$TEMP/cache/crucible"
 cp -- "$ROOT/bin/update.py" "$TEMP/bin/update.py"
 cp -- "$ROOT/config/pins.env" "$TEMP/config/pins.env"
 cp -- "$ROOT/config/pins.env" "$TEMP/expected.env"
@@ -17,9 +17,9 @@ cat > "$TEMP/commands/skopeo" <<'PY'
 import json,os,re,sys
 from pathlib import Path
 pins=dict(re.findall(r'^([A-Z_]+)=(\S+)$', (Path(os.environ['FIXTURE_ROOT'])/'expected.env').read_text(), re.M))
-prefix='GUFO' if 'gufo-runtime' in sys.argv[-1] else 'HALOGEN'
+prefix=next(k for k in ('HALOGEN','GUFO','CRUCIBLE') if pins[k+'_IMAGE'].split('@')[0] in sys.argv[-1])
 name,digest=pins[prefix+'_IMAGE'].split('@')
-version=('v' if prefix=='GUFO' else '')+pins[prefix+'_VERSION']
+version=('v' if prefix!='HALOGEN' else '')+pins[prefix+'_VERSION']
 print(json.dumps({'Name':name,'Digest':digest,'Architecture':'amd64','Os':'linux',
                   'Labels':{'org.opencontainers.image.version':version}}))
 PY
@@ -29,18 +29,30 @@ import json,os,re,sys
 from pathlib import Path
 pins=dict(re.findall(r'^([A-Z_]+)=(\S+)$', (Path(os.environ['FIXTURE_ROOT'])/'expected.env').read_text(), re.M))
 url=sys.argv[-1]
+with (Path(os.environ['FIXTURE_ROOT'])/'requests').open('a') as log:
+    print(url,file=log)
 if 'raw.githubusercontent.com' in url:
     print('# Changelog\n\n## '+pins['HALOGEN_VERSION']+'\n\nSelected changelog.\n\n## 0.0.1\n\nOlder changelog.\n\n200',end='')
-elif 'peonist-ai' in url:
-    print('{}\n404',end='')
-elif url.endswith('/tags?per_page=100'):
-    # The fixture only trails Gufo's releases, and one of them predates the pin gap.
-    tags=[{'name':'v0.12.5'},{'name':'v0.0.1'}] if '/gufo' in url else []
-    print(json.dumps(tags)+'\n200',end='')
 else:
-    tag=re.search(r'/releases/tags/(v[0-9.]+)',url)
-    print(json.dumps({'tag_name':tag.group(1) if tag else 'v'+pins['GUFO_VERSION'],'draft':False,'prerelease':False,
-                      'body':'GUFO selected release notes'})+'\n200',end='')
+    resource,page=re.search(r'/(tags|releases)\?per_page=100&page=(\d+)$',url).groups()
+    engine='CRUCIBLE' if '/jaedync/' in url else 'GUFO'
+    if 'peonist-ai' in url:
+        versions=[]
+    elif engine=='CRUCIBLE':
+        # A full first page with every requested release should not trigger another request.
+        versions=[pins['CRUCIBLE_VERSION']]+[f'0.1.{i}' for i in range(64,0,-1)]+['edge']*35
+        assert page=='1'
+    elif page=='1':
+        versions=[pins['GUFO_VERSION']]+['edge']*99
+    else:
+        versions=['0.12.6','0.12.5','0.0.1']
+    if resource=='tags':
+        items=[{'name':'v'+v} for v in versions]
+        if engine=='CRUCIBLE':
+            items[-1]={'name':'v0.1.0'}
+    else:
+        items=[{'tag_name':'v'+v,'body':engine+' selected release notes '+v} for v in versions if v!='0.12.6']
+    print(json.dumps(items)+'\n200',end='')
 PY
 cat > "$TEMP/commands/podman" <<'PY'
 #!/usr/bin/env python
@@ -53,7 +65,7 @@ elif sys.argv[1]=='ps':
 elif sys.argv[1]=='pull':
     with (Path(os.environ['FIXTURE_ROOT'])/'pulls').open('a') as file:
         file.write(sys.argv[-1]+'\n')
-    if os.environ.get('FAIL_PULL') and 'gufo-runtime' in sys.argv[-1]:
+    if os.environ.get('FAIL_PULL') and 'crucible-strix-halo' in sys.argv[-1]:
         sys.exit(7)
 else:
     sys.exit(2)
@@ -73,26 +85,33 @@ python - "$TEMP/config/pins.env" <<'PY'
 import re,sys
 from pathlib import Path
 p=Path(sys.argv[1])
-text=re.sub(r'^(HALOGEN_IMAGE|GUFO_IMAGE)=(.*?)@sha256:[0-9a-f]{64}',
+text=re.sub(r'^(HALOGEN_IMAGE|GUFO_IMAGE|CRUCIBLE_IMAGE)=(.*?)@sha256:[0-9a-f]{64}',
             lambda m: m[1]+'='+m[2]+'@sha256:'+'0'*64, p.read_text(), flags=re.M)
-p.write_text(re.sub(r'^GUFO_VERSION=.*$','GUFO_VERSION=0.12.0',text,flags=re.M))
+text=re.sub(r'^GUFO_VERSION=.*$','GUFO_VERSION=0.12.0',text,flags=re.M)
+p.write_text(re.sub(r'^CRUCIBLE_VERSION=.*$','CRUCIBLE_VERSION=0.1.0',text,flags=re.M))
 PY
 cp -- "$TEMP/config/pins.env" "$TEMP/before.env"
 "$TEMP/bin/update.py" --check > "$TEMP/output"
 cmp -- "$TEMP/config/pins.env" "$TEMP/before.env"
 grep -q 'Selected changelog' "$TEMP/output"
+[[ "$(grep -c '/jaedync/' "$TEMP/requests")" == 2 ]]
+[[ "$(grep -c 'CRUCIBLE selected release notes' "$TEMP/output")" == 65 ]]
+[[ "$(grep -m1 'CRUCIBLE selected release notes' "$TEMP/output")" == 'CRUCIBLE selected release notes 0.1.1' ]]
+grep -qF 'No GitHub Release published for v0.12.6.' "$TEMP/output"
 grep -q 'GUFO selected release notes' "$TEMP/output"
 if grep -q 'Older changelog' "$TEMP/output"; then
   echo 'Printed changes for the wrong release' >&2; exit 1
 fi
-if FAIL_PULL=1 "$TEMP/bin/update.py" > "$TEMP/output" 2>&1; then
+if FAIL_PULL=1 "$TEMP/bin/update.py" --fresh-cache > "$TEMP/output" 2>&1; then
   echo 'Failed pull was accepted' >&2; exit 1
 fi
 cmp -- "$TEMP/config/pins.env" "$TEMP/before.env"
+[[ "$(wc -l < "$TEMP/pulls")" == 3 && -d "$TEMP/cache/crucible" ]]
 
 printf 'preserve me\n' > "$TEMP/cache/halogen/marker"
 printf 'trial cache\n' > "$TEMP/cache/gufo/marker"
-for ENGINE in halogen gufo; do
+echo nano > "$TEMP/cache/crucible/marker"
+for ENGINE in halogen gufo crucible; do
   if ACTIVE="strix-halo-$ENGINE" "$TEMP/bin/update.py" --fresh-cache > "$TEMP/output" 2>&1; then
     echo 'Active engine allowed cache rotation' >&2; exit 1
   fi
@@ -103,6 +122,7 @@ done
 
 "$TEMP/bin/update.py" --fresh-cache > "$TEMP/output"
 cmp -- "$TEMP/config/pins.env" "$TEMP/expected.env"
+[[ "$(cat "$TEMP/cache"/archive-*/crucible/marker)" == nano ]]
 [[ ! -e "$TEMP/cache/halogen" && ! -e "$TEMP/cache/gufo" ]]
 [[ "$(find "$TEMP/cache" -path '*/halogen/marker' -type f | wc -l)" == 1 ]]
 [[ "$(find "$TEMP/cache" -path '*/gufo/marker' -type f | wc -l)" == 1 ]]

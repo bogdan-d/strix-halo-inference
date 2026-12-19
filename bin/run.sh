@@ -5,19 +5,27 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/config/pins.env"
 
 usage() {
-  echo 'Usage: bin/run.sh halogen|gufo pull|diagnose|start|stop|logs|status|smoke|weights' >&2
-  echo '       bin/run.sh halogen|gufo logs --follow' >&2
-  echo '       bin/run.sh halogen|gufo start [--weights PROFILE] [--wait] (START_TIMEOUT=300 seconds)' >&2
+  echo 'Usage: bin/run.sh halogen|gufo|crucible pull|diagnose|start|stop|logs|status|smoke|weights' >&2
+  echo '       bin/run.sh halogen|gufo|crucible logs --follow' >&2
+  echo '       bin/run.sh halogen|gufo|crucible start [--weights PROFILE] [--wait] (START_TIMEOUT=300 seconds)' >&2
   exit 2
 }
 ENGINE="${1:-}"
 ACTION="${2:-}"
 case "$ENGINE" in
-  pull|diagnose|start|stop|logs|status|smoke|weights) echo "Engine comes first. Use: bin/run.sh halogen|gufo $ENGINE" >&2; usage ;;
+  pull|diagnose|start|stop|logs|status|smoke|weights) echo "Engine comes first. Use: bin/run.sh halogen|gufo|crucible $ENGINE" >&2; usage ;;
 esac
 FOLLOW=()
 WAIT=false
-PROFILE="${WEIGHTS:-default}"
+DEFAULT_PROFILE=default
+DEFAULT_VISION=off
+STOP_TIMEOUT=60
+if [[ "$ENGINE" == crucible ]]; then
+  DEFAULT_PROFILE=mistral-5-nano
+  DEFAULT_VISION=on
+  STOP_TIMEOUT=130
+fi
+PROFILE="${WEIGHTS:-$DEFAULT_PROFILE}"
 shift "$(( $# >= 2 ? 2 : $# ))"
 while (( $# )); do
   case "$1" in
@@ -32,7 +40,8 @@ case "$ACTION" in pull|diagnose|start|stop|logs|status|smoke|weights) ;; *) usag
 case "$ENGINE" in
   halogen) IMAGE="$HALOGEN_IMAGE"; PORT=8731; HEALTH=/health ;;
   gufo) IMAGE="$GUFO_IMAGE"; PORT=8080; HEALTH=/ready ;;
-  *) echo 'Choose halogen or gufo.' >&2; usage ;;
+  crucible) IMAGE="$CRUCIBLE_IMAGE"; PORT=8790; HEALTH=/health ;;
+  *) echo 'Choose halogen, gufo or crucible.' >&2; usage ;;
 esac
 NAME="strix-halo-$ENGINE"
 MODELS_DIR="${MODELS_DIR:-/home/bogdan/models}"
@@ -50,7 +59,7 @@ case "$ACTION" in
   pull) exec podman pull "$IMAGE" ;;
   stop)
     STATUS=0
-    podman stop --time 60 "$NAME" || STATUS=$?
+    podman stop --time "$STOP_TIMEOUT" "$NAME" || STATUS=$?
     # Also clears a profile left by a crashed engine, but never while another engine still serves it.
     if [[ -z "$(podman ps --filter label=io.strix-halo-inference.managed=true --format '{{.Names}}')" ]]; then
       python "$ROOT/bin/pi_profile.py" restore || { echo 'Could not restore the Pi configuration.' >&2; STATUS=1; }
@@ -67,10 +76,17 @@ case "$ACTION" in
   smoke)
     curl --fail --silent --show-error --max-time 10 "$BASE$HEALTH" >/dev/null
     MODEL="$(curl --fail --silent --show-error --max-time 10 "$BASE/v1/models" | python -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])')"
-    # Inkling can emit reasoning tokens even at its lowest effort.
-    SMOKE_TOKENS=32
-    [[ "$MODEL" != inkling-2-mini && "$MODEL" != inkling-2-mini-vision ]] || SMOKE_TOKENS=512
-    PAYLOAD="$(python -c 'import json,sys; d={"model":sys.argv[1],"messages":[{"role":"user","content":"Reply with exactly: ready"}],"temperature":0,"max_tokens":int(sys.argv[2]),"stream":False,"chat_template_kwargs":{"enable_thinking":False}}; print(json.dumps(d))' "$MODEL" "$SMOKE_TOKENS")"
+    PAYLOAD="$(python -c 'import json,sys
+model = sys.argv[1]
+# Nano and Inkling can spend the entire short smoke budget on reasoning.
+payload = {"model": model, "messages": [{"role":"user","content":"Reply with exactly: ready"}],
+           "temperature": 0, "stream": False}
+if sys.argv[2] == "crucible":
+    payload.update(max_tokens=1024, reasoning_effort="low")
+else:
+    tokens = 512 if model in ("inkling-2-mini", "inkling-2-mini-vision") else 32
+    payload.update(max_tokens=tokens, chat_template_kwargs={"enable_thinking": False})
+print(json.dumps(payload))' "$MODEL" "$ENGINE")"
     RESPONSE="$(curl --fail --silent --show-error --max-time 180 "$BASE/v1/chat/completions" -H 'Content-Type: application/json' --data "$PAYLOAD")"
     printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["choices"][0]["message"].get("content"), d; print(json.dumps(d,indent=2))'
     exit ;;
@@ -88,11 +104,13 @@ fi
 if [[ "$ACTION" == diagnose ]]; then
   if [[ "$ENGINE" == gufo ]]; then
     exec podman run --rm --network none "${GPU[@]}" "$IMAGE" gufo diagnose
+  elif [[ "$ENGINE" == crucible ]]; then
+    exec podman run --rm --network none "${GPU[@]}" --entrypoint /opt/crucible/bin/crucible "$IMAGE" setup --check
   fi
   exec podman run --rm --network none "${GPU[@]}" --entrypoint /bin/sh "$IMAGE" -c 'ulimit -l; rocminfo'
 fi
 
-VISION="${VISION:-off}"
+VISION="${VISION:-$DEFAULT_VISION}"
 case "$VISION" in on|off) ;; *) echo 'VISION must be on or off.' >&2; exit 2 ;; esac
 if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
   echo 'VISION=on requires a named Gufo weight profile with a matching projector. Unset GUFO_MODEL.' >&2
@@ -100,6 +118,10 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
 fi
 SPECULATIVE="${SPECULATIVE:-on}"
 case "$SPECULATIVE" in on|off|mtp) ;; *) echo 'SPECULATIVE must be on, off or mtp (Gufo Qwen4).' >&2; exit 2 ;; esac
+if [[ "$ENGINE" == crucible && "$SPECULATIVE" != on ]]; then
+  echo 'Crucible uses embedded MTP. Use "spec":0 per request to disable it.' >&2
+  exit 2
+fi
 SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION" "$SPECULATIVE")"
 mapfile -t WEIGHT_PATHS <<<"$SELECTION"
 ADAPTER="${WEIGHT_PATHS[3]:-}"
@@ -115,7 +137,7 @@ MODEL_ARGS=("$ENGINE")
 if [[ "$SPECULATIVE" == mtp ]]; then
   "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}" --mtp
 fi
-if [[ "$VISION" == on ]]; then
+if [[ "$VISION" == on && "$ENGINE" != crucible ]]; then
   "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}" --projector || {
     echo 'Use VISION=off to start with text input only.' >&2
     exit 1
@@ -190,6 +212,14 @@ if [[ "$ENGINE" == halogen ]]; then
   [[ "$KV8" == off ]] || ARGS+=(--env HALOGEN_KV8=1)
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
+elif [[ "$ENGINE" == crucible ]]; then
+  ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
+    --label "io.strix-halo-inference.pi-model=$PI_MODEL"
+    --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
+    "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp --no-state-dir
+    --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
+    --memory-reserve-gib 12 --conversation-cache-mib 2048 --lookup 0)
+  if [[ "$VISION" == on ]]; then ARGS+=(--vision); else ARGS+=(--no-vision); fi
 else
   DEFAULT_SECCOMP="$(podman info --format '{{.Host.Security.SECCOMPProfilePath}}')"
   SECCOMP="$CACHE_ROOT/gufo-seccomp.json"
@@ -241,7 +271,13 @@ if [[ "$WAIT" == true ]]; then
     REMAINING=$((DEADLINE - SECONDS))
     (( REMAINING > 0 )) || break
     PROBE=$((REMAINING < 5 ? REMAINING : 5))
-    if curl --fail --silent --max-time "$PROBE" "$BASE$HEALTH" >/dev/null; then
+    if HEALTH_JSON="$(curl --fail --silent --max-time "$PROBE" "$BASE$HEALTH")"; then
+      if [[ "$ENGINE" == crucible ]]; then
+        python -c 'import json,sys
+health = json.load(sys.stdin)
+if health.get("status") != "ok" or health.get("sessions") != 1 or health.get("context") != int(sys.argv[1]):
+    sys.exit("Unexpected Crucible health, sessions or context. Inspect bin/run.sh crucible status.")' "$CONTEXT" <<<"$HEALTH_JSON"
+      fi
       echo "$ENGINE ready at $BASE/v1"
       exit
     fi

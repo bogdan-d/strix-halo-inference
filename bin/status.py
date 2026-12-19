@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Report running-container configuration and sourced memory readings."""
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -38,10 +39,12 @@ def show_configuration(engine: str, container: dict) -> None:
     print(f"Image version (OCI label): {config.get('Labels', {}).get('org.opencontainers.image.version', 'unavailable')}")
     print(f"Weight profile: {config.get('Labels', {}).get('io.strix-halo-inference.weights', 'unknown (older launcher)')}")
     model_path = env.get('HALOGEN_CHECKPOINT') if engine == 'halogen' else setting(args, '--model')
+    if engine == "crucible":
+        model_path = next((arg for arg in args if arg.startswith("/models/")), None)
     print(f"Weights: {model_path or 'unavailable'}")
     labels = config.get("Labels") or {}
     print(f"Configured vision: {labels.get('io.strix-halo-inference.vision', 'unknown (older launcher)')}")
-    if engine == "gufo":
+    if engine in ("gufo", "crucible"):
         print(f"Pi model: {labels.get('io.strix-halo-inference.pi-model', 'unknown (older launcher)')}")
     if engine == "halogen":
         context = env.get("HALOGEN_CTX")
@@ -50,6 +53,12 @@ def show_configuration(engine: str, container: dict) -> None:
         disk_limit = f"{disk} GiB" if disk is not None else "unavailable"
         ram_limit = None
         print(f"Configured NPU models: {env.get('HALOGEN_NPU_MODELS') or 'none'}")
+    elif engine == "crucible":
+        context = setting(args, "--ctx")
+        mtp = "embedded MTP (engine default)"
+        disk_limit = "disabled" if "--no-state-dir" in args else "unavailable"
+        mib = setting(args, "--conversation-cache-mib")
+        ram_limit = int(mib) * 2**20 if mib else None
     else:
         context = setting(args, "--context")
         mtp = setting(args, "--speculative") or "unavailable"
@@ -71,8 +80,23 @@ def show_configuration(engine: str, container: dict) -> None:
         print("Cache disk usage: unavailable (no cache mount)")
 
 
-def show_allocations(engine: str, name: str) -> None:
+def show_allocations(engine: str, name: str, started: str | None = None) -> None:
     try:
+        if engine == "crucible":
+            logs = command("podman", "logs", "--timestamps", "--tail", "1000", name)
+            ready = re.search(r"^(\S+) Crucible is ready at ", logs, re.M)
+            if ready and started:
+                try:
+                    elapsed = datetime.fromisoformat(ready[1]) - datetime.fromisoformat(started)
+                    print(f"Time to ready (container start to log): {elapsed.total_seconds():.2f} s")
+                except (ValueError, TypeError):
+                    pass
+            plan = re.search(r"(\d+) resident bytes before cache and reserve", logs)
+            if plan:
+                print(f"Planned resident memory (startup log, before cache and reserve): {plan[1]} bytes ({gib(plan[1])})")
+            else:
+                print("Planned resident memory: unavailable")
+            return
         logs = command("podman", "logs", "--tail", "1000", name)
         if engine == "halogen":
             # With a vision tower the weights figure names the tower's share; its scratch comes at the first image.
@@ -133,12 +157,16 @@ def main(engine: str, name: str, health: str) -> int:
             if not isinstance(status, dict):
                 raise ValueError("invalid readiness response")
             ready = status.get("status") == ("ready" if engine == "gufo" else "ok")
+            if engine == "crucible":
+                context = setting(container["Config"]["Cmd"], "--ctx")
+                ready = ready and status.get("sessions") == 1 and str(status.get("context")) == context
+                print(f"Health: sessions={status.get('sessions')}, context={status.get('context')} tokens")
             print(f"Readiness ({health}): {'ready' if ready else 'not ready'}")
             if engine == "halogen":
                 print(f"Active drafter (health): {status.get('drafter_default', 'unavailable')}")
         except (URLError, TimeoutError, OSError, ValueError) as error:
             print(f"Readiness: unavailable ({error})")
-        show_allocations(engine, name)
+        show_allocations(engine, name, state.get("StartedAt"))
     else:
         print("Readiness: not ready (container not running or paused)")
         print("Engine allocation: unavailable (engine not active)")

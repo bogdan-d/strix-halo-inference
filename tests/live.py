@@ -8,9 +8,10 @@ import urllib.request
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", choices=("halogen", "gufo"))
+    ports = {"halogen": "8731", "gufo": "8080", "crucible": "8790"}
+    parser.add_argument("engine", choices=ports)
     args = parser.parse_args()
-    base = "http://127.0.0.1:" + ("8731" if args.engine == "halogen" else "8080")
+    base = "http://127.0.0.1:" + ports[args.engine]
 
     def request(path, body=None):
         data = None if body is None else json.dumps(body).encode()
@@ -24,6 +25,9 @@ def main():
     model = get("/v1/models")["data"][0]["id"]
     common = {"model": model, "temperature": 0, "max_tokens": 128,
               "chat_template_kwargs": {"enable_thinking": False}}
+
+    if args.engine == "crucible":
+        common = {"model": model, "temperature": 0, "max_tokens": 1024, "reasoning_effort": "low"}
 
     def chat(messages, **extra):
         with request("/v1/chat/completions", {**common, "messages": messages, **extra}) as response:
@@ -86,6 +90,9 @@ def main():
     while time.monotonic() < deadline:
         if args.engine == "halogen":
             idle = get("/health")["in_flight"] == 0
+        elif args.engine == "crucible":
+            health = get("/health")
+            idle = health["active"] == health["queued"] == 0
         else:
             idle = all(slot["state"] == 0 for slot in get("/slots"))
         if idle:

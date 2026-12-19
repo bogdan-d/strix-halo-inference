@@ -3,13 +3,13 @@
 # then processes its whole prompt once. Weights are never touched.
 set -euo pipefail
 usage() {
-  echo 'Usage: bin/cache.sh halogen|gufo|all status|clear' >&2
+  echo 'Usage: bin/cache.sh halogen|gufo|crucible|all status|clear' >&2
   exit 2
 }
 [[ $# == 2 ]] || usage
 case "$1" in
-  halogen|gufo) ENGINES=("$1") ;;
-  all) ENGINES=(halogen gufo) ;;
+  halogen|gufo|crucible) ENGINES=("$1") ;;
+  all) ENGINES=(halogen gufo crucible) ;;
   *) usage ;;
 esac
 ACTION="$2"

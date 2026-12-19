@@ -71,6 +71,16 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert result == 1 and "not ready" in output
     result, output = check("gufo", error=URLError("unreachable"))
     assert result == 1 and "Readiness: unavailable" in output
+    container["Config"]["Cmd"] = ["/models/nano", "--ctx", "131072", "--conversation-cache-mib", "2048", "--no-state-dir"]
+    result, output = check("crucible", {"status": "ok", "sessions": 1, "context": 131072})
+    assert result == 0 and "Weights: /models/nano" in output and "Cache disk limit: disabled" in output
+    assert "Cache RAM limit: 2.00 GiB" in output
+    assert check("crucible", {"status": "ok", "sessions": 1, "context": 32768})[0] == 1
+    logs = ("2026-12-19T15:42:13Z crucible: NemoChonk Nano Preview, 58847026368 resident bytes before cache and reserve\n"
+            "2026-12-19T15:42:25Z Crucible is ready at http://0.0.0.0:8790/v1")
+    with patch.object(status, "command", return_value=logs), redirect_stdout(io.StringIO()) as text:
+        status.show_allocations("crucible", "fixture", "2026-12-19T15:42:13Z")
+    assert "12.00 s" in text.getvalue() and "58847026368 bytes (54.81 GiB)" in text.getvalue()
     container["State"] = {"Status": "exited", "Running": False}
     result, output = check("gufo", error=AssertionError("Stopped engine must not be probed"))
     assert result == 1 and "engine not active" in output

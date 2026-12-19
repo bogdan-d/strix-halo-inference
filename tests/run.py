@@ -64,6 +64,8 @@ import fcntl, json, os, sys
 if sys.argv[-1].endswith(("/health", "/ready")):
     with open(os.environ["CACHE_ROOT"] + "/start.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if ":8790/" in sys.argv[-1]:
+        print(json.dumps({"status":"ok", "sessions":1, "context":131072}))
     sys.exit(22 if os.environ.get("UNREADY") else 0)
 elif sys.argv[-1].endswith("/v1/models"):
     print('{"data":[{"id":"qwen3.8-flash-next"}]}')
@@ -102,7 +104,7 @@ else:
         assert result.returncode == 2, (args, result)
         assert not calls.exists(), f"Invalid arguments invoked Podman: {args}"
     assert "Engine comes first" in run("start", "halogen").stderr
-    for blocked in ("halogen", "gufo"):
+    for blocked in ("halogen", "gufo", "crucible"):
         result = run(blocked, "start", COMFY_ACTIVE="strix-halo-den-comfyui")
         assert result.returncode == 1 and "Stop ComfyUI in Den" in result.stderr, result
         assert not any(json.loads(line)[0] == "run" for line in calls.read_text().splitlines())
@@ -139,7 +141,7 @@ else:
         calls.unlink()
         result = run("halogen", "start", **{setting: "yes"})
         assert result.returncode == 2 and f"{setting} must be on or off" in result.stderr, result
-    for engine, active in (("halogen", "strix-halo-gufo"), ("gufo", "strix-halo-halogen")):
+    for engine, active in (("halogen", "strix-halo-gufo"), ("gufo", "strix-halo-halogen"), ("crucible", "strix-halo-gufo"), ("gufo", "strix-halo-crucible")):
         calls.unlink()
         result = run(engine, "start", ACTIVE=active)
         assert result.returncode == 1 and "Stop the active engine first" in result.stderr, result
@@ -466,6 +468,39 @@ else:
         assert settings == {"defaultProvider": "openai-codex", "defaultModel": "gpt", "theme": "dark",
                             "modelThinkingLevels": {"openai-codex/gpt": "high"}, "compaction": {"modelOverrides": {}}}
     assert selection.read_text() == picked and not (agents[1] / "pi-accounts-selection.json").exists()
+    calls.unlink()
+    (temp / "models-calls").unlink()
+    result = run("crucible", "start", "--wait", CONTEXT="", VISION="", UNRELATED_SECRET="never-forward", HF_TOKEN="never-forward")
+    assert result.returncode == 0 and "crucible ready" in result.stdout, result
+    assert (temp / "models-calls").read_text().splitlines() == ["check crucible mistral-5-nano"]
+    launch = next(call for call in recorded() if call[0] == "run")
+    for option, expected in {"--publish": "127.0.0.1:8790:8790", "--name": "strix-halo-crucible",
+                             "--stop-timeout": "130", "--ipc": "private", "--ctx": "131072", "--fit": "off",
+                             "--model-id": "mistral-5-nano", "--streams": "1", "--conversation-cache-mib": "2048",
+                             "--lookup": "0", "--memory-reserve-gib": "12"}.items():
+        assert launch[launch.index(option) + 1] == expected, launch
+    assert set(launch[i+1] for i, flag in enumerate(launch) if flag == "--env") == {
+        "CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]", "CRUCIBLE_NO_UPDATE_CHECK=1"}
+    assert {"--rm", "--vision", "--offline", "--no-state-dir", "--no-auto-mtp", "io.strix-halo-inference.managed=true",
+            "io.strix-halo-inference.vision=on", "io.strix-halo-inference.pi-model=mistral-5-nano",
+            "/models/mistralai/NemoChonk-Nano-95B-A7B-Preview", f"{temp}/models:/models:ro",
+            f"{temp}/cache/crucible/mistral-5-nano:/cache:rw"} <= set(launch)
+    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--no-vision"} & set(launch)
+    assert "never-forward" not in str(launch)
+    for agent in agents:
+        models, settings = pi(agent)
+        entry, = models["providers"]["crucible"]["models"]
+        assert (entry["id"], entry["input"], entry["contextWindow"], entry["maxTokens"]) == (
+            "mistral-5-nano", ["text", "image"], 131072, 32768)
+        assert settings["defaultProvider"] == "crucible"
+    assert run("crucible", "stop").returncode == 0
+    assert ["stop", "--time", "130", "strix-halo-crucible"] in recorded()
+    assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)
+    calls.unlink()
+    assert run("crucible", "start", "--weights", "mistral-5-nano", VISION="off", CONTEXT="32768").returncode == 0
+    assert "--no-vision" in next(call for call in recorded() if call[0] == "run")
+    assert run("crucible", "stop").returncode == 0
+    assert run("crucible", "start", CONTEXT="", SPECULATIVE="off").returncode == 2
     # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.
     assert run("gufo", "start", VISION="on").returncode == 0
     entry, = pi(agents[0])[0]["providers"]["gufo"]["models"]

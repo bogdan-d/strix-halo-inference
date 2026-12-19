@@ -87,7 +87,8 @@ else:
         assert caches["halogen"] >= 8192 and caches["gufo"] == 0, caches
         assert status == 200 and current == {
             "monitoring": "off", "logs": [], "npu_models": "decider-0.8b",
-            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None} for engine in ("halogen", "gufo")}}, body
+            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None} for engine in ("halogen", "gufo", "crucible")}}, body
+        assert [entry["id"] for entry in weights["crucible"]] == ["mistral-5-nano"]
         projector = next(entry for entry in weights["gufo"] if entry["id"] == "inkling-2-mini")
         assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo inkling-2-mini --projector"
         (temp / "containers").write_text(json.dumps([{"Names": ["strix-halo-gufo"], "State": "exited", "StartedAt": 42,
@@ -118,6 +119,8 @@ else:
                                ("/engine/halogen/start-npu", ["run.sh", "halogen", "start", "NPU_MODELS=decider-0.8b", "VISION=off"]),
                                ("/engine/gufo/start/27b-heretic/on", ["run.sh", "gufo", "start", "--weights", "27b-heretic", "VISION=on"]),
                                ("/engine/halogen/start-npu/abliterated-r2/on", ["run.sh", "halogen", "start", "--weights", "abliterated-r2", "NPU_MODELS=decider-0.8b", "VISION=on"]),
+                               ("/engine/crucible/start", ["run.sh", "crucible", "start", "VISION=on"]),
+                               ("/engine/crucible/start/mistral-5-nano/off", ["run.sh", "crucible", "start", "--weights", "mistral-5-nano", "VISION=off"]),
                                ("/cache/gufo/clear", ["cache.sh", "gufo", "clear"]),
                                ("/monitoring/start", ["monitor.sh", "start"]), ("/monitoring/stop", ["monitor.sh", "stop"])):
             status, body, recorded = request("POST", path, Origin=origin, Sec_Fetch_Site="same-origin")

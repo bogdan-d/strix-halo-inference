@@ -17,7 +17,7 @@ TARGET="$MODELS_DIR/$FILE"
 mkdir -p -- "$(dirname -- "$TARGET")"
 truncate -s "$SIZE" -- "$TARGET"
 BEFORE="$(sha256sum -- "$TARGET")"
-if "$ROOT/bin/models.sh" download gufo > "$TEMP/output" 2>&1; then
+if HF_TOKEN=dummy "$ROOT/bin/models.sh" download gufo > "$TEMP/output" 2>&1; then
   echo 'Corrupt model file was accepted' >&2
   exit 1
 fi

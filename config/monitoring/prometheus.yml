@@ -79,3 +79,18 @@ scrape_configs:
         regex: 'probe_success|probe_duration_seconds|probe_http_status_code'
       - action: labelkeep
         regex: '__name__|job|instance'
+
+  - job_name: crucible
+    metrics_path: /probe
+    params:
+      module: [crucible_ready]
+      target: ['http://127.0.0.1:8790/health']
+    static_configs:
+      - targets: ['127.0.0.1:9115']
+    sample_limit: 10
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        action: keep
+        regex: 'probe_success|probe_duration_seconds|probe_http_status_code'
+      - action: labelkeep
+        regex: '__name__|job|instance'

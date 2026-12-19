@@ -248,7 +248,7 @@ function control(id, key, options, fallback, text, changed) {
 
 const host = mount(config.host);
 const idle = HELPER ? h("div", "idle", "No engine running. Start one above.")
-  : h("div", "idle", "No engine running. Start one with ", h("code", "", "bin/run.sh halogen|gufo start --wait"), ".");
+  : h("div", "idle", "No engine running. Start one with ", h("code", "", "bin/run.sh halogen|gufo|crucible start --wait"), ".");
 /** @type {Map<string, Mounted>} */
 const engines = new Map();
 byId("main").append(host.el, idle);
@@ -261,7 +261,10 @@ async function refresh() {
   const context = {start: end - span, end, step, instantWindow: `${4 * SCRAPE}s`, rangeWindow: `${Math.max(4 * SCRAPE, step + SCRAPE)}s`};
   // The NPU section follows the engines; its scrape is up only while Halogen serves NPU models.
   const sections = [...config.engines, config.npu];
-  const up = await query("query", {query: `up{job=~"${sections.map(section => section.job).join("|")}"} == 1`});
+  // For a blackbox job, up only says the exporter answered.
+  const jobs = sections.map(section => section.job).filter(job => job !== "crucible");
+  const up = await query("query", {query: `(up{job=~"${jobs.join("|")}"} == 1)
+    or ((probe_success{job="crucible"} == 1) and on(job, instance) (up{job="crucible"} == 1))`});
   const active = new Set(up.map(sample => sample.metric.job));
   for (const engine of sections) {
     const mounted = engines.get(engine.job);
@@ -348,7 +351,7 @@ function render() {
     status.className = `chip ${engine?.state === "ready" ? "ok" : ""}`;
     profile.hidden = !engine?.weights;
     profile.textContent = `Running weights: ${engine?.weights} · Vision: ${engine?.vision ?? "unknown"}`
-      + (el.dataset.id === "gufo" ? ` · Pi model: ${engine?.pi_model ?? "unknown"}` : "");
+      + (el.dataset.id !== "halogen" ? ` · Pi model: ${engine?.pi_model ?? "unknown"}` : "");
     el.textContent = "Start";
     el.setAttribute("aria-label", `Start ${name}`);
     // One engine at a time: starting another needs an explicit stop first.
@@ -365,14 +368,14 @@ function render() {
         option.disabled = !entry.available;
         return option;
       }));
-      select.value = entries.some(entry => entry.id === previous) ? previous : "default";
+      select.value = entries.some(entry => entry.id === previous) ? previous : entries[0]?.id ?? "";
       select.dataset.entries = signature;
     }
     select.disabled = !state || !!running;
     const chosen = entries.find(entry => entry.id === select.value);
     const vision = /** @type {HTMLInputElement} */ (byId(`vision-${engine.job}`));
     const hint = byId(`vision-hint-${engine.job}`);
-    vision.checked = !!chosen?.vision_available && !!visionChoices.get(`${engine.job}/${chosen.id}`);
+    vision.checked = !!chosen?.vision_available && (visionChoices.get(`${engine.job}/${chosen.id}`) ?? engine.job === "crucible");
     vision.disabled = !!running || !chosen?.available || !chosen.vision_available;
     hint.hidden = !chosen || chosen.vision_available;
     hint.textContent = chosen?.vision_download ? `Install vision files: ${chosen.vision_download}` : "Vision unavailable for this profile.";

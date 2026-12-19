@@ -1,4 +1,4 @@
-# Use local Qwen3.8 models with Pi
+# Use local models with Pi
 
 Use Pi on the host with any engine's local OpenAI Chat Completions endpoint. No chat UI, proxy, provider extension or new Pi package is needed. The configs were checked with Pi 1.1.0, Halogen 0.17.5 and Gufo 0.11.0.
 
@@ -17,6 +17,12 @@ pi --offline --list-models
 ```
 
 Both Halogen 27B IDs use the Flash-Next thinking levels because they share its chat template. The Gufo `inkling-2-mini` entry serves both the stock and AtomicChat Inkling profiles, and `gufo/qwen4-35b-a3b` serves all four Gufo Qwen4 profiles: stock and SC117, at Q4 and Q8. The launcher selects DFlash2, MTP or autoregressive decoding before Pi connects. All three modes use the same Pi IDs. On both engines Qwen4's distinct reasoning efforts are `low`, `high` and `xhigh`, with `off` sending `none`; Pi's other levels are disabled for it. The literal API key `local` is a non-secret placeholder that makes these providers selectable. None of these endpoints requires authentication.
+
+## Start coding with Crucible
+
+Run `bin/run.sh crucible start --wait`, then open Pi in the project. The launcher selects `crucible/mistral-5-nano` at `http://127.0.0.1:8790/v1` with text and image input. Set `VISION=off` before launch for text only. Both modes use the same ID. Stop with `bin/run.sh crucible stop` to restore the prior selection.
+
+The [upstream Pi configuration](https://github.com/jaedync/crucible-strix-halo/blob/v0.49.0/docs/OPENAI_CLIENTS.md#pi-coding-agent) uses the Qwen-compatible reasoning field format and `max_completion_tokens`. Nano defaults here to low effort with 32,768 tokens for reasoning and output combined. High effort is also available. Even low effort exhausted 256 tokens without a visible answer on the [long-form probe](crucible.md#local-trials). At 128K, Pi reserves 32,768 tokens and keeps 32,768 recent tokens for compaction.
 
 ## Start coding with Halogen
 
@@ -88,7 +94,7 @@ In the [local routine-coding comparison](thinking-comparison.md), `medium` was f
 
 The 32,768-token completion limit, raised from 16,384 on November 17, covers reasoning plus tool calls or final text. It is not 32K of reasoning followed by another 32K of output. Pi sets it per model, so the same limit applies at every thinking level, `xhigh` and `medium` alike. It matches Halogen's default per-request generation limit (`HALOGEN_MAX_TOK`, 32768); Gufo sets no default limit. Halogen reserves answer room when closing an overlong reasoning block. The [Gufo server](https://github.com/gufo-org/gufo/blob/v0.35.0/docs/server.md#reasoning-controls) accepts `reasoning_budget_tokens`. Pi leaves it unset, so an unusually long reasoning phase can reach the completion limit. These profiles do not impose a separate numeric thinking cap on either engine.
 
-Pi's context window follows the launcher's `CONTEXT`: by default 262,144 tokens for Flash-Next, Halogen 27B, Inkling and Qwen4, and 131,072 for Gufo's 27B, the launcher's initial 128K limit. The compaction overrides reserve 32,768 tokens, matching the completion limit, and retain approximately 32,768 recent tokens. Automatic compaction starts when estimated context exceeds 229,376 tokens at 256K or 98,304 at 128K, leaving room for the configured completion. System instructions, tool declarations, tool results and preserved thinking count toward that context. The 32K completion cap limits one response, not the conversation's context capacity. Near-capacity prompt processing, long-context quality and throughput remain unbenchmarked on this host.
+Pi's context window follows the launcher's `CONTEXT`: by default 262,144 tokens for Flash-Next, Halogen 27B, Inkling and Qwen4, and 131,072 for Gufo's 27B and Crucible's Nano. The compaction overrides reserve 32,768 tokens, matching the completion limit, and retain approximately 32,768 recent tokens. Automatic compaction starts when estimated context exceeds 229,376 tokens at 256K or 98,304 at 128K, leaving room for the configured completion. System instructions, tool declarations, tool results and preserved thinking count toward that context. The 32K completion cap limits one response, not the conversation's context capacity. Near-capacity prompt processing, long-context quality and throughput remain unbenchmarked on this host.
 
 A `VISION=on` launch adds `image` input, so Pi sends pasted or attached images; a text-only launch registers text input only. Gufo serves images under a second model ID, which the profile then uses: `gufo/qwen3.8-flash-next-vision` for any of the five named Flash-Next profiles, `gufo/qwen3.8-27b-vision` for `27b-heretic`, and likewise for Inkling and Qwen4. On November 24, 2026, Pi 1.6.0 returned `Red` for a synthetic red PNG attached through each Gufo vision ID, using a disposable agent directory and the checked-in profiles. [Launcher setup](weight-profiles.md#gufo-image-input)
 

@@ -8,13 +8,15 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 ENGINES = (("halogen", "HALOGEN", "peonist-ai/halogen-flash-server"),
-           ("gufo", "GUFO", "gufo-org/gufo"))
+           ("gufo", "GUFO", "gufo-org/gufo"),
+           ("crucible", "CRUCIBLE", "jaedync/crucible-strix-halo"))
 
 STABLE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+")
 
@@ -50,18 +52,44 @@ def version_tuple(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
-def release_notes(upstream: str, version: str) -> None:
+def github_pages(upstream: str, resource: str) -> Iterator[list[dict]]:
+    page = 1
+    while True:
+        status, body = http_get(f"https://api.github.com/repos/{upstream}/{resource}?per_page=100&page={page}")
+        items = json.loads(body) if status == 200 else None
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise ValueError(f"Invalid {resource} list for {upstream}")
+        yield items
+        if len(items) < 100:
+            return
+        page += 1
+
+
+def release_bodies(upstream: str, pinned: str, versions: list[str]) -> dict[str, str]:
+    wanted = {"v" + version for version in versions}
+    bodies = {}
+    for releases in github_pages(upstream, "releases"):
+        found_pin = False
+        for release in releases:
+            tag = release.get("tag_name")
+            if not isinstance(tag, str):
+                raise ValueError(f"Invalid release metadata for {upstream}")
+            if tag == "v" + pinned:
+                found_pin = True
+            if tag not in wanted:
+                continue
+            if release.get("draft") or release.get("prerelease"):
+                raise ValueError(f"Release metadata does not match stable {tag}")
+            bodies[tag] = release.get("body") or "No release notes published."
+        if found_pin or wanted == bodies.keys():
+            break
+    return bodies
+
+
+def release_notes(upstream: str, version: str, body: str | None) -> None:
     tag = "v" + version
     url = f"https://github.com/{upstream}/releases/tag/{tag}"
-    status, body = http_get(f"https://api.github.com/repos/{upstream}/releases/tags/{tag}")
-    if status == 200:
-        release = json.loads(body)
-        if not isinstance(release, dict):
-            raise ValueError(f"Invalid release metadata for {tag}")
-        if release.get("tag_name") != tag or release.get("draft") or release.get("prerelease"):
-            raise ValueError(f"Release metadata does not match stable {tag}")
-        body = release.get("body") or "No release notes published."
-    elif upstream == "peonist-ai/halogen-flash-server":
+    if body is None and upstream == "peonist-ai/halogen-flash-server":
         # Halogen publishes tagged changelogs but currently no GitHub Releases.
         url = f"https://github.com/{upstream}/blob/{tag}/CHANGELOG.md"
         status, body = http_get(f"https://raw.githubusercontent.com/{upstream}/{tag}/CHANGELOG.md")
@@ -72,7 +100,7 @@ def release_notes(upstream: str, version: str) -> None:
         if section is None:
             raise ValueError(f"No {version} section in tagged changelog")
         body = "No GitHub Release published. Tagged changelog:\n" + section.group(1).strip()
-    else:
+    elif body is None:
         url = f"https://github.com/{upstream}/releases"
         body = f"No GitHub Release published for {tag}."
     if not isinstance(body, str):
@@ -87,18 +115,20 @@ def versions_to_report(upstream: str, pinned: str, latest: str) -> list[str]:
     lower, upper = version_tuple(pinned), version_tuple(latest)
     if upper <= lower:
         return [latest]
-    # GitHub lists tags newest first; 100 covers any realistic gap between two runs.
-    status, body = http_get(f"https://api.github.com/repos/{upstream}/tags?per_page=100")
-    tags = json.loads(body) if status == 200 else None
-    if not isinstance(tags, list):
-        raise ValueError(f"Invalid tag list for {upstream}")
+    # Crucible can publish several releases a day. Stop once we reach the pinned tag.
     versions = {latest}
-    for tag in tags:
-        name = tag.get("name") if isinstance(tag, dict) else None
-        if isinstance(name, str) and STABLE_TAG.fullmatch(name):
-            version = name.removeprefix("v")
-            if lower < version_tuple(version) <= upper:
-                versions.add(version)
+    for tags in github_pages(upstream, "tags"):
+        found_pin = False
+        for tag in tags:
+            name = tag.get("name")
+            if isinstance(name, str) and STABLE_TAG.fullmatch(name):
+                version = name.removeprefix("v")
+                if version == pinned:
+                    found_pin = True
+                if lower < version_tuple(version) <= upper:
+                    versions.add(version)
+        if found_pin:
+            break
     return sorted(versions, key=version_tuple)
 
 
@@ -136,8 +166,8 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(prog="bin/update.py", description=__doc__)
     parser.add_argument("--check", action="store_true", help="Inspect only, without pulling images or writing files")
-    parser.add_argument("--pull", action="store_true", help="Pull both resolved images even when their pins are unchanged")
-    parser.add_argument("--fresh-cache", action="store_true", help="Archive both engine prompt caches. Engines must be stopped")
+    parser.add_argument("--pull", action="store_true", help="Pull all resolved images even when their pins are unchanged")
+    parser.add_argument("--fresh-cache", action="store_true", help="Archive all engine cache directories. Engines must be stopped")
     args = parser.parse_args()
     if args.check and (args.pull or args.fresh_cache):
         parser.error("--check cannot be combined with --pull or --fresh-cache")
@@ -174,8 +204,11 @@ def main() -> None:
                 raise ValueError(f"Missing image or version pin for {engine}")
             image = inspect_image(engine, prefix, pins[prefix + "_IMAGE"], pins[prefix + "_VERSION"])
             if image.current != image.reference:
-                for version in versions_to_report(upstream, pins[prefix + "_VERSION"], image.version):
-                    release_notes(upstream, version)
+                pinned = pins[prefix + "_VERSION"]
+                versions = versions_to_report(upstream, pinned, image.version)
+                bodies = release_bodies(upstream, pinned, versions)
+                for version in versions:
+                    release_notes(upstream, version, bodies.get("v" + version))
             images.append(image)
         if args.check:
             print("Check only. No images pulled, pins written or caches changed.")

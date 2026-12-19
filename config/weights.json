@@ -152,5 +152,14 @@
       "mtp_manifest": "weights/gufo-qwen4-35b-a3b-mtp.tsv",
       "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     }
+  },
+  "crucible": {
+    "mistral-5-nano": {
+      "label": "Mistral 5 Nano Preview (95B-A7B)",
+      "served_model": "mistral-5-nano",
+      "model": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+      "manifest": "crucible-files.tsv",
+      "context": 131072
+    }
   }
 }

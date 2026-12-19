@@ -23,6 +23,7 @@ ORIGINS = {f"http://{host}" for host in HOSTS}
 ENGINES = {
     "halogen": ("http://127.0.0.1:8731/health", 3),
     "gufo": ("http://127.0.0.1:8080/ready", 1),
+    "crucible": ("http://127.0.0.1:8790/health", 1),
 }
 COMPONENTS = ("prometheus", "exporter", "probe")
 # The NPU model set behind the "Halogen + NPU" button. bin/run.sh validates it.
@@ -38,13 +39,14 @@ for engine, entries in PROFILES.items():
     for verb in (("start", "start-npu") if engine == "halogen" else ("start",)):
         base = f"/engine/{engine}/{verb}"
         env = ["env", f"NPU_MODELS={NPU_MODELS}"] if verb == "start-npu" else ["env"]
+        default_vision = "VISION=on" if engine == "crucible" else "VISION=off"
         start = [RUN, engine, "start"]
-        ACTIONS[base] = (engine, "start", [*env, "VISION=off", *start])
+        ACTIONS[base] = (engine, "start", [*env, default_vision, *start])
         for name, entry in entries.items():
             args = [*start, "--weights", name]
             path = f"{base}/{name}"
-            ACTIONS[path] = (engine, "start", [*env, "VISION=off", *args])
-            for vision in (("off", "on") if entry.get("projector_manifest") else ("off",)):
+            ACTIONS[path] = (engine, "start", [*env, default_vision, *args])
+            for vision in (("off", "on") if engine == "crucible" or entry.get("projector_manifest") else ("off",)):
                 ACTIONS[f"{path}/{vision}"] = (engine, "start", [*env, f"VISION={vision}", *args])
 ACTION_TIMEOUT = 180
 

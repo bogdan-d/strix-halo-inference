@@ -37,7 +37,7 @@ def profiles(engine: str) -> dict:
             raise ValueError(f'Draft heads require a Gufo profile with a single drafting method: {name}')
         if entry.get('mtp_manifest') and heads != ['dflash']:
             raise ValueError(f'Optional MTP requires a Gufo DFlash2 profile: {name}')
-        if 'served_model' in entry and (engine not in ('halogen', 'gufo') or not isinstance(entry['served_model'], str)
+        if 'served_model' in entry and (not isinstance(entry['served_model'], str)
                                         or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', entry['served_model'])):
             raise ValueError(f'Invalid served model ID for {engine}/{name}')
         # A Halogen adapter profile names the adapter Pi should select: SERVED_MODEL:ADAPTER.
@@ -105,8 +105,9 @@ def dashboard_profiles(engine: str, entries: dict) -> list[dict]:
     result = []
     for name, entry in entries.items():
         manifest = entry.get('projector_manifest')
-        result.append({'id': name, 'label': entry['label'], 'available': available(entry),
-                       'vision_available': bool(manifest and manifest_available(manifest)),
+        installed = available(entry)
+        result.append({'id': name, 'label': entry['label'], 'available': installed,
+                       'vision_available': installed if engine == 'crucible' else bool(manifest and manifest_available(manifest)),
                        'vision_download': f'bin/models.sh download {engine} {name} --projector' if manifest else None})
     return result
 
@@ -124,7 +125,7 @@ if __name__ == '__main__':
             # One field per line: Bash reads this without evaluating configuration as shell code.
             if action == 'launch':
                 projector = ''
-                if args[1:2] == ['on']:
+                if args[1:2] == ['on'] and engine != 'crucible':
                     if not entry.get('projector_manifest'):
                         raise ValueError(f'VISION=on is unqualified for {engine}/{args[0]}. Use VISION=off.')
                     projector = single_file(entry['projector_manifest'])

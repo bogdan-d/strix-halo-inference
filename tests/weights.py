@@ -23,20 +23,34 @@ with tempfile.TemporaryDirectory() as directory:
     shutil.copy(ROOT / 'config/pins.env', root / 'config/pins.env')
     entry = {'label': 'Fixture', 'model': 'trial/weights.gguf', 'dflash': 'trial/draft.gguf', 'manifest': 'trial.tsv',
              'projector_manifest': 'projector.tsv', 'mtp_manifest': 'mtp.tsv'}
-    (root / 'config/weights.json').write_text(json.dumps({'gufo': {'trial': entry}}))
+    nano = {'model': 'trial/weights.gguf', 'manifest': 'trial.tsv'}
+    (root / 'config/weights.json').write_text(json.dumps({'gufo': {'trial': entry}, 'crucible': {'mistral-5-nano': nano}}))
     digest = hashlib.sha256(b'weights').hexdigest()
     (root / 'config/trial.tsv').write_text(f'{digest}\t7\ttrial/weights.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     (root / 'config/projector.tsv').write_text(f'{digest}\t7\ttrial/vision/mmproj-BF16.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     (root / 'config/mtp.tsv').write_text(f'{digest}\t7\ttrial/mtp.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     curl = root / 'commands/curl'
     curl.write_text('''#!/usr/bin/env python3
-import sys
+import os, sys
 from pathlib import Path
+assert 'HF_TOKEN' not in os.environ
+assert not any(arg.startswith(('--header', '-H')) for arg in sys.argv)
 assert sys.argv[-1] == 'https://huggingface.co/publisher/repo/resolve/' + 'a'*40 + '/quant/source.gguf', sys.argv
 Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
 ''')
     curl.chmod(0o755)
     env = dict(os.environ, MODELS_DIR=str(root / 'models'), PATH=f"{root / 'commands'}:{os.environ['PATH']}")
+    env.pop('HF_TOKEN', None)
+    for source in ('exported', 'dotenv'):
+        download_env = dict(env, MODELS_DIR=str(root / source))
+        if source == 'exported':
+            download_env['HF_TOKEN'] = 'dummy-exported'
+        else:
+            (root / '.env').write_text('HF_TOKEN=dummy-dotenv\n')
+        subprocess.run([str(root / 'bin/models.sh'), 'download', 'crucible'], env=download_env, check=True)
+        assert (root / source / 'trial/weights.gguf').read_bytes() == b'weights'
+    (root / '.env').unlink()
+
     def run(action, *options):
         return subprocess.run([str(root / 'bin/models.sh'), action, 'gufo', 'trial', *options], env=env, capture_output=True, text=True)
     assert run('check').returncode != 0
@@ -65,6 +79,21 @@ Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
     assert result.returncode == 2 and 'Invalid manifest row' in result.stderr, result
     # Installed profiles need only their text files. Use sparse stand-ins at the real manifest paths.
     catalog = json.loads((ROOT / 'config/weights.json').read_text())
+    nano = catalog['crucible']['mistral-5-nano']
+    rows = (ROOT / 'config' / nano['manifest']).read_text().splitlines()
+    assert len(rows) == 8
+    for row in rows:
+        digest, size, filename, repo, revision, source = row.split('\t')
+        assert len(digest) == 64 and len(revision) == 40 and repo == nano['model']
+        assert filename == f'{repo}/{source}'
+        target = root / 'models' / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open('wb') as output:
+            output.truncate(int(size))
+    subprocess.run([str(ROOT / 'bin/models.sh'), 'check', 'crucible'], env=env, check=True, capture_output=True)
+    data = subprocess.check_output(['python3', str(ROOT / 'bin/weights.py'), 'crucible', 'dashboard'], env=env)
+    profile, = json.loads(data)
+    assert profile['available'] and profile['vision_available'] and profile['vision_download'] is None
     engine = 'halogen'
     for name, profile in catalog[engine].items():
         for row in (ROOT / 'config' / profile['manifest']).read_text().splitlines():

@@ -12,17 +12,19 @@ if [[ "${!#}" == --projector || "${!#}" == --mtp ]]; then
   set -- "${@:1:$#-1}"
 fi
 [[ $# -ge 2 && $# -le 3 ]] || { echo "Usage: bin/models.sh download|verify|check ENGINE [PROFILE] [--projector|--mtp]" >&2; exit 2; }
-PROFILE="${3:-default}"
+DEFAULT_PROFILE=default
+[[ "$2" != crucible ]] || DEFAULT_PROFILE=mistral-5-nano
+PROFILE="${3:-$DEFAULT_PROFILE}"
 ACTION="${1:-}"
 ENGINE="${2:-}"
-case "$ACTION" in download|verify|check) ;; *) echo 'Usage: bin/models.sh download|verify|check halogen|gufo|npu' >&2; exit 2 ;; esac
+case "$ACTION" in download|verify|check) ;; *) echo 'Usage: bin/models.sh download|verify|check halogen|gufo|crucible|npu' >&2; exit 2 ;; esac
 case "$ENGINE" in
   halogen) REPO="$HALOGEN_REPO"; REVISION="$HALOGEN_REVISION" ;;
-  # Gufo manifests name each file's repository and revision.
-  gufo) REPO=; REVISION= ;;
+  # Gufo and Crucible manifests name each file's repository and revision.
+  gufo|crucible) REPO=; REVISION= ;;
   # NPU files come from one repository per model, named on each manifest line.
   npu) REPO=npu; REVISION= ;;
-  *) echo 'Choose halogen, gufo or npu.' >&2; exit 2 ;;
+  *) echo 'Choose halogen, gufo, crucible or npu.' >&2; exit 2 ;;
 esac
 MODELS_DIR="${MODELS_DIR:-/home/bogdan/models}"
 MANIFEST="$ROOT/config/$ENGINE-files.tsv"
@@ -39,7 +41,7 @@ else
 fi
 [[ -s "$MANIFEST" ]] || { echo "Missing or empty manifest: $MANIFEST. Provision this profile first." >&2; exit 1; }
 # Optional Hugging Face token for gated repositories and higher rate limits: HF_TOKEN from the environment, else from the ignored .env.
-if [[ "$COMPONENT" != manifest ]]; then
+if [[ "$ENGINE" == crucible || "$COMPONENT" != manifest ]]; then
   unset HF_TOKEN
 elif [[ "$ACTION" == download && -z "${HF_TOKEN:-}" && -f "$ROOT/.env" ]]; then
   HF_TOKEN="$(sed -n -E "s/^HF_TOKEN=[\"']?([^\"'[:space:]]*)[\"']?[[:space:]]*$/\1/p" "$ROOT/.env" | tail -n 1)"

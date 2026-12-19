@@ -1,8 +1,12 @@
 # Models each engine supports
 
-Both engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
+Halogen and Gufo serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
 
-Abliterated Flash-Next builds for each engine, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
+Abliterated Flash-Next builds for Halogen and Gufo, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
+
+## Crucible 0.49.0
+
+The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. It accepts text and still images and generates text. Our single stream uses 131,072 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval beyond 32K.
 
 ## Halogen 0.23.8
 

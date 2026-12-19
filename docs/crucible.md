@@ -1,0 +1,52 @@
+# Crucible and Mistral 5 Nano
+
+[Crucible v0.49.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.49.0) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. This launcher provisions one model on Crucible.
+
+## Run
+
+Stop any running engine first. Use the same commands from the repository root for a new installation or a previously downloaded checkpoint. For existing files, `verify` alone checks the hashes.
+
+```bash
+bin/run.sh crucible pull
+bin/run.sh crucible diagnose
+bin/models.sh download crucible
+bin/run.sh crucible start --weights mistral-5-nano --wait
+bin/run.sh crucible status
+bin/run.sh crucible smoke
+python3 tests/live.py crucible
+bin/run.sh crucible logs
+bin/run.sh crucible stop
+```
+
+The [manifest](../config/crucible-files.tsv) pins eight files including LICENSE.md, 63,329,287,345 bytes in total. Keep them together under `/home/bogdan/models/mistralai/NemoChonk-Nano-95B-A7B-Preview`. The loader needs the directory, including its index, parameters and Tekken tokenizer. There is no separate projector or drafter to download.
+
+Use `http://127.0.0.1:8790/v1` and model ID `mistral-5-nano` for Chat Completions. Send inline base64 image data URLs. Discovery at `/v1/models` reports `capabilities.vision`. For text only, use `VISION=off bin/run.sh crucible start --wait`. The model ID stays the same. [Pi](pi.md#start-coding-with-crucible) follows the selected mode and context. Leave room for reasoning even at low effort. The smoke and live checks use 1,024 completion tokens for short answers.
+
+## Launch choices
+
+- `--streams 1 --ctx 131072 --fit off` requests one stream with a fixed capacity. The 128K trial retrieved a value from a 38,643-token input with the same peak GTT as the 32K trial. That is the largest configuration tested here. The checkpoint advertises 1,048,576 positions. Full-window prompts and concurrency remain untested. Use `CONTEXT=32768` for the smaller configuration.
+- `--vision` requires the embedded encoder. `--lookup 0` keeps prompt lookup off. The engine uses embedded MTP by default. To disable drafting on one request send `"spec": 0`. The launcher rejects `SPECULATIVE=off` and `SPECULATIVE=mtp` for this engine.
+- `--memory-reserve-gib 12` leaves headroom in admission planning. `--conversation-cache-mib 2048 --no-state-dir` keeps prompt reuse in RAM and avoids the SSD slowdown reported in [#168](https://github.com/jaedync/crucible-strix-halo/issues/168). The writable mount at `$CACHE_ROOT/crucible/mistral-5-nano` follows the usual cache layout. `bin/cache.sh crucible status` measures files only. Stop to discard in-memory state. Check `/v1/crucible/kv-pool` for spill and pool details.
+- `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
+- Readiness uses `/health`, status `ok`, one session and the requested context. The [dashboard](monitoring.md) has a health probe and shared host readings. `status` derives start-to-ready time from Podman timestamps and reports planned resident bytes before cache and reserve while startup lines are available. For observed memory use, read host GTT and RAM separately. Stop allows 130 seconds for graceful exit.
+
+## Local trials
+
+On 2026-12-19 we ran the same checkpoint on Crucible and [Gufo 0.43.0 with mistral5 0.3.0](https://github.com/gufo-extensions/mistral5/tree/81bd084651d4e40ad5c118a64ea1452be5c20797) sequentially on a Ryzen AI Max+ 395 with Radeon 8060S, 128 GiB RAM and 105.47 GiB GTT. Gufo used an isolated extension store for the trial. Both used balanced power, one stream, embedded vision and MTP, 2 GiB conversation cache and no disk state. Each launch passed the Samsung 990 PRO thermal check below 70 °C composite. The page cache stayed warm or partially warm.
+
+Ready includes launch and polling. Crucible reported a plan before cache and reserve, Gufo a device reading at load completion. Compare host-wide GTT across engines. Memory is in GiB unless marked. Drive temperatures are composite and sensor 2 in °C. Sampling every 200 ms may miss brief peaks.
+
+| Engine / context | Ready s | Startup report | GTT before / ready / peak / steady / stopped | Min MemAvailable | Swap before / peak / stopped | Drive at gate / peak |
+|---|---:|---|---|---:|---|---|
+| Crucible 32K | 17.39 | 58,207,657,152 B (54.21) | 0.46 / 55.56 / 55.56 / 55.56 / 0.45 | 64.19 | 0.38 / 0.59 / 0.50 | 50.85 / 58.85 → 53.85 / 73.85 |
+| Crucible 128K | 12.06 | 58,847,026,368 B (54.81) | 0.44 / 55.56 / 55.56 / 55.56 / 0.44 | 65.14 | 0.50 / 0.51 / 0.51 | 48.85 / 55.85 → 49.85 / 65.85 |
+| Gufo 32K | 14.18 | 59,963 MiB (58.56) | 0.44 / 59.00 / 59.01 / 59.01 / 0.45 | 59.78 | 0.50 / 0.50 / 0.50 | 46.85 / 54.85 → 49.85 / 68.85 |
+| Gufo 128K | 13.07 | 60,507 MiB (59.09) | 0.45 / 59.54 / 59.54 / 59.54 / 0.45 | 59.27 | 0.50 / 0.50 / 0.50 | 45.85 / 52.85 → 49.85 / 68.85 |
+
+At 32K both engines passed two-turn recall, named and streamed tool calls, cancellation during generation and a 17,024-token prefill, then fresh generation. Crucible returned idle within 0.614 s after the streamed disconnect and 1.532 s after the prefill disconnect. Both read `K73M` on a red-square and blue-circle card and `R48X` on a second card of the same dimensions with a green square and orange circle. The follow-up, reversed and repeated pairs, and one strict JSON schema answer all passed. Both servers recovered `TANGO-582` from the longer synthetic log at 128K.
+
+A single 2,442-token story prompt at temperature zero and low effort produced 66.58 tokens/s on Crucible and 38.28 on Gufo. Both used 255 reasoning tokens within a 256-token limit and produced no visible answer. Different cache hits, packing and draft policies limit the comparison. The [launcher check](engine-updates.md#december-19-crucible-0490) separately exercised vision and cancellation with 128K configured.
+
+## Updates
+
+Upstream released several versions per day in December. Check `bin/update.py --check` before updating. Review [release notes](https://github.com/jaedync/crucible-strix-halo/releases), particularly memory fitting, spill defaults and vision support. The updater resolves the stable image digest alongside the other engines. Retain the previous digest and version together for rollback. Repeat the checks above after restarting and verify a known image, disabled spill and memory release. No host tuning was needed despite the diagnostic recommending a higher GTT limit.

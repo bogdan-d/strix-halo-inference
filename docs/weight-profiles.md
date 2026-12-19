@@ -1,6 +1,6 @@
 # Weight profiles
 
-The CLI and dashboard share `config/weights.json`. Every engine has a `default`; other keys are explicit choices such as Gufo's `lora` and Halogen's `abliterated-r2`. Halogen's validated lower-memory `abliterated-ht43` profile shares r2's companion directory but has a separate prompt cache; see [trial results](engine-updates.md#november-15-ht43-abliterated-trial). Halogen r2 carries its own MTP head and reuses pinned stock n-gram, tokenizer and optional vision companions through reflink copies. A profile selects model files and their manifest, not arbitrary launch flags. All profiles of an engine use the same release image. Gufo profiles can select their served model ID, context limit and drafting method. Halogen derives the served model ID from the checkpoint, and its profile records that ID for clients.
+The CLI and dashboard share `config/weights.json`. Halogen and Gufo use `default` for ordinary starts. Other keys are explicit choices such as Gufo's `lora` and Halogen's `abliterated-r2`. Halogen's validated lower-memory `abliterated-ht43` profile shares r2's companion directory but has a separate prompt cache; see [trial results](engine-updates.md#november-15-ht43-abliterated-trial). Halogen r2 carries its own MTP head and reuses pinned stock n-gram, tokenizer and optional vision companions through reflink copies. A profile selects model files and their manifest, not arbitrary launch flags. All profiles of an engine use the same release image. Gufo profiles can select their served model ID, context limit and drafting method. Halogen derives the served model ID from the checkpoint, and its profile records that ID for clients.
 
 ```bash
 bin/run.sh gufo weights
@@ -12,6 +12,10 @@ bin/run.sh gufo start --weights lora --wait
 Stop the running engine before switching. `status` reports the actual weight path and profile label from the container. A profile's writable cache is `CACHE_ROOT/ENGINE/PROFILE`; model storage stays read-only at `/models`. Cache clearing removes all profiles' prompt state for the chosen engine, including older caches directly in the engine directory. Changing a profile's weights should use a new profile name if its engine cannot guarantee cache invalidation by weight identity.
 
 For Halogen, run `bin/models.sh download halogen PROFILE --projector` to provision image input. The profile defaults to `default`. Halogen’s two abliterated profiles share a tower in their checkpoint directory. Use `bin/models.sh verify halogen PROFILE --projector` to verify it. Installed-profile listings check the base manifest. A vision-enabled start also checks the optional files.
+
+## Crucible Mistral 5 Nano
+
+`mistral-5-nano` is the only Crucible profile, selected automatically when omitted. [Its manifest](../config/crucible-files.tsv) pins four safetensors shards, the index, parameters, Tekken tokenizer and license under `mistralai/NemoChonk-Nano-95B-A7B-Preview`. Run `bin/models.sh download crucible` once and `bin/run.sh crucible start --wait`. The 58.98 GiB checkpoint includes vision and MTP. Neither requires an optional manifest. `VISION=off` retains the same API ID. Prompt state is RAM-only. See [launch settings and limits](crucible.md).
 
 ## Halogen stock Qwen3.8 27B
 

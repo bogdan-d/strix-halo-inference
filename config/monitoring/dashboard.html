@@ -309,6 +309,22 @@ replaced by the panel's window, else by a window derived from the scrape interva
         {"title": "Confirmed device losses, since process start", "unit": "count", "gate": "scrape", "note": "Fatal context loss leads to process exit, which a scrape may miss. Zero is not proof of GPU health.",
          "series": [{"label": "", "expr": "gufo_device_lost_total{job='gufo'}"}]}
       ]
+    },
+    {
+      "name": "Crucible",
+      "job": "crucible",
+      "note": "Health probe only. CPU, GPU and memory above cover the whole host. Crucible exposes no native Prometheus token or cache counters.",
+      "gates": {"live": "and on(job, instance) (up{job='crucible'} == 1)"},
+      "status": [
+        {"title": "Model readiness", "unit": "flag", "note": "HTTP 200 and status ok from /health.",
+         "series": [{"label": "", "expr": "probe_success{job='crucible'}"}]}
+      ],
+      "tiles": [
+        {"title": "Health probe time", "unit": "seconds", "note": "Elapsed time for /health. Excludes generation.",
+         "series": [{"label": "", "expr": "probe_duration_seconds{job='crucible'}"}]}
+      ],
+      "charts": [],
+      "extras": []
     }
   ]
 }

@@ -1,5 +1,41 @@
 {
   "providers": {
+    "crucible": {
+      "baseUrl": "http://127.0.0.1:8790/v1",
+      "api": "openai-completions",
+      "apiKey": "local",
+      "models": [
+        {
+          "id": "mistral-5-nano",
+          "name": "Mistral 5 Nano Preview (Crucible)",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+          "contextWindow": 131072,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": null
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsUsageInStreaming": true,
+            "supportsLongCacheRetention": false,
+            "supportsStrictMode": false,
+            "supportsFinishReason": true,
+            "maxTokensField": "max_completion_tokens",
+            "thinkingFormat": "qwen"
+          }
+        }
+      ]
+    },
     "halogen": {
       "baseUrl": "http://127.0.0.1:8731/v1",
       "api": "openai-completions",
