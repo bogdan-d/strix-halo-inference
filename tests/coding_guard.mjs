@@ -1,6 +1,6 @@
 // Reject repaired/truncated calls before any tool runs, including sibling calls.
 import assert from "node:assert/strict";
-import guard from "./strixite_guard.ts";
+import guard from "./coding_guard.ts";
 
 const handlers = new Map();
 guard({ on: (name, handler) => handlers.set(name, handler) });

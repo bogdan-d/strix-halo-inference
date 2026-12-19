@@ -67,25 +67,10 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
         with patch.object(status, "command", return_value=logs), redirect_stdout(output):
             status.show_allocations("halogen", "strix-halo-halogen")
         assert f"79.2 GiB total; {weights}KV 4.1" in output.getvalue(), output.getvalue()
-    output = io.StringIO()
-    logs = "startup: memory: MemAvailable 29.4 GiB after loading (GPU buffers 79.3 GiB, n-gram row cache 3.0 GiB) less 4.1 GiB held"
-    with patch.object(status, "command", return_value=logs), redirect_stdout(output):
-        status.show_allocations("strixite", "strix-halo-strixite")
-    assert "79.3 GiB of GPU buffers; n-gram row cache 3.0 GiB" in output.getvalue(), output.getvalue()
     result, output = check("gufo", {"status": "loading"})
     assert result == 1 and "not ready" in output
     result, output = check("gufo", error=URLError("unreachable"))
     assert result == 1 and "Readiness: unavailable" in output
-    container["Config"]["Cmd"] = ["--capacity", "65536", "--mtp", "off", "--rope-yarn-factor", "1",
-                                  "--prompt-cache-gib", "16", "--prompt-cache-ram-margin-gib", "8",
-                                  "--think-nudge", "off", "--low-memory", "fail"]
-    result, output = check("strixite", {"status": "ok", "context_length": 65536, "degraded": "cache reduced"})
-    assert result == 0 and "Configured context: 65536" in output and "262144" not in output, output
-    assert "Configured speculation: off" in output and "Configured YaRN factor: 1" in output
-    assert "Cache disk limit: 16 GiB" in output and "Cache RAM margin (not a reservation): 8 GiB" in output
-    assert "Degraded settings (health): cache reduced" in output
-    result, output = check("strixite", {"status": "error"})
-    assert result == 1 and "not ready" in output
     container["State"] = {"Status": "exited", "Running": False}
     result, output = check("gufo", error=AssertionError("Stopped engine must not be probed"))
     assert result == 1 and "engine not active" in output

@@ -102,12 +102,12 @@ else:
         assert result.returncode == 2, (args, result)
         assert not calls.exists(), f"Invalid arguments invoked Podman: {args}"
     assert "Engine comes first" in run("start", "halogen").stderr
-    for blocked in ("halogen", "gufo", "strixite"):
+    for blocked in ("halogen", "gufo"):
         result = run(blocked, "start", COMFY_ACTIVE="strix-halo-den-comfyui")
         assert result.returncode == 1 and "Stop ComfyUI in Den" in result.stderr, result
         assert not any(json.loads(line)[0] == "run" for line in calls.read_text().splitlines())
         calls.unlink()
-    for engine in ("halogen", "gufo", "strixite"):
+    for engine in ("halogen", "gufo"):
         result = run(engine, "pull")
         assert result.returncode == 0, result
         assert engine in calls.read_text(), calls.read_text()
@@ -135,44 +135,11 @@ else:
     assert result.returncode == 1 and "exited before readiness" in result.stderr, result
     assert not any(json.loads(line)[0] == "stop" for line in calls.read_text().splitlines())
 
-    calls.unlink()
-    result = run("strixite", "start", "--wait", UNRELATED_SECRET="never-forward")
-    assert result.returncode == 0 and "strixite ready at http://127.0.0.1:5300/v1" in result.stdout, result
-    assert "Pi default set to strixite/qwen3.8-flash-next in" in result.stdout
-    assert "Normal Pi tools are not sandboxed" in result.stdout
-    recorded = [json.loads(line) for line in calls.read_text().splitlines()]
-    launch = next(call for call in recorded if call[0] == "run")
-    for flag, value in (("--publish", "127.0.0.1:5300:5300"), ("--label", "io.strix-halo-inference.managed=true"),
-                        ("--capacity", "262144"), ("--rope-yarn-factor", "1"), ("--mtp", "on"),
-                        ("--think-nudge", "off"), ("--low-memory", "fail"), ("--prompt-cache-dir", "/cache"),
-                        ("--prompt-cache-gib", "16"), ("--prompt-cache-ram-margin-gib", "8"), ("--stop-timeout", "90"),
-                        ("--vision", "on"), ("--kv-cache", "q8"), ("--total-slots", "1")):
-        assert launch[launch.index(flag) + 1] == value, launch
-    assert "io.strix-halo-inference.vision=on" in launch
-    assert f"{env['MODELS_DIR']}:/models:ro" in launch
-    assert f"{env['CACHE_ROOT']}/strixite/default:/cache:rw" in launch
-    assert "STRIX_MODELS_DIR=/models/wemoh/Qwen3.8-Flash-Next-strixw" in launch
-    assert not any(arg in ("--privileged", "--security-opt", "--group-add", "--ipc=host") for arg in launch)
-    assert not any("never-forward" in arg for arg in launch)
-
-    calls.unlink()
-    result = run("strixite", "start", SPECULATIVE="off", CONTEXT="65536", VISION="off", CHECK_PROJECTOR=str(ROOT / "bin/models.sh"), KV8="off", SLOTS="2")
-    assert result.returncode == 0, result
-    launch = next(json.loads(line) for line in calls.read_text().splitlines() if json.loads(line)[0] == "run")
-    assert launch[launch.index("--mtp") + 1] == "off" and launch[launch.index("--capacity") + 1] == "65536"
-    assert "io.strix-halo-inference.vision=off" in launch
-    assert launch[launch.index("--vision") + 1] == "off" and launch[launch.index("--kv-cache") + 1] == "bf16"
-    assert launch[launch.index("--total-slots") + 1] == "2"
-    for slots in ("0", "9", "two"):
-        calls.unlink()
-        result = run("strixite", "start", SLOTS=slots)
-        assert result.returncode == 2 and "SLOTS must be 1..8" in result.stderr, result
     for setting in ("KV8", "VISION"):
         calls.unlink()
         result = run("halogen", "start", **{setting: "yes"})
         assert result.returncode == 2 and f"{setting} must be on or off" in result.stderr, result
-    for engine, active in (("strixite", "strix-halo-halogen"), ("strixite", "strix-halo-gufo"),
-                           ("halogen", "strix-halo-strixite"), ("gufo", "strix-halo-strixite")):
+    for engine, active in (("halogen", "strix-halo-gufo"), ("gufo", "strix-halo-halogen")):
         calls.unlink()
         result = run(engine, "start", ACTIVE=active)
         assert result.returncode == 1 and "Stop the active engine first" in result.stderr, result
@@ -180,23 +147,22 @@ else:
     calls.unlink()
     with open(temp / "cache/start.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        result = run("strixite", "start")
+        result = run("halogen", "start")
         assert result.returncode == 1 and "Another engine start" in result.stderr, result
     assert not any(json.loads(line)[0] == "run" for line in calls.read_text().splitlines())
     calls.unlink()
-    result = run("strixite", "start", CONTEXT="1024")
-    assert result.returncode == 2 and "4096..262144" in result.stderr, result
+    result = run("gufo", "start", CONTEXT="1023")
+    assert result.returncode == 2 and "1024..262144" in result.stderr, result
     assert not any(json.loads(line)[0] == "run" for line in calls.read_text().splitlines())
     calls.unlink()
-    for engine, seconds in (("halogen", "60"), ("gufo", "60"), ("strixite", "90")):
+    for engine in ("halogen", "gufo"):
         assert run(engine, "stop").returncode == 0
         assert [call for call in map(json.loads, calls.read_text().splitlines()) if call[0] == "stop"][-1] == \
-            ["stop", "--time", seconds, f"strix-halo-{engine}"]
-    result = run("strixite", "smoke")
+            ["stop", "--time", "60", f"strix-halo-{engine}"]
+    result = run("gufo", "smoke")
     assert result.returncode == 0, result
     payload = json.loads((temp / "payload").read_text())
-    assert payload["reasoning_effort"] == "none" and payload["max_tokens"] == 32
-    assert "presence_penalty" not in payload and "chat_template_kwargs" not in payload
+    assert payload["chat_template_kwargs"] == {"enable_thinking": False} and payload["max_tokens"] == 32
 
     def recorded():
         return [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
@@ -204,8 +170,11 @@ else:
     # Without NPU_MODELS, Halogen gets no NPU settings and the clock is left alone.
     calls.unlink()
     (temp / "models-calls").unlink()
-    assert run("halogen", "start").returncode == 0
+    assert run("halogen", "start", UNRELATED_SECRET="never-forward").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
+    assert launch[launch.index("--publish") + 1] == "127.0.0.1:8731:8731", launch
+    assert "io.strix-halo-inference.managed=true" in launch
+    assert not any("UNRELATED_SECRET" in arg or "never-forward" in arg or arg == "--env-host" for arg in launch)
     assert "--security-opt" not in launch
     assert not any("NPU" in arg or "xrt" in arg for arg in launch), launch
     assert "HALOGEN_KV8=1" in launch
@@ -222,11 +191,9 @@ else:
     assert "HALOGEN_VISION_TOWER=/models/peonist-ai/halogen-qwen3.8-flash-next/qwen38-flash-next-vision.hgn" in launch
     calls.unlink()
     # Exercise the real vision preflight against an empty model store, with Podman still stubbed.
-    for args, vision, selection in ((["halogen", "start", "--weights", "abliterated-r2"], "on", "halogen abliterated-r2"),
-                                    (["strixite", "start"], "", "strixite")):
-        result = run(*args, VISION=vision, CHECK_PROJECTOR=str(ROOT / "bin/models.sh"))
-        assert result.returncode != 0 and f"download {selection} --projector" in result.stderr, result
-        assert "VISION=off" in result.stderr and not any(call[0] == "run" for call in recorded())
+    result = run("halogen", "start", "--weights", "abliterated-r2", VISION="on", CHECK_PROJECTOR=str(ROOT / "bin/models.sh"))
+    assert result.returncode != 0 and "download halogen abliterated-r2 --projector" in result.stderr, result
+    assert "VISION=off" in result.stderr and not any(call[0] == "run" for call in recorded())
     for profile, family in (("default", "Flash-Next"), ("lora", "Flash-Next"), ("27b-heretic", "27B")):
         result = run("gufo", "start", "--weights", profile, VISION="on", CONTEXT="")
         assert result.returncode == 0, result
@@ -263,13 +230,13 @@ else:
     assert launch[launch.index("--dflash-model") + 1] == "/models/incoai/Qwen3.8-Flash-Next-DFlash2-GGUF/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf"
     # Named profiles choose the model, companion and cache together; they cannot inject CLI arguments.
     catalog = json.loads((temp / "config/weights.json").read_text())
-    for engine in ("halogen", "gufo", "strixite"):
-        catalog[engine]["trial"] = {"label": "Trial", "model": "trial/checkpoint.hgn" if engine == "halogen" else "trial/weights.gguf" if engine == "gufo" else "trial/strixw",
+    for engine in ("halogen", "gufo"):
+        catalog[engine]["trial"] = {"label": "Trial", "model": "trial/checkpoint.hgn" if engine == "halogen" else "trial/weights.gguf",
                                     "mtp": "trial/mtp.gguf", "manifest": "trial.tsv"}
     (temp / "config/weights.json").write_text(json.dumps(catalog))
     result = run("gufo", "start", "--weights", "trial", VISION="on")
     assert result.returncode != 0 and "unqualified" in result.stderr, result
-    for engine in ("halogen", "gufo", "strixite"):
+    for engine in ("halogen", "gufo"):
         calls.unlink(missing_ok=True)
         result = run(engine, "start", "--weights", "trial", "--wait", VISION="off")
         assert result.returncode == 0, result
@@ -280,11 +247,9 @@ else:
         if engine == "halogen":
             assert "HALOGEN_CHECKPOINT=/models/trial/checkpoint.hgn" in launch
             assert "HALOGEN_TOKENIZER=/models/trial/tokenizer" in launch
-        elif engine == "gufo":
+        else:
             assert launch[launch.index("--model") + 1] == "/models/trial/weights.gguf"
             assert launch[launch.index("--mtp-model") + 1] == "/models/trial/mtp.gguf"
-        else:
-            assert "STRIX_MODELS_DIR=/models/trial/strixw" in launch
     assert run("gufo", "start", WEIGHTS="trial").returncode == 0
     # IQ profiles require an installed module for this exact image; ordinary profiles never mount it.
     calls.unlink()
@@ -377,7 +342,7 @@ else:
         assert launch[launch.index("--mtp-model") + 1] == "/models/unsloth/Qwen4-35B-A3B-GGUF/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf"
         assert "--mmproj" in launch and f"check gufo {profile} --mtp" in (temp / "models-calls").read_text().splitlines()
         calls.unlink()
-    for engine in ("halogen", "gufo", "strixite"):
+    for engine in ("halogen", "gufo"):
         result = run(engine, "start", SPECULATIVE="mtp")
         assert result.returncode and "SPECULATIVE=mtp requires" in result.stderr, result
         assert not any(call[0] == "run" for call in recorded())

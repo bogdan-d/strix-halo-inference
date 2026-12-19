@@ -15,7 +15,7 @@ use std::{
 use tauri::{ipc::Channel, Webview};
 use tokio::{io::AsyncReadExt, process::Command, sync::oneshot, time::timeout};
 
-const ENGINES: [&str; 3] = ["halogen", "gufo", "strixite"];
+const ENGINES: [&str; 2] = ["halogen", "gufo"];
 const COMPONENTS: [&str; 3] = ["prometheus", "exporter", "probe"];
 pub struct Backend {
     pub root: PathBuf,
@@ -170,14 +170,12 @@ async fn run(mut cmd: Command, seconds: u64) -> Result<CommandResult, String> {
 pub enum Engine {
     Halogen,
     Gufo,
-    Strixite,
 }
 impl Engine {
     fn name(&self) -> &'static str {
         match self {
             Self::Halogen => "halogen",
             Self::Gufo => "gufo",
-            Self::Strixite => "strixite",
         }
     }
 }
@@ -325,7 +323,7 @@ pub async fn dashboard_action(
             .iter()
             .find(|entry| entry["id"] == *profile && entry["available"] == true)
             .ok_or("Unknown or unavailable weight profile; refresh the selection")?;
-        let enabled = vision.unwrap_or(matches!(engine, Engine::Strixite));
+        let enabled = vision.unwrap_or(false);
         if enabled && entry["vision_available"] != true {
             return Err(format!(
                 "Vision unavailable for {profile}. {}",
@@ -407,7 +405,7 @@ async fn details(backend: &Backend) -> Result<Value, String> {
 fn state_from(
     containers: &Value,
     busy: &BTreeMap<String, String>,
-    ready: &[bool; 3],
+    ready: &[bool; ENGINES.len()],
 ) -> Result<Value, String> {
     let list = containers.as_array().ok_or("Invalid Podman response")?;
     let named = |name: &str| {
@@ -467,12 +465,11 @@ pub async fn dashboard_state(
         return Err(result.text);
     }
     let containers: Value = serde_json::from_str(&result.text).map_err(|e| e.to_string())?;
-    let mut ready = [false; 3];
+    let mut ready = [false; ENGINES.len()];
     // Halogen's /health waits for an engine PONG, which can take over a second at idle.
     for (i, (url, seconds)) in [
         ("http://127.0.0.1:8731/health", 3),
         ("http://127.0.0.1:8080/ready", 1),
-        ("http://127.0.0.1:5300/health", 1),
     ]
     .into_iter()
     .enumerate()
@@ -644,7 +641,7 @@ mod tests {
     #[test]
     fn external_state_and_partial_monitoring() {
         let c = json!([{"Names":["strix-halo-gufo"],"State":"running","StartedAt":42,"Labels":{"io.strix-halo-inference.weights":"iq4-xs","io.strix-halo-inference.vision":"on","io.strix-halo-inference.pi-model":"qwen3.8-flash-next-vision"}},{"Names":["strix-halo-monitor-exporter"],"State":"running"}]);
-        let state = state_from(&c, &BTreeMap::new(), &[false, true, false]).unwrap();
+        let state = state_from(&c, &BTreeMap::new(), &[false, true]).unwrap();
         assert_eq!(state["engines"]["gufo"]["state"], "ready");
         assert_eq!(state["engines"]["gufo"]["weights"], "iq4-xs");
         assert_eq!(state["engines"]["gufo"]["vision"], "on");

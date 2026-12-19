@@ -14,8 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ENGINES = (("halogen", "HALOGEN", "peonist-ai/halogen-flash-server"),
-           ("gufo", "GUFO", "gufo-org/gufo"),
-           ("strixite", "STRIXITE", "shawnshekari/strixite"))
+           ("gufo", "GUFO", "gufo-org/gufo"))
 
 STABLE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+")
 
@@ -137,8 +136,8 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(prog="bin/update.py", description=__doc__)
     parser.add_argument("--check", action="store_true", help="Inspect only, without pulling images or writing files")
-    parser.add_argument("--pull", action="store_true", help="Pull all three resolved images even when their pins are unchanged")
-    parser.add_argument("--fresh-cache", action="store_true", help="Archive all three engine prompt caches. Engines must be stopped")
+    parser.add_argument("--pull", action="store_true", help="Pull both resolved images even when their pins are unchanged")
+    parser.add_argument("--fresh-cache", action="store_true", help="Archive both engine prompt caches. Engines must be stopped")
     args = parser.parse_args()
     if args.check and (args.pull or args.fresh_cache):
         parser.error("--check cannot be combined with --pull or --fresh-cache")

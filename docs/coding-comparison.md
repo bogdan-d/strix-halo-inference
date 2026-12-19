@@ -1,8 +1,10 @@
 # Sandboxed three-engine coding comparison
 
+Strixite was removed on 2026-12-19. Its results below describe the earlier setup.
+
 All 36 matched coding trials passed on October 11, 2026 after the six-run sandboxed smoke gate passed. Halogen 0.17.5, Gufo 0.11.0 and Strixite 0.2.3 each completed the same two tasks at off, medium and xhigh, with two repeats per condition. Every run passed the original independent acceptance checks, preserved the check file, completed normally and passed the strict streamed-JSON guard. No live Pi configuration or normal engine cache was changed. Each engine stopped and released memory before the next started.
 
-Halogen had the lowest mean task time at every effort level. Strixite was close to Halogen with thinking off, between Halogen and Gufo at medium, and close to Gufo at xhigh. These short tasks support retaining Strixite as a working third-engine candidate, not replacing Halogen or claiming general superiority. Two repeats per task do not establish a reliable speed ranking or equal coding quality. Native-256K allocation was configured, but these prompts were short.
+Halogen had the lowest mean task time at every effort level. Strixite was close to Halogen with thinking off, between Halogen and Gufo at medium, and close to Gufo at xhigh. Two repeats per task do not establish a reliable speed ranking or equal coding quality. Native-256K allocation was configured, but these prompts were short.
 
 ## Matched results
 
@@ -32,26 +34,26 @@ Approximately one-second samples cover startup, all 12 trials per engine and shu
 | Gufo | 633 | 28.78 GiB | 89.57 GiB | 762.80 MiB |
 | Strixite | 528 | 19.13 GiB | 85.68 GiB | 591.79 MiB |
 
-These are separate host accounting views, not engine footprint rankings. In particular, Halogen's pinned host-weight allocation is not fully represented by kernel GTT or MemAvailable. Strixite's lower observed available-memory floor developed during multiple short conversations with retained caches, so short-prompt success does not establish near-capacity headroom. Disk restoration after restart, deep cache states and deep-prefill cancellation were not exercised. Validate those and progressively longer context before unrestricted project use or persistent services.
+These are separate host accounting views, not engine footprint rankings. In particular, Halogen's pinned host-weight allocation is not fully represented by kernel GTT or MemAvailable. Strixite's lower observed available-memory floor developed during multiple short conversations with retained caches, so short-prompt success does not establish near-capacity headroom. Disk restoration after restart, deep cache states and deep-prefill cancellation were not exercised.
 
-## Repeat
+## Run the comparison with Halogen and Gufo
 
 Stop managed inference engines first. Use the existing pinned images and verified weights, Pi, Node, Bubblewrap and Homebrew installation. No downloads or installation are performed.
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python tests/pi_sandbox.py
 PYTHONDONTWRITEBYTECODE=1 python tests/thinking.py --self-check
-node tests/strixite_guard.mjs
+node tests/coding_guard.mjs
 mkdir -p results
 PYTHONDONTWRITEBYTECODE=1 python tests/coding.py --smoke > results/coding-smoke.jsonl
 PYTHONDONTWRITEBYTECODE=1 python tests/coding.py --repeats 2 > results/coding-comparison.jsonl
 ```
 
-Run the matrix only after the smoke command succeeds. Smoke runs one task at off and medium for each engine. The full matrix runs both public tasks at off, medium and xhigh, with two repeats per condition, for 36 trials. The second repeat reverses effort order. Halogen runs before Gufo, then Strixite, never concurrently. Individual Pi invocations have a ten-minute limit. A failed matrix task is recorded without discarding later observations; inspect each record's `passed` field rather than treating process completion as universal correctness.
+Run the matrix only after the smoke command succeeds. Smoke runs one task at off and medium for each engine. The full matrix runs both public tasks at off, medium and xhigh, with two repeats per condition, for 24 trials. The second repeat reverses effort order. Halogen runs first and stops before Gufo starts. Individual Pi invocations have a ten-minute limit. A failed matrix task is recorded without discarding later observations; inspect each record's `passed` field rather than treating process completion as universal correctness.
 
-The runner reuses the [fixed coding tasks](../tests/thinking_tasks.py) and [Pi event accounting and independent checks](../tests/thinking.py). Both Pi and acceptance code run inside the [shared sandbox](../tests/pi_sandbox.py). Only the current synthetic workspace is a writable host mount. Settings and the [strict argument guard](../tests/strixite_guard.ts) are read-only, with ephemeral runtime state and no live credentials, repositories, models, engine caches or GPU devices exposed to tools. Networking is shared for localhost inference, not isolated. The guard is enabled equally on all engines. No live provider or extension is installed.
+The runner reuses the [fixed coding tasks](../tests/thinking_tasks.py) and [Pi event accounting and independent checks](../tests/thinking.py). Both Pi and acceptance code run inside the [shared sandbox](../tests/pi_sandbox.py). Only the current synthetic workspace is a writable host mount. Settings and the [strict argument guard](../tests/coding_guard.ts) are read-only, with ephemeral runtime state and no live credentials, repositories, models, engine caches or GPU devices exposed to tools. Networking is shared for localhost inference, not isolated. The guard is enabled equally on all engines. No live provider or extension is installed.
 
-All engines allocate native 262144 context with MTP on. Strixite additionally sets YaRN factor 1 and thinking nudge off through its existing launcher. Sampling is identical across engines at each effort: off uses temperature 0.7, top-p 0.8 and presence penalty 0; medium and xhigh use temperature 1, top-p 0.95 and neutral penalties. Top-k is 20, min-p is 0 and repetition penalty is 1. Preserved thinking remains enabled, and the completion cap is 16384. Zero presence penalty intentionally differs from the normal Halogen/Gufo off profile's 1.5 because Strixite rejects nonzero penalties. Retries are disabled. No fixed seed is imposed.
+Both engines allocate 262144 tokens with speculation enabled. Halogen uses MTP and Gufo defaults to DFlash2. Sampling is identical across engines at each effort: off uses temperature 0.7, top-p 0.8 and presence penalty 0; medium and xhigh use temperature 1, top-p 0.95 and neutral penalties. Top-k is 20, min-p is 0 and repetition penalty is 1. Preserved thinking remains enabled, and the current completion cap is 32768. The original runs used 16384. The comparison keeps the original off-profile presence penalty of zero for consistency with the measurements. Retries are disabled. No fixed seed is imposed.
 
 Workspaces and separate per-engine disk caches are created on disk under ignored `results/coding-*`, not in tmpfs or normal engine caches. Each engine starts with an empty disk-cache directory, retains prompt state across its trials and stops before temporary files are removed. OS file caches are not flushed. Model-visible paths stay `/workspace`, allowing prefix reuse. This is not a cold-cache benchmark. Live Pi models and settings are checked for byte-for-byte preservation. If an engine cannot be stopped, mounted temporary state is retained with its path reported.
 

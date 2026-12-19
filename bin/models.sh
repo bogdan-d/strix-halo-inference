@@ -15,15 +15,14 @@ fi
 PROFILE="${3:-default}"
 ACTION="${1:-}"
 ENGINE="${2:-}"
-case "$ACTION" in download|verify|check) ;; *) echo 'Usage: bin/models.sh download|verify|check halogen|gufo|strixite|npu' >&2; exit 2 ;; esac
+case "$ACTION" in download|verify|check) ;; *) echo 'Usage: bin/models.sh download|verify|check halogen|gufo|npu' >&2; exit 2 ;; esac
 case "$ENGINE" in
   halogen) REPO="$HALOGEN_REPO"; REVISION="$HALOGEN_REVISION" ;;
   # Gufo manifests name each file's repository and revision.
   gufo) REPO=; REVISION= ;;
-  strixite) REPO="$STRIXITE_REPO"; REVISION="$STRIXITE_REVISION" ;;
   # NPU files come from one repository per model, named on each manifest line.
   npu) REPO=npu; REVISION= ;;
-  *) echo 'Choose halogen, gufo, strixite or npu.' >&2; exit 2 ;;
+  *) echo 'Choose halogen, gufo or npu.' >&2; exit 2 ;;
 esac
 MODELS_DIR="${MODELS_DIR:-/home/bogdan/models}"
 MANIFEST="$ROOT/config/$ENGINE-files.tsv"

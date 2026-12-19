@@ -176,7 +176,8 @@ def main() -> None:
             "filesystem_sandbox": "bubblewrap", "network": "host shared for localhost API",
             "context": 262144, "mtp": "on", "cache": "fresh disk directory per engine; retained across trials; OS file cache not flushed",
             "governor": Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").read_text().strip()}}), flush=True)
-        launch_env = dict(os.environ, CACHE_ROOT=str(base / "engine-cache"), CONTEXT="262144", SPECULATIVE="on", START_TIMEOUT="300")
+        launch_env = dict(os.environ, CACHE_ROOT=str(base / "engine-cache"), CONTEXT="262144",
+                          SPECULATIVE="on", START_TIMEOUT="300", PI_AGENT_DIRS="")
         for engine in ("halogen", "gufo"):
             cid = None
             try:

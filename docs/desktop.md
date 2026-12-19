@@ -20,7 +20,7 @@ Closing the window leaves engines and monitoring running. The app does not own t
 
 Engine and monitoring starts run their launcher under `systemd-run --user --scope --collect` as `strix-halo-<engine>-<launch ms>.scope` or `strix-halo-monitoring-<launch ms>.scope`. These units hold the long-lived conmon, pasta and `npu-exporter.py` processes the launchers leave behind, so they stay out of the app's own unit, which KDE stops with its control group at logout or on `systemctl --user stop`. A scope ends once its processes exit, after the engine or monitoring stops, whichever way it was stopped. Each start gets a new name, so a scope left behind by a timed-out start cannot block the retry. `systemctl --user status 'strix-halo-*'` lists them. The scopes still belong to the user manager: without lingering (`loginctl show-user $USER -p Linger`), it stops about ten seconds after the last session ends, taking engines and monitoring with it. If `systemctl --user` cannot reach a user manager, starts run directly as before. CLI launches are unchanged; stops and cache clears need no scope.
 
-Choose **Image input** on the engine card before clicking **Start** or Halogen’s **Start with NPU**. The checkbox defaults off for Halogen and Gufo and on for Strixite when its vision files are installed. A disabled checkbox with a download command means that the selected profile needs vision files. You can start it with text input while those files are missing. Once running, the card shows the configured vision mode and, for Gufo, the Pi model ID to select.
+Choose **Image input** on the engine card before clicking **Start** or Halogen’s **Start with NPU**. The checkbox defaults off for Halogen and Gufo. A disabled checkbox with a download command means that the selected profile needs vision files. You can start it with text input while those files are missing. Once running, the card shows the configured vision mode and, for Gufo, the Pi model ID to select.
 
 Click anywhere in the header metrics to toggle the two-minute graphs. The mode persists; history does not. Temperature is CPU / GPU. APU power includes CPU power. RAM* is kernel-accounted usage (`MemTotal - MemAvailable`); Halogen's pinned weights can still appear reclaimable, so this understates use while Halogen has them loaded. GTT overlaps RAM and is never added to it. These header readings work without monitoring; the historical dashboard charts require `bin/monitor.sh start`.
 
@@ -54,7 +54,6 @@ python3 tests/run.py
 python3 tests/monitor.py
 python3 tests/halogen_metrics.py
 python3 tests/gufo_metrics.py
-python3 tests/strixite_metrics.py
 ```
 
 The native IPC fixture uses independent storage and stub launchers, not real engines. With monitoring running and engines stopped, `tests/browser.py desktop-memory` measures charts, logs, a minimize request and an explicitly hidden window. The window check uses native GTK key events and six real restarts; its probe exists only in `--agent-debug` builds. Restore a normal release build afterward. The existing live engine tests require an already-ready engine and run short generation and cancellation checks; run one engine at a time and never interrupt a user workload.

@@ -24,7 +24,7 @@ Stopping Halogen makes its scrape show Down within the next failed two-second co
 
 ## Pinned weights and MemAvailable
 
-Halogen maps its 62.1 GiB of weights from the checkpoint file and pins them. The kernel still counts those pages as reclaimable file cache, so `MemAvailable`, `free` and the host section's MemAvailable reading overstate free memory by about that much while Halogen is loaded. Its startup log says so directly. Gufo and Strixite do not do this; their allocations lower `MemAvailable` normally.
+Halogen maps its 62.1 GiB of weights from the checkpoint file and pins them. The kernel still counts those pages as reclaimable file cache, so `MemAvailable`, `free` and the host section's MemAvailable reading overstate free memory by about that much while Halogen is loaded. Its startup log says so directly. Gufo allocations lower `MemAvailable` normally.
 
 Halogen exports no weight-memory metric, and the pin does not appear in the kernel's `Unevictable`, `Mlocked` or pinned-page counters. The Halogen section therefore shows two host-kernel readings, gated on the engine being up:
 

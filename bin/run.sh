@@ -5,15 +5,15 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/config/pins.env"
 
 usage() {
-  echo 'Usage: bin/run.sh halogen|gufo|strixite pull|diagnose|start|stop|logs|status|smoke|weights' >&2
-  echo '       bin/run.sh halogen|gufo|strixite logs --follow' >&2
-  echo '       bin/run.sh halogen|gufo|strixite start [--weights PROFILE] [--wait] (START_TIMEOUT=300 seconds)' >&2
+  echo 'Usage: bin/run.sh halogen|gufo pull|diagnose|start|stop|logs|status|smoke|weights' >&2
+  echo '       bin/run.sh halogen|gufo logs --follow' >&2
+  echo '       bin/run.sh halogen|gufo start [--weights PROFILE] [--wait] (START_TIMEOUT=300 seconds)' >&2
   exit 2
 }
 ENGINE="${1:-}"
 ACTION="${2:-}"
 case "$ENGINE" in
-  pull|diagnose|start|stop|logs|status|smoke|weights) echo "Engine comes first. Use: bin/run.sh halogen|gufo|strixite $ENGINE" >&2; usage ;;
+  pull|diagnose|start|stop|logs|status|smoke|weights) echo "Engine comes first. Use: bin/run.sh halogen|gufo $ENGINE" >&2; usage ;;
 esac
 FOLLOW=()
 WAIT=false
@@ -32,8 +32,7 @@ case "$ACTION" in pull|diagnose|start|stop|logs|status|smoke|weights) ;; *) usag
 case "$ENGINE" in
   halogen) IMAGE="$HALOGEN_IMAGE"; PORT=8731; HEALTH=/health ;;
   gufo) IMAGE="$GUFO_IMAGE"; PORT=8080; HEALTH=/ready ;;
-  strixite) IMAGE="$STRIXITE_IMAGE"; PORT=5300; HEALTH=/health ;;
-  *) echo 'Choose halogen, gufo or strixite.' >&2; usage ;;
+  *) echo 'Choose halogen or gufo.' >&2; usage ;;
 esac
 NAME="strix-halo-$ENGINE"
 MODELS_DIR="${MODELS_DIR:-/home/bogdan/models}"
@@ -50,10 +49,8 @@ case "$ACTION" in
   weights) exec python "$ROOT/bin/weights.py" "$ENGINE" list ;;
   pull) exec podman pull "$IMAGE" ;;
   stop)
-    STOP_TIMEOUT=60
-    [[ "$ENGINE" != strixite ]] || STOP_TIMEOUT=90
     STATUS=0
-    podman stop --time "$STOP_TIMEOUT" "$NAME" || STATUS=$?
+    podman stop --time 60 "$NAME" || STATUS=$?
     # Also clears a profile left by a crashed engine, but never while another engine still serves it.
     if [[ -z "$(podman ps --filter label=io.strix-halo-inference.managed=true --format '{{.Names}}')" ]]; then
       python "$ROOT/bin/pi_profile.py" restore || { echo 'Could not restore the Pi configuration.' >&2; STATUS=1; }
@@ -73,7 +70,7 @@ case "$ACTION" in
     # Inkling can emit reasoning tokens even at its lowest effort.
     SMOKE_TOKENS=32
     [[ "$MODEL" != inkling-2-mini && "$MODEL" != inkling-2-mini-vision ]] || SMOKE_TOKENS=512
-    PAYLOAD="$(python -c 'import json,sys; d={"model":sys.argv[1],"messages":[{"role":"user","content":"Reply with exactly: ready"}],"temperature":0,"max_tokens":int(sys.argv[3]),"stream":False}; d.update({"reasoning_effort":"none"} if sys.argv[2]=="strixite" else {"chat_template_kwargs":{"enable_thinking":False}}); print(json.dumps(d))' "$MODEL" "$ENGINE" "$SMOKE_TOKENS")"
+    PAYLOAD="$(python -c 'import json,sys; d={"model":sys.argv[1],"messages":[{"role":"user","content":"Reply with exactly: ready"}],"temperature":0,"max_tokens":int(sys.argv[2]),"stream":False,"chat_template_kwargs":{"enable_thinking":False}}; print(json.dumps(d))' "$MODEL" "$SMOKE_TOKENS")"
     RESPONSE="$(curl --fail --silent --show-error --max-time 180 "$BASE/v1/chat/completions" -H 'Content-Type: application/json' --data "$PAYLOAD")"
     printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["choices"][0]["message"].get("content"), d; print(json.dumps(d,indent=2))'
     exit ;;
@@ -92,17 +89,10 @@ if [[ "$ACTION" == diagnose ]]; then
   if [[ "$ENGINE" == gufo ]]; then
     exec podman run --rm --network none "${GPU[@]}" "$IMAGE" gufo diagnose
   fi
-  if [[ "$ENGINE" == strixite ]]; then
-    # The release has no GPU diagnostic command. Help exits before model allocation.
-    exec podman run --rm --network none "${GPU[@]}" "$IMAGE" --help
-  fi
   exec podman run --rm --network none "${GPU[@]}" --entrypoint /bin/sh "$IMAGE" -c 'ulimit -l; rocminfo'
 fi
 
-# Strixite enables image input by default. Halogen and Gufo opt in.
-DEFAULT_VISION=off
-[[ "$ENGINE" != strixite ]] || DEFAULT_VISION=on
-VISION="${VISION:-$DEFAULT_VISION}"
+VISION="${VISION:-off}"
 case "$VISION" in on|off) ;; *) echo 'VISION must be on or off.' >&2; exit 2 ;; esac
 if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
   echo 'VISION=on requires a named Gufo weight profile with a matching projector. Unset GUFO_MODEL.' >&2
@@ -156,14 +146,10 @@ COMFY="$(podman ps --filter name=^strix-halo-den-comfyui$ --format '{{.Names}}')
 [[ -z "$COMFY" ]] || { echo "Stop ComfyUI in Den before starting inference: $COMFY" >&2; exit 1; }
 CONTEXT="${CONTEXT:-$MAX_CONTEXT}"
 MIN_CONTEXT=1024
-[[ "$ENGINE" != strixite ]] || MIN_CONTEXT=4096
 [[ "$CONTEXT" =~ ^[0-9]+$ && "$CONTEXT" -ge "$MIN_CONTEXT" && "$CONTEXT" -le "$MAX_CONTEXT" ]] || { echo "CONTEXT must be $MIN_CONTEXT..$MAX_CONTEXT." >&2; exit 2; }
-# 8-bit attention cache on Halogen and Strixite: about 0.6 of the 16-bit cache's memory. Gufo has no such setting.
+# 8-bit attention cache on Halogen: about 0.6 of the 16-bit cache's memory. Gufo has no such setting.
 KV8="${KV8:-on}"
 case "$KV8" in on|off) ;; *) echo 'KV8 must be on or off.' >&2; exit 2 ;; esac
-# Strixite conversations served at once. Each slot can grow to a full-capacity K/V state.
-SLOTS="${SLOTS:-1}"
-[[ "$SLOTS" =~ ^[1-8]$ ]] || { echo 'SLOTS must be 1..8.' >&2; exit 2; }
 # Gufo trial model: the first shard of another GGUF under the models directory, served instead of the pinned
 # file. Trial files are outside bin/models.sh's manifests; the default profile's drafter stays the pinned one.
 if [[ "$ENGINE" == gufo && -n "${GUFO_MODEL:-}" ]]; then
@@ -204,7 +190,7 @@ if [[ "$ENGINE" == halogen ]]; then
   [[ "$KV8" == off ]] || ARGS+=(--env HALOGEN_KV8=1)
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
-elif [[ "$ENGINE" == gufo ]]; then
+else
   DEFAULT_SECCOMP="$(podman info --format '{{.Host.Security.SECCOMPProfilePath}}')"
   SECCOMP="$CACHE_ROOT/gufo-seccomp.json"
   python "$ROOT/bin/gufo-seccomp.py" "$DEFAULT_SECCOMP" "$SECCOMP"
@@ -230,13 +216,6 @@ elif [[ "$ENGINE" == gufo ]]; then
     ARGS+=(--speculative mtp --mtp-model "/models/${WEIGHT_PATHS[1]}")
   fi
   [[ -z "$ADAPTER" ]] || ARGS+=(--lora "/models/$ADAPTER")
-else
-  ARGS+=(--stop-timeout 90 --env "STRIX_MODELS_DIR=/models/${WEIGHT_PATHS[0]}" "$IMAGE"
-    --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL"
-    --capacity "$CONTEXT" --rope-yarn-factor 1 --mtp "$SPECULATIVE"
-    --prompt-cache-dir /cache --prompt-cache-gib 16 --prompt-cache-ram-margin-gib 8
-    --low-memory fail --think-nudge off --vision "$VISION" --total-slots "$SLOTS")
-  if [[ "$KV8" == on ]]; then ARGS+=(--kv-cache q8); else ARGS+=(--kv-cache bf16); fi
 fi
 if [[ -n "$NPU_MODELS" ]]; then
   sudo -n "$FABRIC_CLOCK" hold || { echo "Could not hold the GPU fabric clock. Install $FABRIC_CLOCK and its sudoers rule (README, NPU models)." >&2; exit 1; }
@@ -264,7 +243,6 @@ if [[ "$WAIT" == true ]]; then
     PROBE=$((REMAINING < 5 ? REMAINING : 5))
     if curl --fail --silent --max-time "$PROBE" "$BASE$HEALTH" >/dev/null; then
       echo "$ENGINE ready at $BASE/v1"
-      [[ "$ENGINE" != strixite ]] || echo 'Normal Pi tools are not sandboxed. See docs/strixite.md for the guarded coding-test boundary.'
       exit
     fi
     sleep 1

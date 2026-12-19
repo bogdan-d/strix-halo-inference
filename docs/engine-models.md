@@ -1,6 +1,6 @@
 # Models each engine supports
 
-All three engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
+Both engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
 
 Abliterated Flash-Next builds for each engine, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
 
@@ -77,7 +77,3 @@ Gufo identified single images and their order on this host on November 24, 2026.
 | MiniMax H3 FL2VA | `MiniMaxAI/MiniMax-H3` safetensors | Text to video with sound, as MP4 | No |
 
 Gufo's NPU modes load XRT on first use from `/dev/accel/accel0`, which the launcher already passes to every engine; only `serve llm` is wired up here. Upstream recommends keeping the NPU out of runtime suspend and warns that heavy GPU and NPU work at once can hang some Strix Halo hosts ([amd/xdna-driver#1605](https://github.com/amd/xdna-driver/issues/1605)). [Install notes](https://github.com/gufo-org/gufo/blob/v0.35.0/docs/install.md).
-
-## Strixite 0.7.1
-
-Strixite runs only Qwen3.8-Flash-Next, from its own `wemoh/Qwen3.8-Flash-Next-strixw` weights: the converted model, its n-gram table and an optional vision tower with preprocessor configuration, all provisioned here. Upstream plans no other models or platforms. [README](https://github.com/shawnshekari/strixite/blob/v0.7.1/README.md).

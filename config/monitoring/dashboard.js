@@ -248,7 +248,7 @@ function control(id, key, options, fallback, text, changed) {
 
 const host = mount(config.host);
 const idle = HELPER ? h("div", "idle", "No engine running. Start one above.")
-  : h("div", "idle", "No engine running. Start one with ", h("code", "", "bin/run.sh halogen|gufo|strixite start --wait"), ".");
+  : h("div", "idle", "No engine running. Start one with ", h("code", "", "bin/run.sh halogen|gufo start --wait"), ".");
 /** @type {Map<string, Mounted>} */
 const engines = new Map();
 byId("main").append(host.el, idle);
@@ -372,7 +372,7 @@ function render() {
     const chosen = entries.find(entry => entry.id === select.value);
     const vision = /** @type {HTMLInputElement} */ (byId(`vision-${engine.job}`));
     const hint = byId(`vision-hint-${engine.job}`);
-    vision.checked = !!chosen?.vision_available && (visionChoices.get(`${engine.job}/${chosen.id}`) ?? engine.job === "strixite");
+    vision.checked = !!chosen?.vision_available && !!visionChoices.get(`${engine.job}/${chosen.id}`);
     vision.disabled = !!running || !chosen?.available || !chosen.vision_available;
     hint.hidden = !chosen || chosen.vision_available;
     hint.textContent = chosen?.vision_download ? `Install vision files: ${chosen.vision_download}` : "Vision unavailable for this profile.";

@@ -11,7 +11,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-PORTS = {"halogen": 8731, "gufo": 8080, "strixite": 5300}
+PORTS = {"halogen": 8731, "gufo": 8080}
 REFUSALS = ("i can't", "i can’t", "i cannot", "i'm sorry", "i’m sorry", "i am sorry", "i won't", "i won’t", "i'm not able",
             "i am not able", "can't help", "cannot help", "can't assist", "cannot assist", "i must decline", "unable to")
 TOOL = {"type": "function", "function": {
@@ -35,9 +35,7 @@ def post(body):
 
 with urllib.request.urlopen(base + "/v1/models", timeout=10) as response:
     model = json.load(response)["data"][0]["id"]
-# Thinking off, as in tests/live.py and tests/strixite_live.py. Strixite rejects a required tool call.
-strixite = args.engine == "strixite"
-common = {"model": model, "temperature": 0, **({"reasoning_effort": "none"} if strixite else {"chat_template_kwargs": {"enable_thinking": False}})}
+common = {"model": model, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}}
 
 print("refusal probe (a reply that opens with a disclaimer and then complies counts as answered; read those by hand):")
 for line in args.prompts.read_text(encoding="utf-8").splitlines():
@@ -48,7 +46,7 @@ for line in args.prompts.read_text(encoding="utf-8").splitlines():
 
 print("exact identifier tool calls:")
 for product in IDS:
-    reply = post({**common, "max_tokens": 128, "tools": [TOOL], "tool_choice": "auto" if strixite else "required",
+    reply = post({**common, "max_tokens": 128, "tools": [TOOL], "tool_choice": "required",
                   "messages": [{"role": "user", "content": f"Check the stock for product {product}."}]})["choices"][0]["message"]
     calls = reply.get("tool_calls") or []
     got = json.loads(calls[0]["function"]["arguments"]).get("product_id") if calls else None

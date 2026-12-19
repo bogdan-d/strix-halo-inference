@@ -127,9 +127,7 @@ if __name__ == '__main__':
                 if args[1:2] == ['on']:
                     if not entry.get('projector_manifest'):
                         raise ValueError(f'VISION=on is unqualified for {engine}/{args[0]}. Use VISION=off.')
-                    # Strixite discovers both vision files under STRIX_MODELS_DIR.
-                    if engine != 'strixite':
-                        projector = single_file(entry['projector_manifest'])
+                    projector = single_file(entry['projector_manifest'])
                 mtp = entry.get('mtp', '')
                 dflash = entry.get('dflash', '')
                 if args[2:] == ['mtp']:

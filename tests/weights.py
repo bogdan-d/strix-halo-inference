@@ -65,37 +65,37 @@ Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
     assert result.returncode == 2 and 'Invalid manifest row' in result.stderr, result
     # Installed profiles need only their text files. Use sparse stand-ins at the real manifest paths.
     catalog = json.loads((ROOT / 'config/weights.json').read_text())
-    for engine in ('halogen', 'strixite'):
-        for name, profile in catalog[engine].items():
-            for row in (ROOT / 'config' / profile['manifest']).read_text().splitlines():
-                _, size, filename, *_ = row.split('\t')
-                target = root / 'models' / profile['directory'] / filename
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with target.open('ab') as output:
-                    output.truncate(int(size))
-            args = [str(ROOT / 'bin/models.sh'), 'check', engine, name]
-            subprocess.run(args, env=env, check=True, capture_output=True)
-            missing = subprocess.run([*args, '--projector'], env=env, capture_output=True, text=True)
-            assert missing.returncode and 'Missing' in missing.stderr, missing
-        listing = subprocess.check_output([str(ROOT / 'bin/run.sh'), engine, 'weights'], env=env, text=True)
-        assert all(row.split('\t')[1] == 'installed' for row in listing.splitlines()), listing
-        # Discover newly installed projector files without a restart. Every row must match.
-        manifest = ROOT / 'config' / catalog[engine]['default']['projector_manifest']
-
-        def selected():
-            data = subprocess.check_output(['python3', str(ROOT / 'bin/weights.py'), engine, 'dashboard'], env=env)
-            return next(row for row in json.loads(data) if row['id'] == 'default')
-
-        assert selected()['available'] and not selected()['vision_available']
-        for row in manifest.read_text().splitlines():
+    engine = 'halogen'
+    for name, profile in catalog[engine].items():
+        for row in (ROOT / 'config' / profile['manifest']).read_text().splitlines():
             _, size, filename, *_ = row.split('\t')
-            target = root / 'models' / filename
+            target = root / 'models' / profile['directory'] / filename
             target.parent.mkdir(parents=True, exist_ok=True)
-            assert not selected()['vision_available']
-            with target.open('wb') as output:
+            with target.open('ab') as output:
                 output.truncate(int(size))
-        assert selected()['vision_available']
-        with target.open('ab') as output:
-            output.write(b'x')
+        args = [str(ROOT / 'bin/models.sh'), 'check', engine, name]
+        subprocess.run(args, env=env, check=True, capture_output=True)
+        missing = subprocess.run([*args, '--projector'], env=env, capture_output=True, text=True)
+        assert missing.returncode and 'Missing' in missing.stderr, missing
+    listing = subprocess.check_output([str(ROOT / 'bin/run.sh'), engine, 'weights'], env=env, text=True)
+    assert all(row.split('\t')[1] == 'installed' for row in listing.splitlines()), listing
+    # Discover newly installed projector files without a restart. Every row must match.
+    manifest = ROOT / 'config' / catalog[engine]['default']['projector_manifest']
+
+    def selected():
+        data = subprocess.check_output(['python3', str(ROOT / 'bin/weights.py'), engine, 'dashboard'], env=env)
+        return next(row for row in json.loads(data) if row['id'] == 'default')
+
+    assert selected()['available'] and not selected()['vision_available']
+    for row in manifest.read_text().splitlines():
+        _, size, filename, *_ = row.split('\t')
+        target = root / 'models' / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
         assert not selected()['vision_available']
+        with target.open('wb') as output:
+            output.truncate(int(size))
+    assert selected()['vision_available']
+    with target.open('ab') as output:
+        output.write(b'x')
+    assert not selected()['vision_available']
 print('Profile manifest download, verification and preservation checks passed.')

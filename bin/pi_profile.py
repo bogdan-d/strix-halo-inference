@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVIDERS = ("halogen", "gufo", "strixite")
+PROVIDERS = ("halogen", "gufo")
 STATE = Path(os.environ.get("CACHE_ROOT", Path.home() / ".cache/strix-halo-inference")) / "pi-profile.json"
 DIRS = os.environ.get("PI_AGENT_DIRS", "~/.pi/agent:~/.pi-bolt-trial/agent")
 SELECTION = "pi-accounts-selection.json"

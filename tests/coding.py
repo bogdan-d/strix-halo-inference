@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Matched three-engine coding comparison with mandatory Bubblewrap and strict JSON.
+"""Matched coding comparison with mandatory Bubblewrap and strict JSON.
 
 Run --smoke first. Summary JSONL contains no conversations or generated source.
 """
@@ -16,13 +16,12 @@ import subprocess
 import tempfile
 from threading import Event
 import time
-from urllib.request import urlopen
 
 from thinking import ROOT, trial
 from thinking_tasks import TASKS
 from pi_sandbox import verify_sandbox
 
-ENGINES = ("halogen", "gufo", "strixite")
+ENGINES = ("halogen", "gufo")
 GIB = 1024 ** 3
 
 
@@ -55,7 +54,7 @@ def release_memory(baseline: dict[str, int]) -> dict[str, int]:
 
 def run_engine(engine: str, base: Path, smoke: bool, repeats: int) -> None:
     launch_env = dict(os.environ, CACHE_ROOT=str(base / "engine-cache"), CONTEXT="262144",
-                      SPECULATIVE="on", START_TIMEOUT="300")
+                      SPECULATIVE="on", START_TIMEOUT="300", PI_AGENT_DIRS="")
     baseline = memory()
     done = Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -68,10 +67,6 @@ def run_engine(engine: str, base: Path, smoke: bool, repeats: int) -> None:
             cid = match[1] if match else None
             if started.returncode or not cid:
                 raise RuntimeError(f"{engine} startup failed: {started.stdout}\n{started.stderr}")
-            if engine == "strixite":
-                with urlopen("http://127.0.0.1:5300/health", timeout=5) as response:
-                    health = json.load(response)
-                assert health["context_length"] == 262144 and not health.get("degraded"), health
             for repeat in range(1, repeats + 1):
                 efforts = ("off", "medium") if smoke else ("off", "medium", "xhigh")
                 if repeat % 2 == 0:
@@ -95,9 +90,8 @@ def run_engine(engine: str, base: Path, smoke: bool, repeats: int) -> None:
                         if any(mount.get("Source") == expected for mount in container.get("Mounts", [])):
                             cid = container["Id"]
                 if cid:
-                    stop_timeout = 90 if engine == "strixite" else 60
-                    subprocess.run(["podman", "stop", "--time", str(stop_timeout), cid],
-                                   check=True, capture_output=True, timeout=stop_timeout + 30)
+                    subprocess.run(["podman", "stop", "--time", "60", cid],
+                                   check=True, capture_output=True, timeout=90)
                 released = release_memory(baseline)
             finally:
                 done.set()
@@ -138,11 +132,11 @@ def main() -> None:
         (agent / "settings.json").write_text(json.dumps({"retry": {"enabled": False},
             "enableInstallTelemetry": False, "enableAnalytics": False, "shellPath": "/bin/bash",
             "compaction": {"reserveTokens": 32768, "keepRecentTokens": 32768}}))
-        shutil.copy(ROOT / "tests/strixite_guard.ts", agent / "guard.ts")
+        shutil.copy(ROOT / "tests/coding_guard.ts", agent / "guard.ts")
         probe = base / "preflight"
         probe.mkdir()
         print(json.dumps({"metadata": {"pi": verify_sandbox(probe, agent), "smoke": args.smoke,
-            "repeats": 1 if args.smoke else args.repeats, "context": 262144, "mtp": "on",
+            "repeats": 1 if args.smoke else args.repeats, "context": 262144, "speculative": "on",
             "filesystem_sandbox": "bubblewrap", "strict_json_guard": "all engines",
             "network": "host shared for localhost API", "off_presence_penalty": 0,
             "profile_sha256": hashlib.sha256((agent / "models.json").read_bytes()).hexdigest(),

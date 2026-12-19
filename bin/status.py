@@ -37,7 +37,7 @@ def show_configuration(engine: str, container: dict) -> None:
     print(f"Image ID: {container.get('Image', 'unavailable')}")
     print(f"Image version (OCI label): {config.get('Labels', {}).get('org.opencontainers.image.version', 'unavailable')}")
     print(f"Weight profile: {config.get('Labels', {}).get('io.strix-halo-inference.weights', 'unknown (older launcher)')}")
-    model_path = env.get('HALOGEN_CHECKPOINT') if engine == 'halogen' else setting(args, '--model') if engine == 'gufo' else env.get('STRIX_MODELS_DIR')
+    model_path = env.get('HALOGEN_CHECKPOINT') if engine == 'halogen' else setting(args, '--model')
     print(f"Weights: {model_path or 'unavailable'}")
     labels = config.get("Labels") or {}
     print(f"Configured vision: {labels.get('io.strix-halo-inference.vision', 'unknown (older launcher)')}")
@@ -50,22 +50,11 @@ def show_configuration(engine: str, container: dict) -> None:
         disk_limit = f"{disk} GiB" if disk is not None else "unavailable"
         ram_limit = None
         print(f"Configured NPU models: {env.get('HALOGEN_NPU_MODELS') or 'none'}")
-    elif engine == "gufo":
+    else:
         context = setting(args, "--context")
         mtp = setting(args, "--speculative") or "unavailable"
         disk_limit = gib(setting(args, "--cache-disk-bytes"))
         ram_limit = setting(args, "--cache-ram-bytes")
-    else:
-        context = setting(args, "--capacity")
-        mtp = setting(args, "--mtp") or "unavailable"
-        disk = setting(args, "--prompt-cache-gib")
-        disk_limit = f"{disk} GiB" if disk is not None else "unavailable"
-        ram_limit = None
-        print(f"Configured YaRN factor: {setting(args, '--rope-yarn-factor') or 'unavailable'}")
-        print(f"Configured thinking nudge: {setting(args, '--think-nudge') or 'unavailable'}")
-        margin = setting(args, "--prompt-cache-ram-margin-gib")
-        print(f"Cache RAM margin (not a reservation): {margin + ' GiB' if margin is not None else 'unavailable'}")
-        print(f"Startup low-memory policy: {setting(args, '--low-memory') or 'unavailable'}")
     print(f"Configured context: {context or 'unavailable'} tokens")
     print(f"Configured speculation: {mtp}")
     print(f"Cache disk limit: {disk_limit}")
@@ -93,15 +82,10 @@ def show_allocations(engine: str, name: str) -> None:
                 weights = f"{weights} (vision tower {tower})" if tower else weights
                 print(f"Engine allocation (startup log, not live): {total} GiB total; weights {weights}, KV {kv}, working {working} GiB")
                 return
-        elif engine == "gufo":
+        else:
             match = re.search(r"event=load_completed[^\n]*gpu_device_used_mib=(\d+)", logs)
             if match:
                 print(f"Engine GPU allocation (startup log, not live): {gib(int(match[1]) * 2**20)}")
-                return
-        elif engine == "strixite":
-            match = re.search(r"after loading \(GPU buffers ([0-9.]+) GiB, n-gram row cache ([0-9.]+) GiB\)", logs)
-            if match:
-                print(f"Engine allocation (startup log, not live): {match[1]} GiB of GPU buffers; n-gram row cache {match[2]} GiB in host RAM")
                 return
         print("Engine allocation: unavailable (no measured startup allocation in recent logs)")
     except (RuntimeError, subprocess.TimeoutExpired) as error:
@@ -152,9 +136,6 @@ def main(engine: str, name: str, health: str) -> int:
             print(f"Readiness ({health}): {'ready' if ready else 'not ready'}")
             if engine == "halogen":
                 print(f"Active drafter (health): {status.get('drafter_default', 'unavailable')}")
-            elif engine == "strixite":
-                print(f"Active context (health): {status.get('context_length', 'unavailable')} tokens")
-                print(f"Degraded settings (health): {status.get('degraded') or 'none reported'}")
         except (URLError, TimeoutError, OSError, ValueError) as error:
             print(f"Readiness: unavailable ({error})")
         show_allocations(engine, name)

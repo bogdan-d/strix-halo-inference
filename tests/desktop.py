@@ -105,7 +105,6 @@ print('fixture refused');sys.exit(1)
                                {'kind':'start','engine':'halogen','profile':'default','npu':False,'vision':'invalid'}):
                     assert view.evaluate(f'window.__TAURI__.core.invoke("dashboard_action",{{action:{json.dumps(action)}}}).then(()=>false,()=>true)')
                 assert not (root/'action.json').exists()
-                assert view.evaluate('document.querySelector("#vision-strixite").checked')
                 assert view.evaluate('document.querySelector("#vision-gufo").disabled && !document.querySelector("#vision-gufo").checked')
                 assert view.evaluate('!document.querySelector("#vision-hint-gufo").hidden && document.querySelector("#vision-hint-gufo").textContent.includes("download gufo default --projector")')
                 assert view.evaluate('!document.querySelector(".engine-start[data-id=gufo]").disabled')

@@ -16,7 +16,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .02em; }
 .console-head { margin-bottom: 12px; }
 .console-head p { margin: 0; color: var(--muted); font-size: 12px; }
 #stop { margin-left: auto; }
-#engines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#engines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .engine-control { min-width: 0; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .engine-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 h3 { margin: 0; font-size: 15px; font-weight: 650; }

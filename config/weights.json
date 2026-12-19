@@ -152,14 +152,5 @@
       "mtp_manifest": "weights/gufo-qwen4-35b-a3b-mtp.tsv",
       "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     }
-  },
-  "strixite": {
-    "default": {
-      "label": "Default \u00b7 native strixw",
-      "model": "wemoh/Qwen3.8-Flash-Next-strixw",
-      "directory": "wemoh/Qwen3.8-Flash-Next-strixw",
-      "manifest": "strixite-files.tsv",
-      "projector_manifest": "weights/strixite-projector.tsv"
-    }
   }
 }

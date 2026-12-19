@@ -1,5 +1,7 @@
 # NPU models beside the Flash model
 
+Strixite was removed on 2026-12-19. Its checks below are historical.
+
 ## Goal
 
 Use the Ryzen AI NPU for small helper models that run beside the main Qwen3.8 Flash model, without taking GPU time or much of its memory. Decide which helpers are worth keeping before anything is enabled by default.
@@ -33,7 +35,7 @@ The Flash model itself takes 81.4 GiB and leaves about 30.6 GiB of host memory a
 - **Which helpers earn their memory?** None yet: no client exists. NPU models stay opt-in and all files are kept ([ADR 0001](../../docs/adr/0001-npu-models-stay-opt-in.md)).
 - **Opt-in or always on?** Opt-in, until a client needs a model (ADR 0001).
 - **Flash speed cost.** Measured in ticket 03: with the NPU continuously busy, decode slows 5 to 7% with the small models and 11 to 12% with the 4B ones. Small set about 6.2 GiB host RAM, 4B pair about 8.9 GiB.
-- **Gufo and Strixite.** Recheck at each update whether either gained NPU support.
+- **Gufo.** Recheck the supported NPU models at each update.
 
 ## Candidate uses
 

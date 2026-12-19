@@ -1,5 +1,7 @@
 # Local validation, October 10, 2026
 
+Strixite was removed on 2026-12-19. Its results below describe the earlier setup.
+
 The detailed results below are historical. Image pins moved to Halogen 0.18.0, Gufo 0.12.0 and Strixite 0.2.4 on October 11, followed by basic checks only. Halogen 0.18.1 and Gufo 0.13.0 were pinned on October 12. Halogen passed a short check at 32K context, and Gufo has not been started. Halogen 0.18.3 and Gufo 0.15.0 were pinned on October 14 and passed basic native-256K checks that day, with Strixite 0.2.4 and the NPU device passed to all three. See the [release update record](engine-updates.md) for current versions, compatibility and validation scope. Historical image digests remain in Git history rather than the current `config/pins.env`.
 
 Host: CachyOS, kernel `7.2.9-2-cachyos`, Ryzen AI Max+ 395, Radeon 8060S, approximately 125 GiB usable system RAM. Existing BIOS, IOMMU and kernel settings were preserved. Rootless Podman uses `runc`. GPU devices are directly accessible on this host, so supplementary-group preservation was not needed for these checks.
@@ -135,7 +137,7 @@ No inference launcher, engine image or model pin, live Pi setting, host permissi
 
 Grafana, its pin, its four provisioned dashboards and its provisioning files were replaced by one checked-in HTML page that queries Prometheus directly. Monitoring is now three containers. Scraping changed from five seconds to two, with a two-second timeout, to match the page's default refresh. The earlier monitoring sections above describe the Grafana setup as validated at the time.
 
-Every query on the page was accepted by real Prometheus 3.15.0. Every query from the four removed dashboards is present unchanged, except the host sensor-availability checks, which were dropped, and per-device disk rates, which are now summed. One new reading was added: Strixite last-session tokens divided by configured capacity. The existing promtool policy checks for all three engines pass against the page's definitions, and the monitoring lifecycle check passes for the three-container stack.
+Every query on the page was accepted by real Prometheus 3.15.0. Every query from the four removed dashboards was present unchanged, except the host sensor-availability checks, which were dropped, and per-device disk rates, which are now summed. One new reading was added: Strixite last-session tokens divided by configured capacity. The promtool policy checks for all three engines passed against the page's definitions, and the monitoring lifecycle check passed for the three-container stack.
 
 Halogen 0.18.0, Gufo 0.12.0 and Strixite 0.2.4 were each started at native 256K, given real non-streaming generations, and compared against their raw `/metrics`: token counters, speeds, context share, reuse share and draft acceptance agreed. Each engine section, the no-engine state and the Prometheus-unreachable state were rendered in headless Firefox opening the page as a local file. Each engine was stopped afterward with memory released, and monitoring was stopped. Prometheus answered a `null` origin with a matching CORS header.
 

@@ -84,10 +84,10 @@ else:
         assert [entry["id"] for entry in weights["gufo"]] == ["default", "iq4-xs", "lora", "iq4-xs-lora", "mtp", "27b-heretic", "inkling-2-mini", "inkling-2-mini-lora", "qwen4-35b-a3b", "qwen4-35b-a3b-lora", "qwen4-35b-a3b-q8", "qwen4-35b-a3b-q8-lora"]
         assert all(not entry["available"] for entry in weights["gufo"] if entry["id"] in ("iq4-xs-lora", "27b-heretic", "inkling-2-mini", "inkling-2-mini-lora", "qwen4-35b-a3b", "qwen4-35b-a3b-lora", "qwen4-35b-a3b-q8", "qwen4-35b-a3b-q8-lora"))
         caches = current.pop("caches")
-        assert caches["halogen"] >= 8192 and caches["gufo"] == caches["strixite"] == 0, caches
+        assert caches["halogen"] >= 8192 and caches["gufo"] == 0, caches
         assert status == 200 and current == {
             "monitoring": "off", "logs": [], "npu_models": "decider-0.8b",
-            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None} for engine in ("halogen", "gufo", "strixite")}}, body
+            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None} for engine in ("halogen", "gufo")}}, body
         projector = next(entry for entry in weights["gufo"] if entry["id"] == "inkling-2-mini")
         assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo inkling-2-mini --projector"
         (temp / "containers").write_text(json.dumps([{"Names": ["strix-halo-gufo"], "State": "exited", "StartedAt": 42,
@@ -116,11 +116,8 @@ else:
                                ("/engine/gufo/start/lora", ["run.sh", "gufo", "start", "--weights", "lora", "VISION=off"]),
                                ("/engine/halogen/start-npu/default", ["run.sh", "halogen", "start", "--weights", "default", "NPU_MODELS=decider-0.8b", "VISION=off"]),
                                ("/engine/halogen/start-npu", ["run.sh", "halogen", "start", "NPU_MODELS=decider-0.8b", "VISION=off"]),
-                               ("/engine/strixite/start/default", ["run.sh", "strixite", "start", "--weights", "default", "VISION=on"]),
-                               ("/engine/strixite/start/default/off", ["run.sh", "strixite", "start", "--weights", "default", "VISION=off"]),
                                ("/engine/gufo/start/27b-heretic/on", ["run.sh", "gufo", "start", "--weights", "27b-heretic", "VISION=on"]),
                                ("/engine/halogen/start-npu/abliterated-r2/on", ["run.sh", "halogen", "start", "--weights", "abliterated-r2", "NPU_MODELS=decider-0.8b", "VISION=on"]),
-                               ("/engine/strixite/stop", ["run.sh", "strixite", "stop"]),
                                ("/cache/gufo/clear", ["cache.sh", "gufo", "clear"]),
                                ("/monitoring/start", ["monitor.sh", "start"]), ("/monitoring/stop", ["monitor.sh", "stop"])):
             status, body, recorded = request("POST", path, Origin=origin, Sec_Fetch_Site="same-origin")
