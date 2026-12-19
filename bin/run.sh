@@ -218,7 +218,8 @@ elif [[ "$ENGINE" == crucible ]]; then
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
     "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp --no-state-dir
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
-    --memory-reserve-gib 12 --conversation-cache-mib 2048 --lookup 0)
+    --memory-reserve-gib 12 --conversation-cache-mib 2048 --lookup 0
+    --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request)
   if [[ "$VISION" == on ]]; then ARGS+=(--vision); else ARGS+=(--no-vision); fi
 else
   DEFAULT_SECCOMP="$(podman info --format '{{.Host.Security.SECCOMPProfilePath}}')"

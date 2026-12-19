@@ -477,7 +477,8 @@ else:
     for option, expected in {"--publish": "127.0.0.1:8790:8790", "--name": "strix-halo-crucible",
                              "--stop-timeout": "130", "--ipc": "private", "--ctx": "131072", "--fit": "off",
                              "--model-id": "mistral-5-nano", "--streams": "1", "--conversation-cache-mib": "2048",
-                             "--lookup": "0", "--memory-reserve-gib": "12"}.items():
+                             "--ablate": "/models/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors",
+                             "--ablate-mode": "request", "--lookup": "0", "--memory-reserve-gib": "12"}.items():
         assert launch[launch.index(option) + 1] == expected, launch
     assert set(launch[i+1] for i, flag in enumerate(launch) if flag == "--env") == {
         "CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]", "CRUCIBLE_NO_UPDATE_CHECK=1"}
@@ -489,16 +490,24 @@ else:
     assert "never-forward" not in str(launch)
     for agent in agents:
         models, settings = pi(agent)
-        entry, = models["providers"]["crucible"]["models"]
-        assert (entry["id"], entry["input"], entry["contextWindow"], entry["maxTokens"]) == (
-            "mistral-5-nano", ["text", "image"], 131072, 32768)
-        assert settings["defaultProvider"] == "crucible"
+        entries = models["providers"]["crucible"]["models"]
+        assert [m["id"] for m in entries] == ["mistral-5-nano", "mistral-5-nano-ablit"]
+        assert (settings["defaultProvider"], settings["defaultModel"]) == ("crucible", "mistral-5-nano")
+        for entry in entries:
+            assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text", "image"], 131072, 32768)
+            assert entry["reasoning"] and entry["thinkingLevelMap"] == entries[0]["thinkingLevelMap"]
+            assert settings["modelThinkingLevels"]["crucible/" + entry["id"]] == "low"
     assert run("crucible", "stop").returncode == 0
     assert ["stop", "--time", "130", "strix-halo-crucible"] in recorded()
     assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)
     calls.unlink()
     assert run("crucible", "start", "--weights", "mistral-5-nano", VISION="off", CONTEXT="32768").returncode == 0
     assert "--no-vision" in next(call for call in recorded() if call[0] == "run")
+    models, settings = pi(agents[0])
+    for entry in models["providers"]["crucible"]["models"]:
+        assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text"], 32768, 8192)
+        assert settings["compaction"]["modelOverrides"]["crucible/" + entry["id"]] == {
+            "reserveTokens": 8192, "keepRecentTokens": 8192}
     assert run("crucible", "stop").returncode == 0
     assert run("crucible", "start", CONTEXT="", SPECULATIVE="off").returncode == 2
     # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.

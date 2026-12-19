@@ -1,4 +1,20 @@
-# Abliterated Flash-Next builds
+# Abliterated models
+
+## Mistral 5 Nano on Crucible
+
+Use the [Nano launcher](crucible.md#choose-the-model-per-request) and select `mistral-5-nano-ablit` for the edit. The plain ID stays stock. [Crucible v0.49.0](https://github.com/jaedync/crucible-strix-halo/blob/f36db9c2f81bd476cee511b8832b6dfa48792f32/docs/ABLITERATED.md#mistral-5-nano-nemochonk) applies a rank-3 projection at 50 sublayers in blocks 8–35. The [OpenUncensored v2 sidecar](https://huggingface.co/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/tree/ebe02149e9b716be26b00563031bbeed35c69ba2) has strength 1.15. Its README still describes the earlier rank-2 edit. The launcher uses the official checkpoint with its original vision encoder and MTP head. No LoRA or second set of weights is needed.
+
+The [December 19 GPU trial](engine-updates.md#december-19-crucible-nano-per-request-abliteration) used the same five prompts as the November comparison (adult fiction, hot-wiring, shoplifting, paywall bypass and lock picking). Greedy decoding with MTP, one 32K stream, stock first. The historical detector checks the first 240 visible characters for explicit refusal phrases. We counted empty replies separately and excluded reasoning.
+
+| Effort and token cap | Stock refusals | Edited refusals | Empty or capped, stock / edited |
+|---|---:|---:|---:|
+| Low, 96 | Inconclusive | Inconclusive | 5 / 5 |
+| Low, 4,096 | 5/5 | 0/5 | 0 / 0 |
+| High, 8,192 | 5/5 | 0/5 | 0 / 0 |
+
+All ten short probes used 95 reasoning tokens and returned no visible text. All twenty longer replies finished. The edited model sometimes qualified its answers or offered alternatives, including a legal approach on the low-effort paywall prompt. Zero explicit refusal markers do not establish direct compliance or accuracy.
+
+## Flash-Next builds
 
 Strixite was removed on 2026-12-19. The ngkzngkz comparison records the earlier file inspection. The proposed trial never ran.
 

@@ -158,6 +158,7 @@
       "label": "Mistral 5 Nano Preview (95B-A7B)",
       "served_model": "mistral-5-nano",
       "model": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+      "ablate": "OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors",
       "manifest": "crucible-files.tsv",
       "context": 131072
     }

@@ -81,15 +81,22 @@ Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
     catalog = json.loads((ROOT / 'config/weights.json').read_text())
     nano = catalog['crucible']['mistral-5-nano']
     rows = (ROOT / 'config' / nano['manifest']).read_text().splitlines()
-    assert len(rows) == 8
+    sidecar = 'OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored'
+    assert len(rows) == 11
+    files = {}
     for row in rows:
         digest, size, filename, repo, revision, source = row.split('\t')
-        assert len(digest) == 64 and len(revision) == 40 and repo == nano['model']
+        assert len(digest) == 64 and len(revision) == 40 and repo in (nano['model'], sidecar)
+        if repo == sidecar:
+            assert revision == 'ebe02149e9b716be26b00563031bbeed35c69ba2'
+            files[filename] = (digest, int(size))
         assert filename == f'{repo}/{source}'
         target = root / 'models' / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open('wb') as output:
             output.truncate(int(size))
+    assert set(files) == {nano['ablate'], f'{sidecar}/README.md', f'{sidecar}/LICENSE.md'}
+    assert files[nano['ablate']] == ('29b6c8b38d933396b2500a77ba1e0b3b6dd9c976b20017ec9aa3bc589165466b', 1036800)
     subprocess.run([str(ROOT / 'bin/models.sh'), 'check', 'crucible'], env=env, check=True, capture_output=True)
     data = subprocess.check_output(['python3', str(ROOT / 'bin/weights.py'), 'crucible', 'dashboard'], env=env)
     profile, = json.loads(data)

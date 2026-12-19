@@ -71,10 +71,12 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert result == 1 and "not ready" in output
     result, output = check("gufo", error=URLError("unreachable"))
     assert result == 1 and "Readiness: unavailable" in output
-    container["Config"]["Cmd"] = ["/models/nano", "--ctx", "131072", "--conversation-cache-mib", "2048", "--no-state-dir"]
+    container["Config"]["Cmd"] = ["/models/nano", "--ctx", "131072", "--conversation-cache-mib", "2048", "--no-state-dir",
+                                  "--model-id", "mistral-5-nano", "--ablate", "/models/edit", "--ablate-mode", "request"]
     result, output = check("crucible", {"status": "ok", "sessions": 1, "context": 131072})
     assert result == 0 and "Weights: /models/nano" in output and "Cache disk limit: disabled" in output
-    assert "Cache RAM limit: 2.00 GiB" in output
+    assert "Configured host snapshot budget: 2.00 GiB" in output
+    assert "Per-request abliteration: mistral-5-nano-ablit" in output
     assert check("crucible", {"status": "ok", "sessions": 1, "context": 32768})[0] == 1
     logs = ("2026-12-19T15:42:13Z crucible: NemoChonk Nano Preview, 58847026368 resident bytes before cache and reserve\n"
             "2026-12-19T15:42:25Z Crucible is ready at http://0.0.0.0:8790/v1")

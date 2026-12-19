@@ -54,6 +54,8 @@ def show_configuration(engine: str, container: dict) -> None:
         ram_limit = None
         print(f"Configured NPU models: {env.get('HALOGEN_NPU_MODELS') or 'none'}")
     elif engine == "crucible":
+        if setting(args, "--ablate-mode") == "request":
+            print(f"Per-request abliteration: {setting(args, '--model-id')}-ablit")
         context = setting(args, "--ctx")
         mtp = "embedded MTP (engine default)"
         disk_limit = "disabled" if "--no-state-dir" in args else "unavailable"
@@ -67,7 +69,8 @@ def show_configuration(engine: str, container: dict) -> None:
     print(f"Configured context: {context or 'unavailable'} tokens")
     print(f"Configured speculation: {mtp}")
     print(f"Cache disk limit: {disk_limit}")
-    print(f"Cache RAM limit: {gib(ram_limit)}")
+    ram_label = "Configured host snapshot budget" if engine == "crucible" else "Cache RAM limit"
+    print(f"{ram_label}: {gib(ram_limit)}")
     print("Cache RAM usage: unavailable")
     mount = next((m for m in container.get("Mounts", []) if m.get("Destination") == "/cache"), None)
     if mount:

@@ -23,7 +23,7 @@ def profiles(engine: str) -> dict:
     for name, entry in entries.items():
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name):
             raise ValueError(f'Invalid weight profile: {name}')
-        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'projector_manifest', 'mtp_manifest'):
+        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'ablate', 'projector_manifest', 'mtp_manifest'):
             if entry.get(key):
                 relative(entry[key])
         if not entry.get('model') or not entry.get('manifest'):
@@ -146,6 +146,8 @@ if __name__ == '__main__':
                 print(entry.get('served_model', 'halogen-qwen3.8-flash-next' if engine == 'halogen' else 'qwen3.8-flash-next'))
                 print(entry.get('context', 262144))
                 print(projector)
+                if engine == 'crucible':
+                    print(entry['ablate'])
             elif action in ('projector', 'mtp'):
                 manifest = entry.get(f'{action}_manifest')
                 if not manifest:

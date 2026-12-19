@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register only the running engine's model in Pi, as the default, and restore Pi's previous default afterwards.
+"""Register the running engine's models in Pi and restore the previous default afterwards.
 
 bin/pi_profile.py activate ENGINE WEIGHT_PROFILE PI_MODEL CONTEXT VISION
 bin/pi_profile.py restore
@@ -8,7 +8,6 @@ config/pi holds one catalog entry per model; the launch decides the ID, context 
 Pi's settings.json default is used for new sessions, but the pi-stuff accounts extension restores the model in
 pi-accounts-selection.json at TUI startup, so that file is switched and restored too where it exists.
 """
-import copy
 import json
 import os
 import shutil
@@ -130,15 +129,22 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
     base_id = model_id.removesuffix("-vision") if engine == "gufo" else model_id
     catalog = load(ROOT / "config/pi/models.json")["providers"][engine]
     defaults = load(ROOT / "config/pi/settings.json")
-    entry = next((copy.deepcopy(item) for item in catalog["models"] if item["id"] == base_id), None)
-    if entry is None:
-        print(f"Pi: config/pi has no {engine}/{base_id} entry; no Pi model was registered.")
-        return
+    ids = [base_id]
+    if engine == "crucible":
+        ids.append(f"{base_id}-ablit")
+    by_id = {item["id"]: item for item in catalog["models"]}
+    for name in ids:
+        if name not in by_id:
+            print(f"Pi: config/pi has no {engine}/{name} entry; no Pi model was registered.")
+            return
+    entries = [by_id[name] for name in ids]
+    entries[0]["id"] = model_id
     # Pi must not advertise more context than the server allocated; keep output and compaction budgets inside it.
     cap = context // 4
-    entry.update(id=model_id, input=["text", "image"] if vision == "on" else ["text"], contextWindow=context,
-                 maxTokens=min(entry["maxTokens"], cap))
-    provider = dict(catalog, models=[entry])
+    for entry in entries:
+        entry.update(input=["text", "image"] if vision == "on" else ["text"], contextWindow=context,
+                     maxTokens=min(entry["maxTokens"], cap))
+    provider = dict(catalog, models=entries)
     key, base_key = f"{engine}/{model_id}", f"{engine}/{base_id}"
     thinking = defaults.get("modelThinkingLevels", {}).get(base_key)
     compaction = defaults.get("compaction", {}).get("modelOverrides", {}).get(base_key)
@@ -155,10 +161,12 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
     for agent in agents:
         models, settings = load(agent / "models.json"), load(agent / "settings.json")
         models.setdefault("providers", {})[engine] = provider
-        if thinking:
-            settings.setdefault("modelThinkingLevels", {})[key] = thinking
-        if compaction:
-            settings.setdefault("compaction", {}).setdefault("modelOverrides", {})[key] = compaction
+        for entry in entries:
+            model_key = f"{engine}/{entry['id']}"
+            if thinking:
+                settings.setdefault("modelThinkingLevels", {})[model_key] = thinking
+            if compaction:
+                settings.setdefault("compaction", {}).setdefault("modelOverrides", {})[model_key] = compaction
         settings.update(defaultProvider=engine, defaultModel=model_id)
         save(agent / "models.json", models)
         save(agent / "settings.json", settings)

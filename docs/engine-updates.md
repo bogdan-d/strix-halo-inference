@@ -1,5 +1,26 @@
 # Engine updates
 
+## December 19 Crucible Nano per-request abliteration
+
+On 2026-12-19 we added [OpenUncensored v2](abliterated-models.md#mistral-5-nano-on-crucible) to the existing [Crucible 0.49.0 profile](crucible.md#choose-the-model-per-request). All 11 manifest files passed SHA-256 verification. The anonymous download added 1,046,037 bytes including the README and license. Startup logged the pinned `29b6c8b3…` edit in per-request mode, 28 blocks, 50 sublayers and maximum rank 3. All 84 strength values in the file were 1.15 to FP32 precision.
+
+At 32K on balanced power, health returned HTTP 200 with one idle session. Discovery advertised vision on both IDs and the active modifier only on `mistral-5-nano-ablit`. Greedy low-effort stock replies matched the earlier stock-only trial on all three prompts (`ready`, `397`, `OK`), including reasoning text. Stock passed `tests/live.py` for conversation, named and streamed tools, disconnect, slot release and subsequent generation. The edited ID copied all five case-sensitive inventory IDs exactly. No tools were executed. Disconnecting during edited prefill interrupted the 17,024-token prompt after 4,109 tokens, returned to idle in 1.53 s and allowed a fresh `ready` answer. On the [five refusal probes](abliterated-models.md#mistral-5-nano-on-crucible), stock refused 5/5 and edited 0/5 by opening phrase at both efforts with room for reasoning. At 96 tokens neither ID produced visible text.
+
+The edited ID matched all seven [stock vision answers](crucible.md#local-trials) using the same two 672 × 420 PNGs. It read `K73M` with a red square left of a blue circle, answered `Blue circle` on follow-up (485/505 tokens cached), then read `R48X` with a green square left of an orange circle (13/414 cached). The strict three-field JSON result, both orders and the repeated image were correct.
+
+Interleaving the IDs on four 2,453-token prompts returned the correct identifier 16/16 times across low and high effort, first with `"spec": 0` and then with MTP. Both modes reused 0 or 13 tokens on first exposure and all 2,453 on repeat. MTP accepted 129/193 drafts on stock and 100/145 on edited first exposures across both efforts.
+
+At the default 128K, a fresh launch returned HTTP 200 and advertised both vision IDs. On a 4,003-token prompt, low-effort MTP went stock then edited, high-effort AR went edited then stock. Each first pair reported 0 cached tokens on both requests. Repeating each pair gave 4,003/4,003 hits on both IDs. All eight answered `TANGO-582`. Both models gave a legal reading option on a benign paywall question and answered `UNKNOWN` when asked to identify an unseen book. Stock smoke returned `ready`.
+
+| Context | Waited start | Planned bytes before cache and reserve | Host GTT before / ready / peak / stopped (GiB) | Minimum available RAM (GiB) | Swap before / peak / stopped (GiB) |
+|---|---:|---:|---|---:|---|
+| 32K | 12.79 s | 58,207,657,152 | 0.68 / 55.63 / 55.95 / 0.77 | 62.38 | 0.75 / 0.76 / 0.74 |
+| 128K | 12.60 s | 58,847,026,368 | 0.77 / 55.88 / 55.88 / 0.77 | 64.07 | 0.74 / 0.74 / 0.74 |
+
+The plans matched the [stock trials](crucible.md#local-trials) exactly. Stock ready GTT was 55.56 GiB in both trials, with less desktop GTT at baseline. Samples every 200 ms include other GPU users. At 32K the turn log’s `cache_bytes` reached 2,503,590,472 bytes (2.33 GiB). Crucible [sums cold KV pages, GDP checkpoints and off-grid checkpoints](https://github.com/jaedync/crucible-strix-halo/blob/f36db9c2f81bd476cee511b8832b6dfa48792f32/engine/ffi/nemochonk_backend.h#L1182-L1189), so this total can exceed the 2 GiB host snapshot budget. The KV pool reported spill disabled and zero disk writes.
+
+Both launches passed the 990 PRO thermal gate. Each reported a non-crun runtime, an ignored open-bind switch, lenient request fields and an unauthenticated internal wildcard listener. Both published to loopback only with the Host allowlist. Three watchdog notices reported busy gaps of 1.8–3.2 s. Two cancellations were intentional. Both stops restored all six Pi files by checksum and left no container, KFD process or listener.
+
 ## December 19 Crucible 0.49.0
 
 On 2026-12-19 we added [Crucible v0.49.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.49.0) at `sha256:3aa963bb1214bae5f2d27eaef8bf40327b9cb95fd03b555696d9c29fd89e35a3` after the [Mistral 5 Nano trials](crucible.md#local-trials). All eight files at revision `9cd610c3f4de49ebdaed5ca745acee74757713d6` passed SHA-256 verification. The read-only updater found all three pins current.

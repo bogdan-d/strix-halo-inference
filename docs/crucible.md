@@ -1,10 +1,10 @@
 # Crucible and Mistral 5 Nano
 
-[Crucible v0.49.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.49.0) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. This launcher provisions one model on Crucible.
+[Crucible v0.49.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.49.0) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
 
 ## Run
 
-Stop any running engine first. Use the same commands from the repository root for a new installation or a previously downloaded checkpoint. For existing files, `verify` alone checks the hashes.
+Stop any running engine first. Use the same commands from the repository root for a new installation or a previously downloaded checkpoint. If you already have the stock files, rerun `bin/models.sh download crucible` once to add the required sidecar and notices. Use `bin/models.sh verify crucible` to recheck all hashes.
 
 ```bash
 bin/run.sh crucible pull
@@ -18,9 +18,15 @@ bin/run.sh crucible logs
 bin/run.sh crucible stop
 ```
 
-The [manifest](../config/crucible-files.tsv) pins eight files including LICENSE.md, 63,329,287,345 bytes in total. Keep them together under `/home/bogdan/models/mistralai/NemoChonk-Nano-95B-A7B-Preview`. The loader needs the directory, including its index, parameters and Tekken tokenizer. There is no separate projector or drafter to download.
+The [manifest](../config/crucible-files.tsv) pins 11 files totaling 63,330,333,382 bytes. Keep the eight Mistral files together under `/home/bogdan/models/mistralai/NemoChonk-Nano-95B-A7B-Preview`. The loader needs the directory, including its index, parameters and Tekken tokenizer. There is no separate projector or drafter to download.
 
-Use `http://127.0.0.1:8790/v1` and model ID `mistral-5-nano` for Chat Completions. Send inline base64 image data URLs. Discovery at `/v1/models` reports `capabilities.vision`. For text only, use `VISION=off bin/run.sh crucible start --wait`. The model ID stays the same. [Pi](pi.md#start-coding-with-crucible) follows the selected mode and context. Leave room for reasoning even at low effort. The smoke and live checks use 1,024 completion tokens for short answers.
+## Choose the model per request
+
+Use `http://127.0.0.1:8790/v1` for Chat Completions. Set `model` to `mistral-5-nano` for stock or `mistral-5-nano-ablit` for [reduced refusals](abliterated-models.md#mistral-5-nano-on-crucible). Crucible also accepts the alias `mistral-5-nano-abliterated`. You can enable the edit on the stock ID with `"crucible_ablate": true`. Crucible rejects `"crucible_ablate": false` with either edited ID. No restart is needed.
+
+The launcher passes `--ablate /models/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors --ablate-mode request`. The anonymous download adds only the 1,036,800-byte [v2 edit](https://huggingface.co/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/tree/ebe02149e9b716be26b00563031bbeed35c69ba2), README and license in that separate directory. Crucible checks the edit hash and isolates prefix reuse by mode. Any local client can select the edit.
+
+Both IDs support vision. Send inline base64 image data URLs. Discovery at `/v1/models` reports `capabilities.vision`. For text only, use `VISION=off bin/run.sh crucible start --wait`. Both IDs stay available. [Pi](pi.md#start-coding-with-crucible) follows the selected mode and context. Leave room for reasoning even at low effort. The smoke and live checks use 1,024 completion tokens for short answers.
 
 ## Launch choices
 
@@ -31,6 +37,8 @@ Use `http://127.0.0.1:8790/v1` and model ID `mistral-5-nano` for Chat Completion
 - Readiness uses `/health`, status `ok`, one session and the requested context. The [dashboard](monitoring.md) has a health probe and shared host readings. `status` derives start-to-ready time from Podman timestamps and reports planned resident bytes before cache and reserve while startup lines are available. For observed memory use, read host GTT and RAM separately. Stop allows 130 seconds for graceful exit.
 
 ## Local trials
+
+The [per-request checks](engine-updates.md#december-19-crucible-nano-per-request-abliteration) used the same checkpoint and image as the stock trials below. They cover stock parity, prefix isolation, tools, edited vision and the [five refusal probes](abliterated-models.md#mistral-5-nano-on-crucible).
 
 On 2026-12-19 we ran the same checkpoint on Crucible and [Gufo 0.43.0 with mistral5 0.3.0](https://github.com/gufo-extensions/mistral5/tree/81bd084651d4e40ad5c118a64ea1452be5c20797) sequentially on a Ryzen AI Max+ 395 with Radeon 8060S, 128 GiB RAM and 105.47 GiB GTT. Gufo used an isolated extension store for the trial. Both used balanced power, one stream, embedded vision and MTP, 2 GiB conversation cache and no disk state. Each launch passed the Samsung 990 PRO thermal check below 70 °C composite. The page cache stayed warm or partially warm.
 
