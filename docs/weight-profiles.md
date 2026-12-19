@@ -225,7 +225,7 @@ Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. 
 
 ### IQ4_XS with per-request LoRA
 
-[Install the IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host) for the pinned image first. Both IQ profiles use the stock UD-IQ4_XS shards and shared MTP head. The module opts into Gufo’s text adapters, so `iq4-xs-lora` can switch between Huihui v2 and stock without merging or requantizing any tensors. Use `"lora":[{"id":0,"scale":0}]` for one stock request. The [December 19 check](engine-updates.md#december-19-halogen-0238-and-gufo-0430) passed stock parity but failed the streamed automatic tool call on `iq4-xs-lora`.
+[Install the IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host) for the pinned image first. Both IQ profiles use the stock UD-IQ4_XS shards and shared MTP head. The module opts into Gufo’s text adapters, so `iq4-xs-lora` can switch between Huihui v2 and stock without merging or requantizing any tensors. Use `"lora":[{"id":0,"scale":0}]` for one stock request. The [December 19 check](engine-updates.md#december-19-halogen-0238-and-gufo-0430) confirmed stock parity on `iq4-xs-lora`. Both IQ profiles passed the live suite after the tool prompt changed from “Call” to “Use”.
 
 ```bash
 bin/models.sh download gufo iq4-xs-lora

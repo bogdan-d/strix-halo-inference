@@ -1,6 +1,6 @@
 # Models each engine supports
 
-All three engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; only models marked as provisioned have files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
+All three engines serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
 
 Abliterated Flash-Next builds for each engine, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
 
@@ -30,7 +30,7 @@ Each named model is fetched from its own `peonist-ai/halogen-npu-*` repository. 
 | `decider-4b` | Qwen3.5-4B classifier | Same, better on harder questions | Yes |
 | `d3-lite` | Decision 3.0, 0.8B (vLLM Semantic Router) | Decisions over text and pictures, up to 255 options | Yes |
 | `d3-nano` | Decision 3.0, 2B | Same | No, removed October 24 |
-| `qwen3-embedding-0.6b` | Qwen3-Embedding-0.6B | `/v1/embeddings` | Yes |
+| `qwen3-embedding-0.6b` | Qwen3-Embedding-0.6B | `/v1/embeddings` | No. The manifest lists only device dependencies. Standalone loading requires `qwen3-embedding-0.6b.hnpw`. |
 | `qwen3-embedding-4b` | Qwen3-Embedding-4B | `/v1/embeddings` | No |
 | `embeddinggemma-2` | EmbeddingGemma 2 | Text, picture and sound embeddings in one space | Yes |
 | `wemm-embedding-4b` | WEMM embedding, 4B | Embeddings, pictures included | Yes |

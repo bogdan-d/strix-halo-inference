@@ -38,7 +38,7 @@ def main():
     tool = {"type": "function", "function": {"name": "report_ready", "description": "Report readiness.",
             "parameters": {"type": "object", "properties": {"status": {"type": "string", "enum": ["ready"]}},
                            "required": ["status"], "additionalProperties": False}}}
-    result = chat([{"role": "user", "content": "Call report_ready with status ready."}],
+    result = chat([{"role": "user", "content": "Use report_ready with status ready."}],
                   tools=[tool], tool_choice={"type": "function", "function": {"name": "report_ready"}})
     call = result["choices"][0]["message"]["tool_calls"][0]["function"]
     assert call["name"] == "report_ready" and json.loads(call["arguments"]) == {"status": "ready"}, result
@@ -49,7 +49,7 @@ def main():
     done = False
     fragments = 0
     with request("/v1/chat/completions", {**common, "stream": True, "tools": [tool],
-                 "tool_choice": "auto", "messages": [{"role": "user", "content": "Call report_ready with status ready."}]}) as stream:
+                 "tool_choice": "auto", "messages": [{"role": "user", "content": "Use report_ready with status ready."}]}) as stream:
         for line in stream:
             if not line.startswith(b"data: "):
                 continue
