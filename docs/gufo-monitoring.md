@@ -1,6 +1,6 @@
 # Gufo inference dashboard
 
-Gufo 0.39.0 exposes queue wait and time to first token (added in 0.38.0), completion latency, output-token timing, prefix-cache counters and request outcomes. On December 4 the stock Inkling DFlash2 profile exposed all 25 selected metric families with the release fixture’s types, HELP text, labels and bucket bounds. Prometheus stored all 95 series and the browser dashboard displayed all four new panels. [Local release checks](engine-updates.md#december-3-gufo-0390). Gufo 0.40.0 ships a byte-identical metric fixture and unchanged metric definitions, so the scrape configuration and panels carry over. Its live metrics were not rechecked. [0.40.0 checks](engine-updates.md#december-5-gufo-0400)
+Gufo 0.43.0 adds per-slot throughput counters. The dashboard keeps the existing aggregate allowlist and drops the four new series. Applying the filters to live snapshots retained 95 samples in 25 families. See the [December 19 checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430). The [December 4 end-to-end check](engine-updates.md#december-3-gufo-0390) used Gufo 0.39.0 with stock Inkling, stored 95 series in Prometheus and verified the browser panels.
 
 Open [the dashboard page](../config/monitoring/dashboard.html) after starting monitoring and Gufo. Its Gufo section appears while the engine's metrics scrape is up:
 

@@ -1,5 +1,65 @@
 # Engine updates
 
+## December 19 Halogen 0.23.8 and Gufo 0.43.0
+
+`bin/update.py --fresh-cache` pulled both releases by digest and archived all three engines’ prompt caches while they were stopped. Strixite stayed at 0.7.1. No model files or model pins changed. The GitHub API exhausted its anonymous allowance after `--check`, so the update used authenticated reads for the same public metadata.
+
+### Halogen
+
+[0.23.0–0.23.8 changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.23.8/CHANGELOG.md). The image revision is `0f3539874c8a`, digest `sha256:a6ac727a73fbadae8cf9333d8ef8c3f0d7036e2d25a28a07a8f56f964b112621`. Regenerating the NPU manifest left all 166 rows unchanged. The tagged fabric-clock script still matches the README checksum.
+
+- Qwen4 defaults to eight slots in published images since 0.23.3. The launcher already sets `HALOGEN_KV_SLOTS=1`. Its v2 draft head still works alone. A separate trial could put the optional 305 MB `qwen4-35b-a3b-dflash2-mixed.hgn` beside the checkpoint to let the engine choose between drafters. It is absent here.
+- Since 0.23.6 sampled Qwen4 replies can change at a fixed seed. The launcher leaves the new sampler in place. The optional lookup-table prewarm, CORS, Loom packages and schema switches remain unused. Enums above 128 members can now degrade to a type check. The new `halogen:schema_enums_degraded_total` counter is outside the dashboard allowlist.
+- Native generation and prompt counters now advance during requests. The health field `busy` means any active request. The disconnect test checks `in_flight` as before.
+
+All four Pi catalog IDs returned HTTP 200 and `ready` on their matching servers. Flash-Next, Qwen4 and stock 27B also answered their plain IDs with `-vision` appended. Each logged the extra name once as unknown and served the loaded model. These were text probes with vision off. The 0.23.5 change concerns a different known GPU model, which the release notes say now gets 404 `model_not_found`. Pi already uses the plain IDs for vision. No Pi changes were needed. Heretic loaded three adapters and refused none.
+
+| Profile | Ready | Startup allocation | GTT before / ready / stopped (GiB) |
+| --- | ---: | ---: | ---: |
+| `default` | 23 s | 78.4 GiB | 0.67 / 17.19 / 0.54 |
+| `qwen4-35b-a3b` | 18 s | 30.8 GiB | 0.54 / 14.37 / 0.51 |
+| `27b-heretic` | 18 s | 36.0 GiB | 0.51 / 23.65 / 0.51 |
+| `27b` | 17 s | 36.0 GiB | 0.51 / 23.65 / 0.50 |
+
+All four health responses reported API and engine 0.23.8 and all four metrics snapshots contained the 33 allowlisted names. Two KV reservations warned about host memory compaction, with 2,356 stalls (29 failed) on Qwen4 and 2,578 (82 failed) on Heretic. Qwen4 and both 27B runs also noted few contiguous 2 MiB blocks after loading. No host tuning was applied.
+
+### Gufo
+
+[0.42.0](https://github.com/gufo-org/gufo/releases/tag/v0.42.0) · [0.43.0](https://github.com/gufo-org/gufo/releases/tag/v0.43.0). The image revision is `b4ffa663`, digest `sha256:c4595aabf4e4222b0daa2966e851ef05612c3bc3704e12569fb838c4ae34cf6d`. The 0.42 release includes the built-in text adapter stack through `74c4e335`. All five built-in LoRA profiles now use the same release as their base models. The launcher no longer needs a separate image build or selector.
+
+- `gufo serve llm --help` still lists all launcher flags. The default request limit rose to 128 MiB. Vision retains the explicit 64 MiB limit. DFlash2 paths and the separate MTP heads stay explicit. Read-only prefix reuse via `cache_capture: false`, a disk checkpoint age limit, steering vectors and multi-host inference are optional. Only the comparison requests below disabled capture.
+- 0.43 adds extension opt-in for text adapters (#2058, #2067), steering in captured graphs (#2070) and support for ranks up to 512. The [IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host) at `6fdea089e29312cbd2ad606c10a121598d095a3b` uses the `qwen4exp` port at `d43886e`, opts into `kTextAdapters` and applies updates in the shared expert. `iq4-xs-lora` now registers Huihui v2 for per-request selection.
+- The rootless offline install and listing took 286 s. Gufo listed `flash_next_iq 0.3.1` as installed and ready. The 266 compiler warnings comprised 109 unused functions, parameters, variables or internal declarations, 59 signed comparisons, 53 missing initializers, 33 GNU variadic macros, six C++20 designators and six switch-coverage warnings. There were also two CMake CMP0218 warnings, one unreviewed local-source warning and one expected offline registry lookup failure.
+
+**`iq4-xs-lora` live-suite failure: adapter behaviour, not an engine bug.** Health, smoke, stock parity, adapter selection, recall and a forced tool call passed. The next streamed automatic call ended with HTTP 200, `finish_reason: stop`, no tool call and zero generated tokens at [tests/live.py line 69](../tests/live.py#L69), after a full 284-token RAM hit. The same step on `iq4-xs` generated 25 tokens. A follow-up diagnosis reproduced it without any cache hit, with MTP off and on the very first request: with Huihui v2 at scale 1, the first position scores `<|im_end|>` at −0.42 and `<tool_call>` at −1.08 (scale 0: −7.12 and −0.001). The top-ten first-position log probabilities were identical on fresh prefill, live reuse and RAM restore. A zero-B copy of the adapter at scale 1 and the real adapter at scale 0 both generated the tool call. Gufo ends a reply whose first sampled token is EOS without output. The forced call passed because its grammar excluded EOS. Changing the prompt from “Call report_ready” to “Use report_ready” made `iq4-xs-lora` pass the whole suite in a scratch copy, including the 284-token RAM hit, streamed arguments, disconnect and recovery. `tests/live.py` was left unchanged because the other profiles were not rerun with that wording. Artifacts are outside this repository, in the local Gufo build notes (`build/rf53/out/diagnosis.md`).
+
+### Launcher checks
+
+Each launch used balanced power, one session and 262,144 tokens (131,072 on Gufo 27B). Before each start, Podman and KFD were idle and the Samsung 990 PRO passed its thermal gate. Each engine started through `bin/run.sh ... start --weights PROFILE --wait`, returned HTTP 200 on its readiness endpoint, passed `status` and answered the smoke request with `ready`. Each stop left no container or KFD process. GTT is host-wide. Startup allocation comes from `status`, which reads the engine log.
+
+Gufo used DFlash2 except for the two IQ profiles, which used MTP. The reply column shows the stock character count or scale 0 / scale 1 for “Describe a lighthouse keeper preparing for a winter storm in one paragraph.” Requests used temperature 0, thinking off (Inkling effort `none`) and `cache_capture: false`. The live suite checks recall, forced and streamed tools, disconnect slot release and generation after cancellation.
+
+| Gufo profile | Ready | Startup GPU (GiB) | GTT before / ready / stopped (GiB) | Reply characters | Live suite |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `default` | 60 s | 82.80 | 0.50 / 87.62 / 0.50 | 908 | pass |
+| `lora` | 60 s | 83.19 | 0.50 / 87.62 / 0.49 | 908 / 746 | pass |
+| `iq4-xs` | 52 s | 72.07 | 0.49 / 75.81 / 0.49 | 769 | pass |
+| `iq4-xs-lora` | 52 s | 71.37 | 0.49 / 75.81 / 0.49 | 769 / 738 | failed: adapter ends the automatic tool prompt with EOS |
+| `qwen4-35b-a3b` | 21 s | 30.16 | 0.49 / 32.59 / 0.49 | 934 | pass |
+| `qwen4-35b-a3b-lora` | 22 s | 29.80 | 0.49 / 32.66 / 0.49 | 934 / 1,059 | pass |
+| `qwen4-35b-a3b-q8` | 34 s | 46.34 | 0.49 / 48.02 / 0.74 | 935 | pass |
+| `qwen4-35b-a3b-q8-lora` | 33 s | 45.43 | 0.74 / 48.09 / 0.70 | 935 / 988 | pass |
+| `inkling-2-mini` | 13 s | 25.97 | 0.70 / 31.26 / 0.70 | 514 | pass |
+| `inkling-2-mini-lora` | 13 s | 26.32 | 0.70 / 31.28 / 0.70 | 514 / 687 | pass |
+| `27b-heretic` | 16 s | 25.23 | 0.70 / 30.07 / 0.70 | 936 / 758 | pass |
+| `27b-control` | 13 s | 25.77 | 0.70 / 30.05 / 0.70 | 936 | pass |
+
+All six adapter profiles listed ID 0 at scale 1. Omitting `lora` matched explicit scale 1 and changed the reply from scale 0. Scale 0 matched the corresponding separate stock launch byte for byte on this prompt. For Gufo 27B the control used a temporary copy of the launcher catalog with the adapter removed from the profile and a separate empty cache. It is not a registered profile. Both Flash-Next LoRA runs logged `long_term_pinned_bytes=1899233280`, equal to `committed_bytes`.
+
+The launcher reported the host’s non-crun runtime on all 16 starts. All obtained GPU access. The retained Gufo logs contained 11 warnings that the 2 GiB RAM cache covers less than the configured context and 11 deliberate client disconnects. The stock Q8 log lost its startup lines after the status snapshot, so the warning count is a lower bound. The other four deliberate disconnects were on Halogen. The live suite passed on 15 of 16 launches. Each of the 11 collected Gufo metrics snapshots retained 95 samples across 25 families after applying the dashboard filters. Four new per-slot counters were outside the allowlist. The Samsung 990 PRO launch readings ranged from 36.85 to 56.85 °C composite and from 44.85 to 78.85 °C on sensor 2. Final GTT was 0.70 GiB, MemAvailable 118.48 GiB and swap used 0.03 GiB.
+
+The README offline suite passed, including syntax, ShellCheck, model integrity, updater, launcher, status, monitoring, dashboard, weight profiles, Strixite metrics and the Pi sandbox. The cache and Halogen and Gufo metrics tests passed too. `bin/desktop.sh test` built the frontend and passed six Rust tests with one npm upgrade notice. These checks excluded the dashboard stack, image requests, NPU inference, Pi conversations, long-context runs, concurrency tests and benchmarks. Halogen’s two abliterated profiles, Gufo’s separate `mtp` profile, optional Qwen4 MTP and speculation-off modes were not rerun.
+
 ## December 12 Gufo LoRA image on upstream main 74c4e335
 
 Upstream merged the whole text LoRA stack: #1537 (`17498738`), #1538 (`d4b294e3`), #1681 (`74c4e335`) and the follow-up #1945 (`32863c84`). The five built-in LoRA profiles now run an image built from upstream `gufo-org/gufo` main at `74c4e33597380da41836244f47f6168e61b9e60c` instead of the fork, because no release contains the stack yet; v0.41.0 predates it. Profiles, adapters and drafters are unchanged from December 11. [Upstream commit](https://github.com/gufo-org/gufo/commit/74c4e33597380da41836244f47f6168e61b9e60c) · [Weights and launch commands](weight-profiles.md#per-request-text-lora)
@@ -735,7 +795,7 @@ Loading with an adapter left about 0.7 to 0.8 GiB more resident memory in the Gu
 
 The `lora` profile now serves the stock UD-Q4_K_XL shards with the Huihui v2 adapter merged while they load, instead of a merged copy on disk. Stock Gufo 0.35.0 has no adapter loading for this model, so the profile runs a local build of the Gufo fork at `452c7c0da851a152377e39718ed681890a29e5f1` (upstream `c3018d64` plus one commit), image `localhost/strix-halo-inference/gufo-fork` at digest `sha256:9b112ab4d5705c7b7bb38849dfd7ce6ac1e1929dc282cb3cacb2b8fa784d8d84`. `default`, `iq4-xs` and `iq4-xs-lora` still run the pinned upstream image. [Build, behavior and results](weight-profiles.md#per-request-text-lora)
 
-`iq4-xs-lora` made the same move through the IQ extension: `GUFO_IQ_REVISION` is now `3f8a1a53362896672d2b6981c9027e8372bd30d3` (version 0.3.0, a fork of the extension that merges adapters at load), installed into the pinned image, and the profile serves the stock UD-IQ4_XS shards plus the adapter. Its 12 Q6_K `attn_output` tensors are stored as Q8_0 after the merge, so its weights differ slightly from the earlier merged copy. Both IQ profiles passed verification, readiness, smoke and `tests/live.py` on the new module. [Details and results](weight-profiles.md#iq4-xs-lora-merged-at-load-by-the-iq-extension)
+`iq4-xs-lora` made the same move through the IQ extension: `GUFO_IQ_REVISION` is now `3f8a1a53362896672d2b6981c9027e8372bd30d3` (version 0.3.0, a fork of the extension that merges adapters at load), installed into the pinned image, and the profile serves the stock UD-IQ4_XS shards plus the adapter. Its 12 Q6_K `attn_output` tensors are stored as Q8_0 after the merge, so its weights differ slightly from the earlier merged copy. Both IQ profiles passed verification, readiness, smoke and `tests/live.py` on the new module. [Current IQ4_XS adapter setup](weight-profiles.md#iq4_xs-with-per-request-lora)
 
 - **Equivalence:** the loader's 96 merged tensors match the previous merged copy byte for byte (885,719,040 bytes), and three prompts at temperature zero gave identical text from both on the same binary.
 - **Launcher checks:** `bin/models.sh verify gufo lora`, native-262144 readiness with MTP, the smoke request and `tests/live.py` passed on the fork image, and memory was released after stopping.

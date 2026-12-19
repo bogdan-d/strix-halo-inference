@@ -1,6 +1,6 @@
 # Halogen inference dashboard
 
-The current image is 0.20.7, pinned November 18. All 33 allowlisted names, including the two strict-tool counters collected since October 31, were checked on its `/metrics` on November 18. See the [update record](engine-updates.md#november-18-halogen-update). On October 24, 0.18.14 exported those names and added none, also with a text-to-speech model, which had no metrics of its own. They include `halogen:gpu_queues_evicted_seconds_total`, added in 0.18.12 and collected since. The allowlist was checked against `/metrics` directly; Prometheus was not running. Since 0.18.11 a successful `/health` or `/metrics` poll no longer prints a log line. Under 0.18.3, a Prometheus scrape passed with the [basic release checks](engine-updates.md). 0.18.3 added four `halogen:queue_*` names. Two are collected: `halogen:queue_wait_longest_seconds` and `halogen:queue_gave_up_total`. The two counters for completed waits are left out. 0.18.3 also adds `longest_wait_s` on `/health`, which no local reader uses. On 0.18.0 the existing metric contracts remained compatible. Detailed accounting and overhead measurements below were originally collected on 0.17.5. The two rewrite/cut-back counters added in 0.18.0 are intentionally not collected by the existing allowlist.
+On December 19, 2026, Halogen 0.23.8 exposed all 33 allowlisted names on Flash-Next, Qwen4 and both 27B profiles. These checks read `/metrics` directly. The allowlist excludes the new slot, cache and schema counters. See the [release checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430). Detailed accounting and overhead measurements below were originally collected on 0.17.5.
 
 Open [the dashboard page](../config/monitoring/dashboard.html) after starting monitoring and Halogen. Its Halogen section appears while the engine's metrics scrape is up:
 
@@ -11,7 +11,7 @@ bin/run.sh halogen start --wait
 
 If either is already running, do not start it again. Use the existing instance or explicitly stop and restart it. When upgrading from the host-only monitoring setup, restart monitoring once to load the new Prometheus scrape configuration. The engine itself does not need a new image, flag or restart for metrics. No new collector or container was added. Host readings are on the same page, above the engine section. See [monitoring setup](monitoring.md).
 
-Run Pi normally against Halogen and watch the dashboard. It scrapes every two seconds and refreshes at the interval chosen in its header, two seconds by default. A short request may finish between scrapes, so you might never see a nonzero in-flight count even though token totals and rates update. Many measurements are completion-accounted, not token-by-token progress. There is no monitoring prerequisite for inference.
+Run Pi normally against Halogen and watch the dashboard. It scrapes every two seconds and refreshes at the interval chosen in its header, two seconds by default. A short request may finish between scrapes, so you might never see a nonzero in-flight count even though token totals and rates update. Since 0.23.0 generation counters advance during streams. Since 0.23.1 prompt counters also advance during native prefill. The completed-request counter still advances at the end. There is no monitoring prerequisite for inference.
 
 ## Availability and freshness
 
@@ -35,11 +35,11 @@ The estimate is a lower bound, not a measurement. `Mapped` also includes other p
 
 ## What each measurement means
 
-Metric names and wire types below were checked against the pinned Halogen 0.17.5 endpoint. Gauges describe snapshots. Counters accumulate work within their reporting epoch.
+Metric names and wire types below were originally checked against the Halogen 0.17.5 endpoint. Gauges describe snapshots. Counters accumulate work within their reporting epoch.
 
 | Panel | Native source and interpretation |
 |---|---|
-| Processing speed | `llamacpp:prompt_tokens_total / prompt_seconds_total` and `tokens_predicted_total / tokens_predicted_seconds_total`, calculated as ratios of reset-aware rates within the displayed interval. Tokens per summed processing second over completed requests. Prefill counts new processed tokens, not cached tokens. |
+| Processing speed | `llamacpp:prompt_tokens_total / prompt_seconds_total` and `tokens_predicted_total / tokens_predicted_seconds_total`, calculated as ratios of reset-aware rates within the displayed interval. Tokens per summed processing second, including work in progress. Prefill counts new processed tokens, not cached tokens. |
 | Aggregate throughput | Rates of `llamacpp:prompt_tokens_total`, `llamacpp:tokens_predicted_total` and `halogen:prompt_tokens_cached_total`. Tokens per wall second, including idle time. Short completed requests can produce bursts. |
 | Pool positions | `llamacpp:kv_cache_tokens` is engine-held positions across busy and warm held regions as of the last completed request. `halogen:kv_pool_positions` is pool capacity. `halogen:kv_pool_reserved_tokens` is the frontend's prompt-plus-output reservation, not actual occupancy. |
 | Pool fraction and waiting | `llamacpp:kv_cache_usage_ratio` is held positions divided by pool capacity. `halogen:kv_pool_waiting_for_room` is a state gauge, not accumulated waiting time. |
@@ -58,7 +58,7 @@ Processing speed is not aggregate throughput. One divides by reported processing
 
 Small processed prompt batches are dominated by fixed prefill costs. Their displayed rate is operational accounting, not a benchmark of cold-prompt throughput. Use substantial uncached prompts for that comparison.
 
-**Pool capacity is not a per-request context limit.** The native metrics do not export `HALOGEN_CTX` or live current-request prompt occupancy. The launcher currently sets both request context and pool positions to 262,144, but those are different settings. Do not infer one from the other. Pool occupancy can include warm conversations between turns and stay unchanged during a long request. Engine-reported retained cache bytes can overlap other memory accounting and must not be added to GTT, pinned weights or physical RAM usage.
+**Pool capacity is not a per-request context limit.** The dashboard does not collect the new `halogen:slot_ctx` gauge or poll `/slots` for current-request occupancy. The launcher currently sets both request context and pool positions to 262,144, but those are different settings. Do not infer one from the other. Pool occupancy can include warm conversations between turns and stay unchanged during a long request. Engine-reported retained cache bytes can overlap other memory accounting and must not be added to GTT, pinned weights or physical RAM usage.
 
 Prometheus `rate` handles observed counter decreases as resets. A real frontend restart reset generated-token and completed-request counters to zero during validation. Raw counter cards reset accordingly, while older history remains stored. Engine-only recovery, cache clearing and cache-counter epochs are not fully documented or validated. Requests completed while monitoring is stopped cannot be reconstructed into precise per-request history, and a restart between scrapes may not be detectable.
 
@@ -72,7 +72,7 @@ The current launcher does not configure an API key. If you separately enable Hal
 
 ## Supported limits
 
-Native telemetry supports aggregate token accounting, processing-time rates, liveness, frontend request activity, pool snapshots, background cache reports and combined speculative proposals. It does not currently provide these dashboard measurements:
+Native telemetry supports aggregate token accounting, processing-time rates, liveness, frontend request activity, pool snapshots, background cache reports and combined speculative proposals. The dashboard omits the following measurements even where newer releases expose them.
 
 - A separate model-readiness metric or maximum context of one request.
 - Token-by-token decode speed, current-request context progress or per-request latency percentiles.
@@ -80,7 +80,7 @@ Native telemetry supports aggregate token accounting, processing-time rates, liv
 - Cache-entry capacity, full versus partial matches, complete dropped or superseded counts, or a breakdown of store and restore costs.
 - Separate MTP and prompt-lookup acceptance, or a demonstrated speculative speedup against autoregressive decoding.
 
-These omissions are explicit. There is no custom collector to invent or approximate them. Refer to [Halogen's pinned telemetry documentation](https://github.com/peonist-ai/halogen-flash-server/blob/v0.17.5/README.md#L537-L588) and [the cache-metrics discussion](https://github.com/peonist-ai/halogen-flash-server/issues/156) for the publisher's reporting limits.
+These omissions are explicit. There is no custom collector to invent or approximate them. Refer to [Halogen's original telemetry documentation](https://github.com/peonist-ai/halogen-flash-server/blob/v0.17.5/README.md#L537-L588) and [the cache-metrics discussion](https://github.com/peonist-ai/halogen-flash-server/issues/156) for the publisher's reporting limits.
 
 ## Measured collection cost
 

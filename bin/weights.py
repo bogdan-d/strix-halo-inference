@@ -32,11 +32,6 @@ def profiles(engine: str) -> dict:
             raise ValueError(f'Unsupported extension for {engine}/{name}')
         if entry.get('adapter') and engine != 'gufo':
             raise ValueError(f'Unsupported adapter for {engine}/{name}')
-        # Built-in providers need the fork for per-request LoRA; the IQ extension merges its adapter on the stock image.
-        if 'fork' in entry and (engine != 'gufo' or entry['fork'] is not True or entry.get('extension')):
-            raise ValueError(f'Invalid fork selection for {engine}/{name}')
-        if entry.get('adapter') and not entry.get('extension') and not entry.get('fork'):
-            raise ValueError(f'Adapter needs the Gufo fork image: {name}')
         heads = [key for key in ('mtp', 'dflash') if entry.get(key)]
         if len(heads) > 1 or (engine != 'gufo' and 'dflash' in heads):
             raise ValueError(f'Draft heads require a Gufo profile with a single drafting method: {name}')
@@ -152,7 +147,6 @@ if __name__ == '__main__':
                 print(entry.get('served_model', 'halogen-qwen3.8-flash-next' if engine == 'halogen' else 'qwen3.8-flash-next'))
                 print(entry.get('context', 262144))
                 print(projector)
-                print('fork' if entry.get('fork') else '')
             elif action in ('projector', 'mtp'):
                 manifest = entry.get(f'{action}_manifest')
                 if not manifest:

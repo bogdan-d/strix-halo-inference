@@ -69,8 +69,7 @@
       "dflash": "incoai/Qwen3.8-Flash-Next-DFlash2-GGUF/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf",
       "adapter": "nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf",
       "manifest": "weights/gufo-lora.tsv",
-      "projector_manifest": "weights/gufo-flash-next-projector.tsv",
-      "fork": true
+      "projector_manifest": "weights/gufo-flash-next-projector.tsv"
     },
     "iq4-xs-lora": {
       "label": "Huihui v2 LoRA \u00b7 UD-IQ4_XS",
@@ -96,8 +95,7 @@
       "dflash": "z-lab/Qwen3.8-27B-DFlash2-GGUF/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
       "adapter": "nchapman/Qwen3.8-27B-Heretic-LoRA/Qwen3.8-27B-Heretic-LoRA.gguf",
       "manifest": "weights/gufo-27b-heretic.tsv",
-      "projector_manifest": "weights/gufo-27b-projector.tsv",
-      "fork": true
+      "projector_manifest": "weights/gufo-27b-projector.tsv"
     },
     "inkling-2-mini": {
       "label": "Inkling 2 Mini \u00b7 UD-Q4_K_XL",
@@ -114,8 +112,7 @@
       "dflash": "gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf",
       "manifest": "weights/gufo-inkling-2-mini-lora.tsv",
       "projector_manifest": "weights/gufo-inkling-2-mini-projector.tsv",
-      "adapter": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf",
-      "fork": true
+      "adapter": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
     },
     "qwen4-35b-a3b": {
       "label": "Qwen4 35B-A3B \u00b7 UD-Q4_K_XL",
@@ -134,8 +131,7 @@
       "adapter": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/Qwen4-35B-A3B-abliterated-P3-LoRA-r2-F16.gguf",
       "manifest": "weights/gufo-qwen4-35b-a3b-lora.tsv",
       "mtp_manifest": "weights/gufo-qwen4-35b-a3b-mtp.tsv",
-      "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv",
-      "fork": true
+      "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     },
     "qwen4-35b-a3b-q8": {
       "label": "Qwen4 35B-A3B \u00b7 UD-Q8_K_XL",
@@ -154,8 +150,7 @@
       "adapter": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/Qwen4-35B-A3B-abliterated-P3-LoRA-r2-F16.gguf",
       "manifest": "weights/gufo-qwen4-35b-a3b-q8-lora.tsv",
       "mtp_manifest": "weights/gufo-qwen4-35b-a3b-mtp.tsv",
-      "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv",
-      "fork": true
+      "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     }
   },
   "strixite": {

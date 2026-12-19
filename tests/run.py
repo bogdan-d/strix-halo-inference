@@ -44,8 +44,6 @@ with open(os.environ["CALLS"], "a") as output:
     output.write(json.dumps(sys.argv[1:]) + "\\n")
 if sys.argv[1:3] == ["container", "exists"] and os.environ.get("MISSING"):
     sys.exit(1)
-if sys.argv[1:3] == ["image", "exists"] and os.environ.get("MISSING_IMAGE"):
-    sys.exit(1)
 if sys.argv[1] == "info" and "SECCOMPProfilePath" in sys.argv[-1]:
     print(os.environ["SECCOMP_FIXTURE"])
 elif sys.argv[1] == "info":
@@ -326,14 +324,12 @@ else:
     assert not any("/extensions" in arg or "GUFO_EXTENSIONS_DIR" in arg for arg in launch)
     pins = temp / "config/pins.env"
     original_pins = pins.read_text()
-    # Profiles marked fork run the local fork image; adapter profiles also pass the adapter.
-    fork = next(line.split("=", 1)[1] for line in original_pins.splitlines() if line.startswith("GUFO_FORK_IMAGE="))
     release = next(line.split("=", 1)[1] for line in original_pins.splitlines() if line.startswith("GUFO_IMAGE="))
     assert release in launch and "--lora" not in launch
     calls.unlink()
     assert run("gufo", "start", "--weights", "lora").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
-    assert fork in launch and not any("gufo-runtime" in arg for arg in launch)
+    assert release in launch
     assert launch[launch.index("--model") + 1].startswith("/models/unsloth/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/")
     assert launch[launch.index("--lora") + 1] == "/models/nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf"
     assert launch[launch.index("--speculative") + 1] == "dflash2" and "--mtp-model" not in launch
@@ -354,7 +350,7 @@ else:
     result = run("gufo", "start", "--weights", "inkling-2-mini-lora", VISION="on")
     assert result.returncode == 0, result
     launch = next(call for call in recorded() if call[0] == "run")
-    assert fork in launch and "--lora-init-without-apply" not in launch
+    assert release in launch and "--lora-init-without-apply" not in launch
     assert launch[launch.index("--lora") + 1] == "/models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
     assert launch[launch.index("--speculative") + 1] == "dflash2"
     assert launch[launch.index("--dflash-model") + 1] == "/models/gufo-org/Inkling-2-Mini-DFlash2-GGUF/Inkling-2-Mini-DFlash2-Q4_K_M.gguf"
@@ -365,7 +361,7 @@ else:
     result = run("gufo", "start", "--weights", "qwen4-35b-a3b-lora")
     assert result.returncode == 0, result
     launch = next(call for call in recorded() if call[0] == "run")
-    assert fork in launch and not any("gufo-runtime" in arg for arg in launch)
+    assert release in launch
     for flag, value in (("--model", "/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"),
                         ("--lora", "/models/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/Qwen4-35B-A3B-abliterated-P3-LoRA-r2-F16.gguf"),
                         ("--served-model-name", "qwen4-35b-a3b")):
@@ -390,7 +386,7 @@ else:
     result = run("gufo", "start", "--weights", "27b-heretic", "--wait", CONTEXT="")
     assert result.returncode == 0 and "Pi default set to gufo/qwen3.8-27b in" in result.stdout, result
     launch = next(call for call in recorded() if call[0] == "run")
-    assert fork in launch and "--mtp-model" not in launch
+    assert release in launch and "--mtp-model" not in launch
     assert "io.strix-halo-inference.pi-model=qwen3.8-27b" in launch
     for flag, value in (("--context", "131072"), ("--served-model-name", "qwen3.8-27b"), ("--speculative", "dflash2"),
                         ("--dflash-model", "/models/z-lab/Qwen3.8-27B-DFlash2-GGUF/Qwen3.8-27B-DFlash2-Q4_K_M.gguf"),
@@ -407,19 +403,15 @@ else:
     result = run("gufo", "start", "--weights", "27b-heretic", CONTEXT="131073")
     assert result.returncode == 2 and "1024..131072" in result.stderr, result
     assert not any(call[0] == "run" for call in recorded())
-    # With the IQ extension the adapter is the module's job: pinned image, extension store and --lora together.
+    # IQ uses the same --lora flag alongside its image-specific extension store.
     calls.unlink()
     assert run("gufo", "start", "--weights", "iq4-xs-lora", VISION="on").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert launch[launch.index("--mmproj") + 1] == "/models/unsloth/Qwen3.8-Flash-Next-GGUF/vision/mmproj-BF16.gguf"
-    assert fork not in launch and any("gufo-runtime" in arg for arg in launch)
+    assert release in launch
     assert f"{store}:/extensions:ro" in launch
     assert launch[launch.index("--model") + 1].startswith("/models/unsloth/Qwen3.8-Flash-Next-GGUF/UD-IQ4_XS/")
     assert launch[launch.index("--lora") + 1] == "/models/nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/HUIHUI-V2-Qwen3.8-Flash-Next-LoRA-F32.gguf"
-    calls.unlink()
-    result = run("gufo", "start", "--weights", "lora", MISSING_IMAGE="1")
-    assert result.returncode == 1 and "bin/gufo-fork.sh" in result.stderr, result
-    assert not any(call[0] == "run" for call in recorded())
     pins.write_text(original_pins.replace("GUFO_IMAGE=", "OLD_GUFO_IMAGE=") + "\nGUFO_IMAGE=example@sha256:" + "f" * 64 + "\n")
     calls.unlink()
     result = run("gufo", "start", "--weights", "iq4-xs")

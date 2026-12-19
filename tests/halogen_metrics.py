@@ -30,7 +30,7 @@ tests = [
     # Restart must not become negative throughput or a broken speed ratio.
     check(base + [counter], "(" + expression("Aggregate wall-time throughput", 1) + ") > bool 0", 1),
     check(base + [counter, series("llamacpp:tokens_predicted_seconds_total", "0 1 2 3 4 0 1")],
-          expression("Processing speed over completed requests", 1), 100),
+          expression("Processing speed", 1), 100),
     # Reachable HTTP is insufficient if the engine probe says no.
     check([series("up", "1+0x6"), series("halogen:engine_up", "0+0x6"), counter],
           expression("Aggregate wall-time throughput", 1), None),
@@ -40,7 +40,7 @@ tests = [
     # Idle processing windows and no draft proposals must not show NaN or zero speed.
     check(base + [series("llamacpp:tokens_predicted_total", "0+0x6"),
                   series("llamacpp:tokens_predicted_seconds_total", "0+0x6")],
-          expression("Processing speed over completed requests", 1), None),
+          expression("Processing speed", 1), None),
     check(base + [series("halogen:draft_tokens_total", "0+0x6"),
                   series("halogen:draft_tokens_accepted_total", "0+0x6")],
           expression("Draft acceptance share"), None),

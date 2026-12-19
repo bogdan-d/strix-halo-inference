@@ -116,10 +116,6 @@ ADAPTER="${WEIGHT_PATHS[3]:-}"
 DFLASH_MODEL="${WEIGHT_PATHS[4]}"
 SERVED_MODEL="${WEIGHT_PATHS[5]}"
 MAX_CONTEXT="${WEIGHT_PATHS[6]}"
-if [[ -n "${WEIGHT_PATHS[8]:-}" ]]; then
-  IMAGE="$GUFO_FORK_IMAGE"
-  podman image exists "$IMAGE" || { echo "Local Gufo fork image missing: $IMAGE. Build it with bin/gufo-fork.sh (docs/weight-profiles.md)." >&2; exit 1; }
-fi
 if [[ "$ENGINE" == gufo && -n "${GUFO_MODEL:-}" && "$PROFILE" != default ]]; then
   echo 'Choose either --weights/WEIGHTS or GUFO_MODEL, not both.' >&2; exit 2
 fi
@@ -222,7 +218,7 @@ elif [[ "$ENGINE" == gufo ]]; then
     --cache-ram-bytes 2147483648 --cache-disk /cache
     --cache-disk-bytes 17179869184)
   if [[ "$VISION" == on ]]; then
-    # Clients resend every screenshot in each request; the 8 MiB default holds about seven.
+    # Keep the existing 64 MiB screenshot budget under Gufo’s 128 MiB default.
     ARGS+=(--mmproj "/models/${WEIGHT_PATHS[7]}" --served-model-name "$PI_MODEL" --max-request-bytes 67108864)
   fi
   if [[ "$SPECULATIVE" == off ]]; then
