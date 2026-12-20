@@ -20,7 +20,7 @@
             "medium": null,
             "high": "high",
             "xhigh": null,
-            "max": null
+            "max": "max"
           },
           "compat": {
             "supportsStore": false,
@@ -49,7 +49,7 @@
             "medium": null,
             "high": "high",
             "xhigh": null,
-            "max": null
+            "max": "max"
           },
           "compat": {
             "supportsStore": false,

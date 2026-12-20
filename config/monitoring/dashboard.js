@@ -6,7 +6,8 @@
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
-/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing", since: number, weights: string|null, vision: string|null, pi_model: string|null}} Engine */
+/** @typedef {{context: number, cache_mib: number, reasoning: string, exact: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
+/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
 /** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null}[]>}} State */
 
 // True when bin/dashboard.py serves this page. It also runs the commands behind the buttons; opened as a file, the page only reads.
@@ -351,7 +352,8 @@ function render() {
     status.className = `chip ${engine?.state === "ready" ? "ok" : ""}`;
     profile.hidden = !engine?.weights;
     profile.textContent = `Running weights: ${engine?.weights} · Vision: ${engine?.vision ?? "unknown"}`
-      + (el.dataset.id !== "halogen" ? ` · Pi model: ${engine?.pi_model ?? "unknown"}` : "");
+      + (el.dataset.id !== "halogen" ? ` · Pi model: ${engine?.pi_model ?? "unknown"}` : "")
+      + (engine?.crucible ? ` · ${engine.crucible}` : "");
     el.textContent = "Start";
     el.setAttribute("aria-label", `Start ${name}`);
     // One engine at a time: starting another needs an explicit stop first.
@@ -382,6 +384,9 @@ function render() {
     const start = /** @type {HTMLButtonElement} */ (byId("engines").querySelector(`.engine-start[data-id="${engine.job}"]`));
     start.disabled ||= !chosen?.available;
   }
+  byId("nano-summary").hidden = !!state?.engines.crucible.weights;
+  const settings = /** @type {HTMLButtonElement} */ (byId("nano-open"));
+  settings.disabled = !state || !!running;
   const npu = /** @type {HTMLButtonElement} */ (byId("npu"));
   npu.disabled = !state || !!running || !state.weights.halogen.some(entry => entry.id === selectedWeights("halogen") && entry.available);
   npu.title = state ? `Start Halogen with NPU models ${state.npu_models}` : "";
@@ -442,13 +447,16 @@ async function watch() {
 /**
  * Run one of the helper's fixed start or stop commands. Resolves once it has finished.
  * @param {string} path
+ * @param {CrucibleSettings} [crucible]
  */
-async function act(path) {
+async function act(path, crucible) {
   failure = "";
   byId("notice").title = "";
   for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("helper").querySelectorAll("button"))) el.disabled = true;
   try {
-    const response = native ? await native.action(path) : await fetch(path, {method: "POST"});
+    const query = new URLSearchParams();
+    if (crucible) for (const [key, value] of Object.entries(crucible)) query.set(key, String(value));
+    const response = native ? await native.action(path, crucible) : await fetch(crucible ? `${path}?${query}` : path, {method: "POST"});
     const output = (await response.text()).trim();
     if (!response.ok) {
       failure = output.split("\n").at(-1) || `Request failed: ${response.status}`;
@@ -506,6 +514,73 @@ function selectedWeights(engine) {
   return /** @type {HTMLSelectElement} */ (byId(`weights-${engine}`)).value;
 }
 
+/** @param {HTMLElement} actions */
+function nanoSettings(actions) {
+  const dialog = /** @type {HTMLDialogElement} */ (byId("nano-settings"));
+  const form = /** @type {HTMLFormElement} */ (byId("nano-form"));
+  const mtp = /** @type {HTMLInputElement} */ (byId("nano-mtp"));
+  const lookup = /** @type {HTMLInputElement} */ (byId("nano-lookup"));
+  const summary = h("small", "");
+  summary.id = "nano-summary";
+  const key = "strix.crucible.settings";
+  const lookupHint = byId("lookup-hint").textContent;
+
+  function sync() {
+    lookup.disabled = !mtp.checked;
+    if (lookup.disabled) lookup.checked = false;
+    byId("lookup-hint").textContent = lookup.disabled ? "Requires embedded MTP." : lookupHint;
+  }
+  function restore() {
+    form.reset();
+    const saved = localStorage.getItem(key);
+    if (saved) {
+      const values = new URLSearchParams(saved);
+      for (const input of form.querySelectorAll("input")) {
+        if (input.type === "checkbox") input.checked = values.has(input.name);
+        else if (values.get(input.name) === input.value) input.checked = true;
+      }
+      for (const select of form.querySelectorAll("select")) {
+        const value = values.get(select.name);
+        if (value && [...select.options].some(option => option.value === value)) select.value = value;
+      }
+    }
+    sync();
+  }
+  function read() {
+    const data = new FormData(form);
+    const settings = {
+      reasoning: String(data.get("reasoning")), exact: data.get("precision") === "exact",
+      context: Number(data.get("context")), cache_mib: Number(data.get("cache_mib")),
+      mtp: mtp.checked, lookup: lookup.checked,
+    };
+    summary.textContent = `${settings.exact ? "Exact" : "Packed"} · ${settings.context / 1024}K · Pi ${settings.reasoning}`;
+    return settings;
+  }
+  restore();
+  let saved = read();
+  const open = button("nano", "Nano settings", () => {
+    restore();
+    dialog.showModal();
+    const selected = /** @type {HTMLInputElement} */ (form.querySelector('input[name="reasoning"]:checked'));
+    selected.focus();
+  });
+  open.id = "nano-open";
+  open.setAttribute("aria-haspopup", "dialog");
+  actions.append(open, summary);
+  mtp.addEventListener("change", sync);
+  byId("nano-defaults").addEventListener("click", () => { form.reset(); sync(); });
+  byId("nano-cancel").addEventListener("click", () => dialog.close());
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new URLSearchParams();
+    new FormData(form).forEach((value, name) => values.set(name, String(value)));
+    localStorage.setItem(key, values.toString());
+    saved = read();
+    dialog.close();
+  });
+  return () => saved;
+}
+
 if (HELPER) {
   for (const engine of config.engines) {
     const label = h("label", "weight-label", "Weights");
@@ -531,10 +606,11 @@ if (HELPER) {
     profile.hidden = true;
     const start = button(engine.job, "Start", async () => {
       // Open the log at once, so a failed start is visible.
-      if (await act(`/engine/${engine.job}/start/${selection()}`)) tail(engine.job);
+      if (await act(`/engine/${engine.job}/start/${selection()}`, nano?.())) tail(engine.job);
     });
     start.className = "engine-start";
     const actions = h("div", "engine-actions", start);
+    const nano = engine.job === "crucible" ? nanoSettings(actions) : undefined;
     if (engine.job === "halogen") {
       const npu = button("halogen-npu", "Start with NPU", async () => {
         if (await act(`/engine/halogen/start-npu/${selection()}`)) tail("halogen");

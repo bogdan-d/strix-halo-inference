@@ -93,6 +93,8 @@ else:
                MODELS_CALLS=str(temp / "models-calls"), FABRIC_CLOCK=str(clock),
                MEMLOCK_KIB="unlimited", PI_AGENT_DIRS=f"{temp}/pi/agent:{temp}/pi-bolt-trial/agent")
     env.pop("NPU_MODELS", None)
+    for key in ("CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB"):
+        env.pop(key, None)
 
     def run(*args, **overrides):
         return subprocess.run([str(temp / "bin/run.sh"), *args], env=env | overrides,
@@ -496,6 +498,7 @@ else:
         for entry in entries:
             assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text", "image"], 262144, 32768)
             assert entry["reasoning"] and entry["thinkingLevelMap"] == entries[0]["thinkingLevelMap"]
+            assert entry["thinkingLevelMap"]["max"] == "max"
             assert settings["modelThinkingLevels"]["crucible/" + entry["id"]] == "low"
             assert settings["compaction"]["modelOverrides"]["crucible/" + entry["id"]] == {
                 "reserveTokens": 32768, "keepRecentTokens": 32768}
@@ -503,15 +506,28 @@ else:
     assert ["stop", "--time", "130", "strix-halo-crucible"] in recorded()
     assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)
     calls.unlink()
-    assert run("crucible", "start", "--weights", "mistral-5-nano", VISION="off", CONTEXT="32768").returncode == 0
-    assert "--no-vision" in next(call for call in recorded() if call[0] == "run")
+    for invalid in ({"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
+                    {"CRUCIBLE_CACHE_MIB": "-1"}, {"SPECULATIVE": "off", "CRUCIBLE_LOOKUP": "7"}):
+        assert run("crucible", "start", **invalid).returncode == 2
+    assert run("crucible", "start", "--weights", "mistral-5-nano", VISION="off", CONTEXT="32768",
+               CRUCIBLE_EXACT="1", CRUCIBLE_REASONING="max", CRUCIBLE_CACHE_MIB="0", SPECULATIVE="off").returncode == 0
+    launch = next(call for call in recorded() if call[0] == "run")
+    assert "--no-vision" in launch
+    assert launch[launch.index("CRUCIBLE_EXACT=1") - 1] == "--env"
+    assert launch[launch.index("--mtp-window") + 1] == launch[launch.index("--conversation-cache-mib") + 1] == "0"
+    assert json.loads(selection.read_text())["thinking"] == "max"
     models, settings = pi(agents[0])
     for entry in models["providers"]["crucible"]["models"]:
         assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text"], 32768, 8192)
+        assert settings["modelThinkingLevels"]["crucible/" + entry["id"]] == "max"
         assert settings["compaction"]["modelOverrides"]["crucible/" + entry["id"]] == {
             "reserveTokens": 8192, "keepRecentTokens": 8192}
     assert run("crucible", "stop").returncode == 0
-    assert run("crucible", "start", CONTEXT="", SPECULATIVE="off").returncode == 2
+    calls.unlink()
+    assert run("crucible", "start", CRUCIBLE_LOOKUP="7").returncode == 0
+    launch = next(call for call in recorded() if call[0] == "run")
+    assert launch[launch.index("--lookup") + 1] == "7" and "--mtp-window" not in launch
+    assert run("crucible", "stop").returncode == 0
     # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.
     assert run("gufo", "start", VISION="on").returncode == 0
     entry, = pi(agents[0])[0]["providers"]["gufo"]["models"]

@@ -1,5 +1,19 @@
 # Engine updates
 
+## December 20 Crucible 0.51.3
+
+On 2026-12-20 the [image pins](../config/pins.env) moved Crucible to [0.51.3](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.3). Halogen 0.23.10 and Gufo 0.43.0 were current. The Nano fix preserves the prompt boundary when resumed reasoning contains `[/INST]` or `[/TOOL_RESULTS]`. The SSD thermal check now targets the drive backing the state directory. We kept spill disabled and did not exercise the delimiter edge case or SSD changes.
+
+Both [packed and exact](crucible.md#packed-and-exact-precision) passed readiness, model discovery, generation, conversation recall, forced and streamed tool calls, cancellation and another generation after disconnect. Stock Nano read `K73M` and identified the red square and blue circle in order in each mode. We checked both Pi directories at startup. Pi 1.10.0 using isolated copies of the active providers sent `reasoning_effort: "max"`, `enable_thinking: true` and a 32,768-token completion limit for stock and edited Nano. All four responses to the arithmetic check were correct. Both stops released GPU memory, closed the endpoint and restored all six Pi files byte for byte.
+
+The diagnostic flagged a 105.47 GiB GTT limit below its 130 GB target. The non-crun notice appeared during diagnosis and both launches. GPU access worked. Each launch logged an ignored `CRUCIBLE_CONTAINER_OPEN_BIND`, lenient request fields and an unauthenticated listener inside the container. Podman published only `127.0.0.1:8790`. Both invalid Host probes returned 403 as expected. The prefill watchdog logged two gaps in packed mode and six in exact mode, with the largest at 6.9 s during exact vision input. Every prefill completed. Host settings stayed unchanged.
+
+### Nano settings in the app
+
+The [launch controls](crucible.md#launch-choices) passed two more live runs on balanced power. At 32K we used text only, Pi Max, MTP off and no RAM snapshots. At 128K we used vision, Pi High, MTP on, lookup 7 and 4 GiB of RAM snapshots. Both passed generation, recall, tool calls and cancellation. The 32K smoke response reported no draft tokens. Neither configuration enabled disk spill.
+
+The release app started packed Nano at 256K with Pi Max, vision, MTP, lookup 7 and 2 GiB of RAM snapshots. The card matched the running settings, generation succeeded and the app stopped Crucible. Both Pi directories returned to their original contents. The native fixture also checked saving, canceling, persistence after reload and rejection of incompatible options. Browser helper checks used stub launchers.
+
 ## December 20 Halogen 0.23.10 and Crucible 0.51.2
 
 On 2026-12-20 the [image pins](../config/pins.env) moved to Halogen 0.23.10 and Crucible 0.51.2. Gufo stayed on 0.43.0. We ran each profile alone on balanced power with one 262,144-token stream, a temporary cache and no live Pi directories, and the existing model files checked by size.

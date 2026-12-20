@@ -48,7 +48,7 @@ The helper adds the first loopback endpoint here that acts instead of only readi
 
 - It binds `127.0.0.1` only and accepts only its own `Host` name, which defeats DNS rebinding.
 - It refuses any request a browser marks as coming from another site, requires its own `Origin` on every command, and sends no cross-origin headers. Other pages open in the browser can neither run commands nor read state or logs.
-- Each request path selects one fixed command line: `bin/run.sh <engine> start [--weights <configured-profile>]|stop|logs --follow`, `env NPU_MODELS=<set> bin/run.sh halogen start`, `bin/cache.sh <engine> clear` or `bin/monitor.sh start|stop` and `bin/monitor.sh <component> logs --follow`. No request text reaches a command; the NPU model set comes from the helper's environment. The one-engine rule stays in `bin/run.sh`; the helper relays its refusal.
+- Each request path selects one fixed command line: `bin/run.sh <engine> start [--weights <configured-profile>]|stop|logs --follow`, `env NPU_MODELS=<set> bin/run.sh halogen start`, `bin/cache.sh <engine> clear` or `bin/monitor.sh start|stop` and `bin/monitor.sh <component> logs --follow`. The helper selects arguments from fixed lists. The NPU model set comes from its environment. The one-engine rule stays in `bin/run.sh`; the helper relays its refusal.
 - It has no authentication. Any local process, under any local user, can still start or stop these engines and monitoring and read their logs through it. Do not run it on a shared host, and do not tunnel or expose the port.
 - `GET /metrics` serves NPU readings for Prometheus, described under [NPU readings](#npu-readings). Like `/state`, it is readable by local processes but not by other sites' pages.
 - Logs are streamed to the page and not stored. Closing the drawer, switching tabs or closing the page ends that log viewer. The Gufo log seen during validation held request metadata, not prompt text. The other engines and other settings were not reviewed, so treat the drawer like a terminal showing those logs.
@@ -56,6 +56,8 @@ The helper adds the first loopback endpoint here that acts instead of only readi
 ### Weights and image input
 
 Stop the active engine, select a weight profile and set **Image input** before clicking **Start**. Halogen’s **Start with NPU** uses both selections. The browser remembers the weight profile for each engine. Image input choices stay with their profiles until the page reloads. Image input defaults on for Crucible and off for Gufo and Halogen. A missing or wrong-sized projector file disables image input for that profile and shows the matching download command. Text-only starts need just the base profile and any required extension. The [profile catalog](../config/weights.json) lists the manifests for each engine.
+
+Crucible’s [Nano settings](crucible.md#launch-choices) persist across page reloads. The browser sends the six choices together on Crucible starts. The helper maps only allowed values to fixed environment variables and rejects unknown, duplicate or incompatible options. Restart a running helper after upgrading.
 
 The running card reads the weight profile and vision mode from container labels, including for terminal starts. Gufo and Crucible also record the Pi model ID for the launch. Only Gufo vision starts use the matching `-vision` alias. Older containers show `unknown` for missing labels.
 

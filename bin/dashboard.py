@@ -7,6 +7,7 @@ from pathlib import Path
 import select
 import subprocess
 import threading
+from urllib.parse import parse_qs
 from urllib.request import ProxyHandler, build_opener
 
 from weights import profiles, dashboard_profiles
@@ -49,6 +50,26 @@ for engine, entries in PROFILES.items():
             for vision in (("off", "on") if engine == "crucible" or entry.get("projector_manifest") else ("off",)):
                 ACTIONS[f"{path}/{vision}"] = (engine, "start", [*env, f"VISION={vision}", *args])
 ACTION_TIMEOUT = 180
+
+CRUCIBLE_SETTINGS = {
+    "context": ("CONTEXT", {v: v for v in ("32768", "65536", "131072", "262144")}),
+    "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
+    "reasoning": ("CRUCIBLE_REASONING", {v: v for v in ("off", "low", "high", "max")}),
+    "exact": ("CRUCIBLE_EXACT", {"true": "1", "false": "0"}),
+    "mtp": ("SPECULATIVE", {"true": "on", "false": "off"}),
+    "lookup": ("CRUCIBLE_LOOKUP", {"true": "7", "false": "0"}),
+}
+
+
+def crucible_env(query: str) -> dict[str, str]:
+    fields = parse_qs(query, strict_parsing=True, max_num_fields=len(CRUCIBLE_SETTINGS))
+    if fields.keys() != CRUCIBLE_SETTINGS.keys():
+        raise ValueError
+    env = {name: choices[fields[key][0]] for key, (name, choices) in CRUCIBLE_SETTINGS.items()}
+    if env["SPECULATIVE"] == "off" and env["CRUCIBLE_LOOKUP"] != "0":
+        raise ValueError
+    return env
+
 
 # Targets with a start, stop or cache clear in flight, so their state reads as starting, stopping or clearing meanwhile.
 BUSY: dict[str, str] = {}
@@ -96,6 +117,7 @@ def state() -> dict[str, object]:
         labels = (container or {}).get("Labels") or {}
         engines[engine] = {"state": current, "since": container["StartedAt"] if container else 0,
                            "vision": labels.get("io.strix-halo-inference.vision"),
+                           "crucible": labels.get("io.strix-halo-inference.crucible"),
                            "pi_model": labels.get("io.strix-halo-inference.pi-model"),
                            "weights": labels.get("io.strix-halo-inference.weights", "unknown") if container else None}
     running = sum(containers.get(f"strix-halo-monitor-{component}", {}).get("State") == "running" for component in COMPONENTS)
@@ -179,17 +201,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self.allowed():
             return self.reply(403, "Forbidden\n")
-        if self.path not in ACTIONS:
+        path, separator, query = self.path.partition("?")
+        if path not in ACTIONS:
             return self.reply(404, "Not found\n")
-        target, verb, command = ACTIONS[self.path]
+        target, verb, command = ACTIONS[path]
+        env = os.environ.copy()
+        for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT",
+                    "CRUCIBLE_CACHE_MIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
+            env.pop(key, None)
+        if separator:
+            if (target, verb) != ("crucible", "start"):
+                return self.reply(404, "Not found\n")
+            try:
+                env.update(crucible_env(query))
+            except (KeyError, ValueError):
+                return self.reply(400, "Invalid Crucible settings\n")
         with LOCK:
             if target in BUSY:
                 return self.reply(409, f"{target} is already {BUSY[target]}.\n")
             BUSY[target] = {"start": "starting", "stop": "stopping", "clear": "clearing"}[verb]
         try:
             result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    text=True, timeout=ACTION_TIMEOUT,
-                                    env={key: value for key, value in os.environ.items() if key not in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION")})
+                                    text=True, timeout=ACTION_TIMEOUT, env=env)
             self.reply(200 if result.returncode == 0 else 409, result.stdout)
         except subprocess.TimeoutExpired:
             self.reply(504, f"No result after {ACTION_TIMEOUT} seconds. Inspect the {target} status in a terminal.\n")

@@ -12,5 +12,5 @@ type SystemMetrics = {
 
 interface Window {
  __TAURI__?: {core: {invoke<T>(command:string,args?:Record<string,unknown>):Promise<T>; Channel: new<T>() => {onmessage:(message:T)=>void}}};
- inferenceTransport?: {state():Promise<State>; action(path:string):Promise<Response>; logs(source:string,signal:AbortSignal,write:(text:string)=>void):Promise<void>};
+ inferenceTransport?: {state():Promise<State>; action(path:string,crucible?:CrucibleSettings):Promise<Response>; logs(source:string,signal:AbortSignal,write:(text:string)=>void):Promise<void>};
 }

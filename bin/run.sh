@@ -118,9 +118,20 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
 fi
 SPECULATIVE="${SPECULATIVE:-on}"
 case "$SPECULATIVE" in on|off|mtp) ;; *) echo 'SPECULATIVE must be on, off or mtp (Gufo Qwen4).' >&2; exit 2 ;; esac
-if [[ "$ENGINE" == crucible && "$SPECULATIVE" != on ]]; then
-  echo 'Crucible uses embedded MTP. Use "spec":0 per request to disable it.' >&2
-  exit 2
+if [[ "$ENGINE" == crucible ]]; then
+  CRUCIBLE_EXACT="${CRUCIBLE_EXACT:-0}"
+  CRUCIBLE_LOOKUP="${CRUCIBLE_LOOKUP:-0}"
+  CRUCIBLE_CACHE_MIB="${CRUCIBLE_CACHE_MIB:-2048}"
+  CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
+  case "$CRUCIBLE_EXACT" in
+    0) PRECISION=Packed ;;
+    1) PRECISION=Exact ;;
+    *) echo 'CRUCIBLE_EXACT must be 0 or 1.' >&2; exit 2 ;;
+  esac
+  case "$CRUCIBLE_REASONING" in off|low|high|max) ;; *) echo 'CRUCIBLE_REASONING must be off, low, high or max.' >&2; exit 2 ;; esac
+  [[ "$CRUCIBLE_CACHE_MIB" =~ ^(0|[1-9][0-9]{0,5})$ && "$CRUCIBLE_CACHE_MIB" -le 131072 ]] || { echo 'CRUCIBLE_CACHE_MIB must be 0..131072.' >&2; exit 2; }
+  [[ "$CRUCIBLE_LOOKUP" =~ ^[0-7]$ ]] || { echo 'CRUCIBLE_LOOKUP must be 0..7.' >&2; exit 2; }
+  [[ "$SPECULATIVE" == on || "$CRUCIBLE_LOOKUP" == 0 ]] || { echo 'Prompt lookup requires SPECULATIVE=on.' >&2; exit 2; }
 fi
 SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION" "$SPECULATIVE")"
 mapfile -t WEIGHT_PATHS <<<"$SELECTION"
@@ -213,13 +224,16 @@ if [[ "$ENGINE" == halogen ]]; then
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == crucible ]]; then
+  [[ "$CRUCIBLE_EXACT" == 0 ]] || ARGS+=(--env CRUCIBLE_EXACT=1)
   ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
+    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · $CRUCIBLE_CACHE_MIB MiB RAM cache · Pi start $CRUCIBLE_REASONING"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
     "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp --no-state-dir
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
-    --memory-reserve-gib 12 --conversation-cache-mib 2048 --lookup 0
+    --memory-reserve-gib 12 --conversation-cache-mib "$CRUCIBLE_CACHE_MIB" --lookup "$CRUCIBLE_LOOKUP"
     --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request)
+  [[ "$SPECULATIVE" == on ]] || ARGS+=(--mtp-window 0)
   if [[ "$VISION" == on ]]; then ARGS+=(--vision); else ARGS+=(--no-vision); fi
 else
   DEFAULT_SECCOMP="$(podman info --format '{{.Host.Security.SECCOMPProfilePath}}')"

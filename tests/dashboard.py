@@ -30,7 +30,8 @@ a = sys.argv[1:]
 if a[-1] != "--follow":
     assert "GUFO_MODEL" not in os.environ and "WEIGHTS" not in os.environ
 with open(os.environ["CALLS"], "a") as output:
-    settings = [f"{key}={os.environ[key]}" for key in ("NPU_MODELS", "VISION") if key in os.environ and a[-1] != "--follow"]
+    keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_LOOKUP")
+    settings = [f"{key}={os.environ[key]}" for key in keys if key in os.environ and a[-1] != "--follow"]
     output.write(json.dumps([os.path.basename(sys.argv[0]), *a, *settings]) + "\\n")
 if a[-1] == "--follow":
     with open(os.environ["VIEWER"], "w") as output:
@@ -56,9 +57,10 @@ else:
     (temp / "cache/halogen").mkdir(parents=True)
     (temp / "cache/halogen/entry").write_bytes(b"x" * 8192)
     env = dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}", CALLS=str(calls), VIEWER=str(viewer), DASHBOARD_PORT=str(port),
-               CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value",
+               CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
-    env.pop("NPU_MODELS", None)
+    for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE"):
+        env.pop(key, None)
     helper = subprocess.Popen(["python3", str(temp / "bin/dashboard.py")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def request(method: str, path: str, **headers: str) -> tuple[int, str, list[list[str]]]:
@@ -87,7 +89,7 @@ else:
         assert caches["halogen"] >= 8192 and caches["gufo"] == 0, caches
         assert status == 200 and current == {
             "monitoring": "off", "logs": [], "npu_models": "decider-0.8b",
-            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None} for engine in ("halogen", "gufo", "crucible")}}, body
+            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None, "crucible": None} for engine in ("halogen", "gufo", "crucible")}}, body
         assert [entry["id"] for entry in weights["crucible"]] == ["mistral-5-nano"]
         projector = next(entry for entry in weights["gufo"] if entry["id"] == "inkling-2-mini")
         assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo inkling-2-mini --projector"
@@ -125,6 +127,17 @@ else:
                                ("/monitoring/start", ["monitor.sh", "start"]), ("/monitoring/stop", ["monitor.sh", "stop"])):
             status, body, recorded = request("POST", path, Origin=origin, Sec_Fetch_Site="same-origin")
             assert (status, body, recorded) == (200, "done\n", [expected]), (path, status, body, recorded)
+        path = "/engine/crucible/start/mistral-5-nano/on?"
+        query = "context=131072&cache_mib=4096&reasoning=max&exact=false&mtp=true&lookup=true"
+        status, _, recorded = request("POST", path + query, Origin=origin)
+        assert status == 200 and recorded == [["run.sh", "crucible", "start", "--weights", "mistral-5-nano",
+                "VISION=on", "CONTEXT=131072", "SPECULATIVE=on", "CRUCIBLE_EXACT=0", "CRUCIBLE_REASONING=max",
+                "CRUCIBLE_CACHE_MIB=4096", "CRUCIBLE_LOOKUP=7"]], recorded
+        for invalid in (query + "&exact=true", query.replace("max", "medium"), query.replace("mtp=true", "mtp=false"),
+                        query.replace("4096", "-1"), query.replace("context", "PATH")):
+            status, _, recorded = request("POST", path + invalid, Origin=origin)
+            assert status == 400 and not recorded
+        assert request("POST", "/engine/gufo/start?" + query, Origin=origin)[0] == 404
         status, body, _ = request("POST", "/engine/gufo/start", Origin=origin)
         assert status == 409 and "Stop the active engine first" in body, (status, body)
         # Closing the page's connection ends the log viewer it started.

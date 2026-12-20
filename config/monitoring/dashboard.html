@@ -28,6 +28,62 @@
     <details id="cache-tools"><summary>Prompt caches</summary><div id="caches" class="group"></div></details>
   </div>
 </div>
+<dialog id="nano-settings" aria-labelledby="nano-title" aria-describedby="nano-help">
+  <form id="nano-form">
+    <h2 id="nano-title">Mistral 5 Nano</h2>
+    <p id="nano-help">Both Nano models use these settings on the next start.</p>
+    <fieldset aria-describedby="reasoning-hint">
+      <legend>Pi reasoning</legend>
+      <div class="nano-options">
+        <label><input type="radio" name="reasoning" value="off">Off</label>
+        <label><input type="radio" name="reasoning" value="low" checked>Low</label>
+        <label><input type="radio" name="reasoning" value="high">High</label>
+        <label><input type="radio" name="reasoning" value="max">Max</label>
+      </div>
+      <small id="reasoning-hint">Switch with <code>/thinking</code> in Pi. Off still allows reasoning.</small>
+    </fieldset>
+    <fieldset aria-describedby="precision-hint">
+      <legend>Precision</legend>
+      <div class="nano-options">
+        <label><input type="radio" name="precision" value="packed" checked>Packed</label>
+        <label><input type="radio" name="precision" value="exact">Exact</label>
+      </div>
+      <small id="precision-hint">Exact uses more RAM and processes prompts much more slowly.</small>
+    </fieldset>
+    <div class="nano-limits">
+      <label>Context window
+        <select name="context">
+          <option value="32768">32K tokens</option>
+          <option value="65536">64K tokens</option>
+          <option value="131072">128K tokens</option>
+          <option value="262144" selected>256K tokens</option>
+        </select>
+      </label>
+      <label>RAM snapshot cache
+        <select name="cache_mib">
+          <option value="0">Off</option>
+          <option value="1024">1 GiB</option>
+          <option value="2048" selected>2 GiB</option>
+          <option value="4096">4 GiB</option>
+          <option value="8192">8 GiB</option>
+        </select>
+      </label>
+    </div>
+    <label class="nano-switch">
+      <span>Embedded MTP<small>Draft tokens with Nano’s prediction head.</small></span>
+      <input id="nano-mtp" type="checkbox" role="switch" name="mtp" checked>
+    </label>
+    <label class="nano-switch">
+      <span>Prompt lookup<small id="lookup-hint">Reuse up to 7 matching prompt tokens.</small></span>
+      <input id="nano-lookup" type="checkbox" role="switch" name="lookup">
+    </label>
+    <footer>
+      <button type="button" id="nano-defaults">Use defaults</button>
+      <button type="button" id="nano-cancel">Cancel</button>
+      <button type="submit" class="nano-save">Save settings</button>
+    </footer>
+  </form>
+</dialog>
 <div id="messages" role="status"><span id="notice"></span><span id="error"></span></div>
 <div id="offline" class="idle" hidden></div>
 <main id="main"></main>

@@ -54,10 +54,12 @@ def show_configuration(engine: str, container: dict) -> None:
         ram_limit = None
         print(f"Configured NPU models: {env.get('HALOGEN_NPU_MODELS') or 'none'}")
     elif engine == "crucible":
+        print(f"Configured precision: {'exact' if env.get('CRUCIBLE_EXACT') == '1' else 'packed'}")
         if setting(args, "--ablate-mode") == "request":
             print(f"Per-request abliteration: {setting(args, '--model-id')}-ablit")
         context = setting(args, "--ctx")
-        mtp = "embedded MTP (engine default)"
+        mtp = "off" if setting(args, "--mtp-window") == "0" else "embedded MTP (engine default)"
+        print(f"Configured prompt lookup: {setting(args, '--lookup') or '0'}")
         disk_limit = "disabled" if "--no-state-dir" in args else "unavailable"
         mib = setting(args, "--conversation-cache-mib")
         ram_limit = int(mib) * 2**20 if mib else None

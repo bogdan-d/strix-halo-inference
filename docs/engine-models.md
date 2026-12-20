@@ -4,7 +4,7 @@ Halogen and Gufo serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stoc
 
 Abliterated Flash-Next builds for Halogen and Gufo, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
 
-## Crucible 0.51.2
+## Crucible 0.51.3
 
 The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. It accepts text and still images and generates text. Our single stream defaults to 262,144 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval from a 224,098-token prompt, measured on Crucible 0.49.0.
 

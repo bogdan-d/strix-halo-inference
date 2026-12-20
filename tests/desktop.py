@@ -56,7 +56,12 @@ if a[-1]=='--follow':
     while True:
         print('fixture log ñ',flush=True);time.sleep(.1)
 assert not any(n in os.environ for n in ('WEIGHTS','GUFO_MODEL'))
-Path('action.json').write_text(json.dumps({'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}))
+action={'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}
+if a[:2]==['crucible','start']:
+    action['nano']=[os.environ[k] for k in ('CONTEXT','CRUCIBLE_CACHE_MIB','CRUCIBLE_REASONING','CRUCIBLE_EXACT','SPECULATIVE','CRUCIBLE_LOOKUP')]
+else:
+    assert 'CRUCIBLE_EXACT' not in os.environ
+Path('action.json').write_text(json.dumps(action))
 time.sleep(2)
 print(a[0], 'fixture refused');sys.exit(1)
 '''
@@ -71,7 +76,7 @@ print(a[0], 'fixture refused');sys.exit(1)
         address=f'127.0.0.1:{port}'
         env=dict(os.environ,INFERENCE_ROOT=str(root),WEBKIT_INSPECTOR_HTTP_SERVER=address,
                  PATH=str(root/'commands')+':'+os.environ['PATH'],CACHE_ROOT=str(root/'cache'),
-                 WEIGHTS='wrong',GUFO_MODEL='wrong',NPU_MODELS='wrong',VISION='wrong',DASHBOARD_NPU_MODELS='decider-0.8b')
+                 WEIGHTS='wrong',GUFO_MODEL='wrong',NPU_MODELS='wrong',VISION='wrong',CRUCIBLE_EXACT='1',DASHBOARD_NPU_MODELS='decider-0.8b')
         os.environ['INFERENCE_INSPECTOR']=address
         with (SCRATCH/'desktop-fixture.log').open('w') as log:
             app=subprocess.Popen([str(ROOT/'cache/desktop/target/release/inference-desktop')],env=env,stdout=log,stderr=log)
@@ -99,7 +104,10 @@ print(a[0], 'fixture refused');sys.exit(1)
                 assert view.evaluate('document.querySelector("#metrics b").textContent')!='—'
                 assert subprocess.run([str(ROOT/'cache/desktop/target/release/inference-desktop')],env=env,capture_output=True,timeout=5).returncode==0
                 # Real command validation refuses injection before a helper can run.
+                options = dict(context=32768,cache_mib=0,reasoning='max',exact=True,mtp=False,lookup=False)
                 for action in ({'kind':'start','engine':'other','profile':'default','npu':False},
+                               {'kind':'start','engine':'gufo','profile':'default','npu':False,'crucible':options},
+                               {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'lookup':True}},
                                {'kind':'start','engine':'halogen','profile':'../bad','npu':False},
                                {'kind':'start','engine':'gufo','profile':'default','npu':True},
                                {'kind':'start','engine':'gufo','profile':'default','npu':False,'vision':True},
@@ -116,9 +124,19 @@ print(a[0], 'fixture refused');sys.exit(1)
                 (root/'action.json').unlink()
                 assert view.evaluate('document.querySelector("#weights-crucible").value')=='mistral-5-nano'
                 assert view.evaluate('document.querySelector("#vision-crucible").checked')
+                assert view.evaluate('byId("nano-summary").textContent')=='Packed · 256K · Pi low'
+                view.evaluate('byId("nano-open").click(); byId("nano-lookup").click(); byId("nano-mtp").click(); true')
+                assert view.evaluate('byId("nano-lookup").disabled && !byId("nano-lookup").checked')
+                view.evaluate('''const nano = byId("nano-form").elements;
+                    nano.reasoning.value="max"; nano.precision.value="exact";
+                    nano.context.value="32768"; nano.cache_mib.value="0";
+                    document.querySelector(".nano-save").click(); true''')
+                assert not (root/'action.json').exists()
+                view.evaluate('byId("nano-open").click(); byId("nano-defaults").click(); byId("nano-cancel").click(); true')
                 view.evaluate('document.querySelector(".engine-start[data-id=crucible]").click();true')
                 wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("crucible fixture refused")'))
-                assert json.loads((root/'action.json').read_text())=={'argv':['crucible','start','--weights','mistral-5-nano'],'npu':None,'vision':'on'}
+                assert json.loads((root/'action.json').read_text())=={'argv':['crucible','start','--weights','mistral-5-nano'],
+                    'npu':None,'vision':'on','nano':['32768','0','max','1','off','0']}
                 (root/'action.json').unlink()
                 assert view.evaluate('!document.querySelector("#vision-halogen").checked')
                 view.evaluate('document.querySelector("#vision-halogen").click();document.querySelector("#npu").click();true')
@@ -139,6 +157,7 @@ print(a[0], 'fixture refused');sys.exit(1)
                 view.call('Page.reload',{'ignoreCache':True})
                 wait_for(lambda:not Path(f'/proc/{pid}').exists())
                 wait_for(lambda:view.evaluate('!!window.inferenceTransport'))
+                assert view.evaluate('document.getElementById("nano-summary").textContent')=='Exact · 32K · Pi max'
                 view.evaluate('document.querySelector("#metrics").click();true')
                 assert view.evaluate('localStorage.getItem("metrics-view")')=='graphs'
                 view.evaluate('tail("halogen");true')

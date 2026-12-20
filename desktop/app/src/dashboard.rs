@@ -136,7 +136,16 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    for name in ["WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION"] {
+    for name in [
+        "WEIGHTS",
+        "GUFO_MODEL",
+        "NPU_MODELS",
+        "VISION",
+        "CRUCIBLE_EXACT",
+        "CRUCIBLE_CACHE_MIB",
+        "CRUCIBLE_LOOKUP",
+        "CRUCIBLE_REASONING",
+    ] {
         cmd.env_remove(name);
     }
     cmd
@@ -182,6 +191,36 @@ impl Engine {
     }
 }
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrucibleSettings {
+    context: u32,
+    cache_mib: u32,
+    reasoning: String,
+    exact: bool,
+    mtp: bool,
+    lookup: bool,
+}
+
+impl CrucibleSettings {
+    fn apply(&self, cmd: &mut Command) -> Result<(), String> {
+        if !matches!(self.context, 32768 | 65536 | 131072 | 262144)
+            || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
+            || !matches!(self.reasoning.as_str(), "off" | "low" | "high" | "max")
+            || (self.lookup && !self.mtp)
+        {
+            return Err("Invalid Crucible settings".into());
+        }
+        cmd.env("CONTEXT", self.context.to_string())
+            .env("CRUCIBLE_CACHE_MIB", self.cache_mib.to_string())
+            .env("CRUCIBLE_REASONING", &self.reasoning)
+            .env("CRUCIBLE_EXACT", if self.exact { "1" } else { "0" })
+            .env("SPECULATIVE", if self.mtp { "on" } else { "off" })
+            .env("CRUCIBLE_LOOKUP", if self.lookup { "7" } else { "0" });
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     Start {
@@ -189,6 +228,7 @@ pub enum Action {
         profile: String,
         npu: bool,
         vision: Option<bool>,
+        crucible: Option<CrucibleSettings>,
     },
     Stop {
         engine: Engine,
@@ -206,6 +246,7 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             engine,
             profile,
             npu,
+            crucible,
             ..
         } => {
             if profile.is_empty()
@@ -217,6 +258,9 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             }
             if *npu && !matches!(engine, Engine::Halogen) {
                 return Err("Only Halogen supports NPU models".into());
+            }
+            if crucible.is_some() && !matches!(engine, Engine::Crucible) {
+                return Err("Only Crucible accepts Nano settings".into());
             }
             (
                 engine.name(),
@@ -318,6 +362,7 @@ pub async fn dashboard_action(
         profile,
         vision,
         npu,
+        crucible,
     } = &action
     {
         let entries = weights(&backend.root, engine.name()).await?;
@@ -333,6 +378,9 @@ pub async fn dashboard_action(
             ));
         }
         cmd.env("VISION", if enabled { "on" } else { "off" });
+        if let Some(settings) = crucible {
+            settings.apply(&mut cmd)?;
+        }
         if *npu {
             cmd.env("NPU_MODELS", npu_models());
         }
@@ -430,6 +478,7 @@ fn state_from(
         engines[*engine] = json!({"state":state,"since":c.map(|c|c["StartedAt"].clone()).unwrap_or(json!(0)),
             "weights":c.map(|c|c["Labels"]["io.strix-halo-inference.weights"].as_str().unwrap_or("unknown")),
             "vision":c.and_then(|c|c["Labels"]["io.strix-halo-inference.vision"].as_str()),
+            "crucible":c.and_then(|c|c["Labels"]["io.strix-halo-inference.crucible"].as_str()),
             "pi_model":c.and_then(|c|c["Labels"]["io.strix-halo-inference.pi-model"].as_str())});
         if c.is_some() {
             logs.push(*engine);
@@ -612,14 +661,16 @@ mod tests {
             engine: Engine::Gufo,
             profile: "../x".into(),
             npu: false,
-            vision: Some(false)
+            vision: Some(false),
+            crucible: None,
         })
         .is_err());
         assert!(action_args(&Action::Start {
             engine: Engine::Gufo,
             profile: "default".into(),
             npu: true,
-            vision: Some(true)
+            vision: Some(true),
+            crucible: None,
         })
         .is_err());
         assert_eq!(
@@ -627,7 +678,8 @@ mod tests {
                 engine: Engine::Halogen,
                 profile: "default".into(),
                 npu: true,
-                vision: Some(true)
+                vision: Some(true),
+                crucible: None,
             })
             .unwrap()
             .2,
