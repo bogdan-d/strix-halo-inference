@@ -125,20 +125,17 @@ Gufo defaults to text. For image input, run `bin/models.sh download gufo PROFILE
 
 ### Host memory fragmentation
 
-Halogen warns at start when the host has few contiguous 2 MiB blocks free. Its pinned weights and KV pool need them, and on a fragmented host each large allocation stalls to compact memory; Halogen states startup can then take tens of minutes at 100% of one core. On October 24 and 27 it warned with 237 to 327 blocks free and still started in about 28 s.
+Large engine launches make the kernel compact memory. The AMD GPU driver asks for physically contiguous 2 MiB blocks, and loading 30 to 80 GiB uses up the free ones, so allocations stall while the kernel reclaims and moves pages. Most of these stalls succeed. How many occur depends on how much model data sits in the file cache, what the previous engine freed and what the desktop holds: launches on December 20 ranged from 352 to 19,036 stalls. Halogen warns at start when few 2 MiB blocks are free and states that a fragmented host can make startup take tens of minutes at 100% of one core. On October 24 and 27 it warned with 237 to 327 blocks free and still started in about 28 s, so a block count alone does not predict a slow start.
 
-The usual cause here is the file cache left by reading model files: after an engine stops, the cached pages stay scattered through RAM, so free memory is in small pieces. Desktop applications, transparent huge pages set to `always` and memory the kernel cannot move, such as GPU driver buffers and pinned NPU memory, add to it. `vm.compaction_proactiveness` is `0` on this host, CachyOS's setting rather than the kernel default of 20, so the kernel compacts only when an allocation stalls, never in the background. Check the state with `cat /proc/buddyinfo`: in the `Normal` row, the last two columns count free 2 MiB and 4 MiB blocks.
+The cost shows at startup and in the first request, not in steady generation. On December 20, Nano reached ready in 18.0 s versus 14.2 s, one Gufo first token took 1,157 ms versus 130 ms, and Nano decoded at 67.98 versus 67.99 tok/s after 19,036 versus 1,539 startup stalls. Swap left after a stop is mostly cold desktop memory, compressed in RAM by zswap. The [investigation](.scratch/host-memory-pressure/research.md) has the measurements, sources and options.
 
-A reboot is not needed. If Halogen warns, stop it, compact and start again:
+`vm.compaction_proactiveness` is `0` on this host, CachyOS's setting rather than the kernel default of 20. That disables periodic proactive compaction; kcompactd still compacts on demand when allocations need it. Check the state with `cat /proc/buddyinfo`: in the `Normal` row, the last two columns count free 2 MiB and 4 MiB blocks.
 
-```bash
-echo 1 | sudo tee /proc/sys/vm/compact_memory
-```
+No host change is applied or recommended. Keeping a loaded engine running when you will reuse it avoids repeated large allocations. If starts become reproducibly slow, measure first, then consider these privileged one-off steps, each with a cost:
 
-Compaction is harmless and takes seconds. Two further options are not applied, because they change host settings:
-
-- `sudo sysctl vm.compaction_proactiveness=20` keeps memory compacted in the background, at a small CPU cost. Persist it with a file in `/etc/sysctl.d/` if it helps.
-- `echo 3 | sudo tee /proc/sys/vm/drop_caches` frees the file cache as well, but Halogen reads its 47.7 GiB lookup table through that cache, so the first prompts afterwards read from disk and run slower.
+- `echo 1 | sudo tee /proc/sys/vm/compact_memory` compacts once. It stalls the whole host while it moves pages and does not guarantee usable blocks, so count its time as part of the start.
+- `sudo sysctl vm.compaction_proactiveness=20` adds background compaction at a host-wide CPU and page-migration cost, which can also stall a running engine. Test it at runtime and restore `0` afterwards; persist it in `/etc/sysctl.d/` only if it measurably helps.
+- `echo 3 | sudo tee /proc/sys/vm/drop_caches` frees the file cache as well, but Halogen reads its 47.7 GiB lookup table through that cache, so the first prompts afterwards read from disk and run slower. Do not automate it.
 
 ## NPU models
 
