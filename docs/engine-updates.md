@@ -1,5 +1,38 @@
 # Engine updates
 
+## December 20 Halogen 0.23.10 and Crucible 0.51.2
+
+On 2026-12-20 the [image pins](../config/pins.env) moved to Halogen 0.23.10 and Crucible 0.51.2. Gufo stayed on 0.43.0. We ran each profile alone on balanced power with one 262,144-token stream, a temporary cache and no live Pi directories, and the existing model files checked by size.
+
+### Crucible 0.51.2
+
+[0.51.1](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.1) fixes paged KV persistence and shutdown flushing, makes spilled prefix reload linear and addresses stalls during concurrent Nano prefill. [0.51.2](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.2) retains cold prefixes during idle contraction. We kept the upstream 45-second idle threshold and automatic segment minimum. We did not exercise concurrency, eviction, idle contraction, custom thinking routes or phase sampling.
+
+The image’s serve help and [CLI wrapper](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/rust/crucible-server/src/cli/zero_config.rs#L101-L145) confirmed the launch flags and environment. No rename was needed. The startup log now says `estimated bytes` where it used to say `resident bytes`. The updated status parser reported 59,699,518,656 bytes (55.60 GiB) before cache and reserve with vision on.
+
+Stock and `mistral-5-nano-ablit` both returned `ready`. The edited request’s response named the base model. Discovery listed both IDs. Stock read `K73M` with a red square left of a blue circle and passed health and `tests/live.py crucible`. The [SSD trial](crucible.md#ssd-conversation-state) recovered 4,032 tokens on the first request after restart.
+
+SSD decode was about 2% slower, so the 2 GiB RAM-only default stays. Across four starts, the logs contained four unauthenticated wildcard listener warnings, four ignored open-bind settings from the image, four lenient-field notices and four prefill watchdog gaps of 1.7–2.0 seconds. The deliberate invalid Host probe returned HTTP 403. The live test caused one intentional cancellation. Podman published only to loopback.
+
+Host GTT fell from 56.29–56.31 GiB at readiness to 1.09–1.23 GiB after each stop. The first launch coincided with 19,036 host-wide compaction stalls before readiness. Swap use rose from 230 to 994 MiB across all four runs.
+
+### Halogen 0.23.10
+
+The [0.23.10 changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.23.10/CHANGELOG.md) reports faster long prompts on Qwen4 35B-A3B and corrects draft acceptance accounting. It also fixes Loom slot limits. We did not run Loom or compare throughput across releases. The previous Qwen4 short-reply fix shipped in 0.23.9, when we tested only Flash-Next.
+
+Flash-Next text and [Qwen4 with vision](weight-profiles.md#halogen-qwen4-35b-a3b) both reported matching API and engine versions, active MTP and healthy endpoints. Both returned `ready` and passed `tests/live.py halogen`. All three live runs, including Nano, passed conversation recall, forced and streamed tool calls, disconnect, slot release and subsequent generation. The image-derived NPU manifest was unchanged.
+
+Qwen4 returned all five requested short answers at low effort and temperature zero with a 128-token cap. Each request used 24 reasoning tokens and left health at HTTP 200. With thinking off it read `K73M`, red square left and blue circle right. It retrieved `CEDAR-317` from 32,750 uncached tokens in a synthetic delivery log. The server measured 8.216 s of prefill (3,986 tokens/s). Draft acceptance ranged from 40% to 100% across ten captured response timings, including 6/6 on the long prompt. Final metrics showed 213/338 accepted (63.0%).
+
+The startup counts below cover weight pinning and KV reservation in the engine logs. The host counts cover the full launch through stop from `/proc/vmstat`. Swap samples came from `/proc/meminfo` every 250 ms and may miss brief peaks.
+
+| Profile | Startup allocation | Startup stalls (failed) | Host stalls (failed) | Swap MiB before / peak / stopped | GTT GiB ready / stopped |
+|---|---:|---:|---:|---:|---:|
+| Flash-Next text | 78.4 GiB | 6,137 (98) | 6,194 (99) | 994 / 1,767 / 1,762 | 17.65 / 1.39 |
+| Qwen4 vision | 31.6 GiB | 4,077 (93) | 4,251 (95) | 1,761 / 2,404 / 1,788 | 14.96 / 1.07 |
+
+Flash-Next logged one fragmentation warning and one low-headroom notice. Qwen4 logged one KV compaction warning and one low-headroom notice. Two Flash-Next requests and three Qwen4 requests reported GPU queue evictions, including 163 ms on the long prompt. Each live run intentionally disconnected once. All six launches reported a non-crun runtime and had direct device access. We left host settings unchanged and stopped all containers.
+
 ## December 20 Halogen 0.23.9 and Crucible 0.51.0
 
 On 2026-12-20 the [image pins](../config/pins.env) moved to Halogen 0.23.9 and Crucible 0.51.0. Gufo stayed on 0.43.0. Both updated engines ran separately on balanced power with one 262,144-token stream. Both passed health, smoke (`ready`) and `tests/live.py` for conversation recall, forced and streamed tool calls, disconnect, slot release and generation after cancellation. Pi used a temporary directory for these checks.
@@ -8,7 +41,7 @@ On 2026-12-20 the [image pins](../config/pins.env) moved to Halogen 0.23.9 and C
 
 [0.50.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.50.0) extended dynamic KV pooling to other model families, moved thermal and GPU probes off the decode path and optimized Nano prefill above 32K. [0.51.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.0) adds optional Nano draft overlays and prefix-cache logging. Neither option is enabled. The existing launch flags and environment remain valid. The [CLI wrapper](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.0/rust/crucible-server/src/cli/zero_config.rs#L101-L145) handles `--offline`, `--no-auto-mtp` and `--no-state-dir` before the server parses its arguments.
 
-Nano with vision again planned 59,699,518,656 bytes (55.60 GiB) before cache and reserve. Both `mistral-5-nano` and `mistral-5-nano-ablit` returned `ready`. Stock identified a red square followed by a blue circle. The [SSD trial](crucible.md#ssd-conversation-state) matched RAM-only decode and live prefix reuse, but the first turn after restart processed the full prompt. The 2 GiB RAM-only default stays. We did not repeat the long-context trial or test eviction under load.
+Nano with vision again planned 59,699,518,656 bytes (55.60 GiB) before cache and reserve. Both `mistral-5-nano` and `mistral-5-nano-ablit` returned `ready`. Stock identified a red square followed by a blue circle. The [SSD trial](crucible.md#previous-trial-on-0510) matched RAM-only decode and live prefix reuse, but the first turn after restart processed the full prompt. The 2 GiB RAM-only default stays. We did not repeat the long-context trial or test eviction under load.
 
 Across three starts, Crucible logged three unauthenticated wildcard listener warnings, three ignored image open-bind settings, three lenient-field notices and four prefill watchdog gaps of 1.4–2.0 seconds. Podman published only to loopback. An invalid Host header returned the expected HTTP 403. GTT fell from 55.57–55.58 GiB at readiness to 0.45–0.46 GiB after each stop.
 

@@ -1,6 +1,6 @@
 # Crucible and Mistral 5 Nano
 
-[Crucible v0.51.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.0) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
+[Crucible v0.51.2](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.2) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
 
 ## Run
 
@@ -32,13 +32,32 @@ Both IDs support vision. Send inline base64 image data URLs. Discovery at `/v1/m
 
 - `--streams 1 --ctx 262144 --fit off` gives both IDs one shared 256K stream. Use `CONTEXT=131072` for the previous 128K window. The checkpoint advertises 1,048,576 positions. The launcher caps context at 262,144. Full-window prompts and concurrency remain untested.
 - `--vision` requires the embedded encoder. `--lookup 0` keeps prompt lookup off. The engine uses embedded MTP by default. To disable drafting on one request send `"spec": 0`. The launcher rejects `SPECULATIVE=off` and `SPECULATIVE=mtp` for this engine.
-- `--memory-reserve-gib 12` leaves headroom in admission planning. `--conversation-cache-mib 2048 --no-state-dir` keeps prompt reuse in RAM. The [SSD trial](#ssd-conversation-state) found comparable decode speed but no prompt reuse after restart. The writable mount at `$CACHE_ROOT/crucible/mistral-5-nano` follows the usual cache layout. `bin/cache.sh crucible status` measures files only. Stop to discard in-memory state. Check `/v1/crucible/kv-pool` for spill and pool details.
+- `--memory-reserve-gib 12` leaves headroom in admission planning. `--conversation-cache-mib 2048 --no-state-dir` keeps prompt reuse in RAM. The [SSD trial](#ssd-conversation-state) restored prefixes after restart on 0.51.2 but slowed decode by about 2%. The writable mount at `$CACHE_ROOT/crucible/mistral-5-nano` follows the usual cache layout. `bin/cache.sh crucible status` measures files only. Stop to discard in-memory state. Check `/v1/crucible/kv-pool` for spill and pool details.
 - `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
 - Readiness uses `/health`, status `ok`, one session and the requested context. The [dashboard](monitoring.md) has a health probe and shared host readings. `status` derives start-to-ready time from Podman timestamps and reports planned resident bytes before cache and reserve while startup lines are available. For observed memory use, read host GTT and RAM separately. Stop allows 130 seconds for graceful exit.
 
 ## SSD conversation state
 
-Keep the 2 GiB RAM-only cache. [Crucible 0.50.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.50.0) moved NVMe and GPU probes off the decode path to address [#168](https://github.com/jaedync/crucible-strix-halo/issues/168). On December 20 we tested 0.51.0 with the default 256K vision profile on balanced power, first as shipped here and then replacing `--no-state-dir` with `--state-dir /cache/states --state-disk-gib 16`. Both runs kept the same RAM budget.
+Keep the 2 GiB RAM-only default. On 0.51.2, SSD state restored the prefix after restart, but decode was about 2% slower in two runs per configuration. The ranges did not overlap.
+
+### Local retest on 0.51.2
+
+On December 20 we ran Nano stock with vision, embedded MTP, one 262,144-token stream, balanced power and a 2 GiB host cache. The SSD trial replaced `--no-state-dir` with `--state-dir /cache/states --state-disk-gib 16` in an isolated cache. Each start used the same 49-token story prompt, temperature zero, low effort, one warm-up and five timed replies of 384 tokens. All replies matched and contained only reasoning.
+
+| Launch order | Median decode in tokens/s (range) |
+|---|---:|
+| RAM after live and vision checks | 67.98 (67.92–68.22) |
+| SSD from an empty directory | 66.59 (66.51–66.61) |
+| SSD after restart and recall | 66.63 (66.48–66.71) |
+| RAM from a fresh start | 67.99 (67.08–68.30) |
+
+With the same 4,040-token synthetic shipping log, both configurations recalled `MAPLE-486` and reused 4,071 of 4,086 follow-up tokens. Time to first token was 109.4 and 115.7 ms with RAM alone and 111.4 ms with SSD.
+
+The launcher’s normal stop took 0.62 s of the 130 s allowance. The state directory held 69 KV pages and two checkpoints. On restart the first request repeated the exact follow-up. Crucible reloaded 63 pages, reused 4,032 tokens, processed 54 and answered correctly with a 207.5 ms time to first token. The turn logged `hit_session` and `replay_hit=false`. Check the token counts to confirm reuse.
+
+### Previous trial on 0.51.0
+
+[Crucible 0.50.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.50.0) moved NVMe and GPU probes off the decode path to address [#168](https://github.com/jaedync/crucible-strix-halo/issues/168). On December 20 we tested 0.51.0 with the default 256K vision profile on balanced power, first with RAM alone and then replacing `--no-state-dir` with `--state-dir /cache/states --state-disk-gib 16`. Both runs kept the same RAM budget.
 
 | Cache | Median decode in tokens/s (range) | Follow-up tokens reused | Time to first token |
 |---|---:|---:|---:|

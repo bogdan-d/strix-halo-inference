@@ -94,7 +94,7 @@ def show_allocations(engine: str, name: str, started: str | None = None) -> None
                     print(f"Time to ready (container start to log): {elapsed.total_seconds():.2f} s")
                 except (ValueError, TypeError):
                     pass
-            plan = re.search(r"(\d+) resident bytes before cache and reserve", logs)
+            plan = re.search(r"(\d+) (?:estimated|resident) bytes before cache and reserve", logs)
             if plan:
                 print(f"Planned resident memory (startup log, before cache and reserve): {plan[1]} bytes ({gib(plan[1])})")
             else:

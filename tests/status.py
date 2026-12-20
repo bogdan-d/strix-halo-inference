@@ -79,7 +79,7 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert "Configured host snapshot budget: 2.00 GiB" in output
     assert "Per-request abliteration: mistral-5-nano-ablit" in output
     assert check("crucible", {"status": "ok", "sessions": 1, "context": 131072})[0] == 1
-    logs = ("2026-12-19T15:42:13Z crucible: NemoChonk Nano Preview, 59699518656 resident bytes before cache and reserve\n"
+    logs = ("2026-12-19T15:42:13Z crucible: NemoChonk Nano Preview, 59699518656 estimated bytes before cache and reserve\n"
             "2026-12-19T15:42:25Z Crucible is ready at http://0.0.0.0:8790/v1")
     with patch.object(status, "command", return_value=logs), redirect_stdout(io.StringIO()) as text:
         status.show_allocations("crucible", "fixture", "2026-12-19T15:42:13Z")
