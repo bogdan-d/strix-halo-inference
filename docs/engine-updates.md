@@ -1,5 +1,23 @@
 # Engine updates
 
+## December 20 Halogen 0.23.9 and Crucible 0.51.0
+
+On 2026-12-20 the [image pins](../config/pins.env) moved to Halogen 0.23.9 and Crucible 0.51.0. Gufo stayed on 0.43.0. Both updated engines ran separately on balanced power with one 262,144-token stream. Both passed health, smoke (`ready`) and `tests/live.py` for conversation recall, forced and streamed tool calls, disconnect, slot release and generation after cancellation. Pi used a temporary directory for these checks.
+
+### Crucible 0.51.0
+
+[0.50.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.50.0) extended dynamic KV pooling to other model families, moved thermal and GPU probes off the decode path and optimized Nano prefill above 32K. [0.51.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.0) adds optional Nano draft overlays and prefix-cache logging. Neither option is enabled. The existing launch flags and environment remain valid. The [CLI wrapper](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.0/rust/crucible-server/src/cli/zero_config.rs#L101-L145) handles `--offline`, `--no-auto-mtp` and `--no-state-dir` before the server parses its arguments.
+
+Nano with vision again planned 59,699,518,656 bytes (55.60 GiB) before cache and reserve. Both `mistral-5-nano` and `mistral-5-nano-ablit` returned `ready`. Stock identified a red square followed by a blue circle. The [SSD trial](crucible.md#ssd-conversation-state) matched RAM-only decode and live prefix reuse, but the first turn after restart processed the full prompt. The 2 GiB RAM-only default stays. We did not repeat the long-context trial or test eviction under load.
+
+Across three starts, Crucible logged three unauthenticated wildcard listener warnings, three ignored image open-bind settings, three lenient-field notices and four prefill watchdog gaps of 1.4–2.0 seconds. Podman published only to loopback. An invalid Host header returned the expected HTTP 403. GTT fell from 55.57–55.58 GiB at readiness to 0.45–0.46 GiB after each stop.
+
+### Halogen 0.23.9
+
+The [0.23.9 changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.23.9/CHANGELOG.md) reports faster Qwen4 35B-A3B drafting and fixes an exit on short replies with thinking enabled. We ran only the default Flash-Next text profile. Health reported matching API and engine versions and MTP active. The image-derived NPU manifest was unchanged.
+
+Halogen reported 78.4 GiB allocated, one fragmentation warning with 312 contiguous 2 MiB blocks free and one low-headroom notice. Weight pinning and KV reservation logged 352 compaction stalls, including eight failed attempts. The engine listened after 26 seconds without host changes. GTT dropped from 17.23 GiB at readiness to 0.69 GiB immediately after stop. Swap use rose from 3 to 405 MiB. All four launches reported a non-crun runtime and had direct device access.
+
 ## December 19 Crucible Nano at 256K
 
 On 2026-12-19 we raised the [Nano profile](crucible.md#launch-choices) from 131,072 to 262,144 tokens. Crucible 0.49.0 ran alone on balanced power with one stream, vision, embedded MTP, per-request abliteration and a 2 GiB RAM-only snapshot budget. The waited launch took 12.69 s (10.53 s from container start to the readiness log). Health and status confirmed one session at 262,144 tokens. Discovery and both Pi directories showed the same window for both IDs.

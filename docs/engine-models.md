@@ -1,14 +1,14 @@
 # Models each engine supports
 
-Halogen and Gufo serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 19, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
+Halogen and Gufo serve Qwen3.8 Flash-Next. Halogen’s `27b` profile serves stock Qwen3.8 27B, its `27b-heretic` profile adds three Heretic PEFT adapters selected per request, and its `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B. Gufo’s `27b-heretic` profile serves the Heretic adapter, the two Inkling profiles serve stock or the AtomicChat adapter by default, and `qwen4-35b-a3b` and `qwen4-35b-a3b-q8` serve stock Qwen4 35B-A3B at Q4 and Q8, with `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` adding SC117's adapter on the release image. This page lists selected models each engine can serve, from upstream documentation checked November 9, 2026, with launcher updates through December 20, and marks which ones this repo provisions. Upstream support is a publisher claim; models marked as provisioned have their required model files listed in the model manifests under `config/`, and only those the [update record](engine-updates.md) names have been run here.
 
 Abliterated Flash-Next builds for Halogen and Gufo, with picks and compatibility notes, are collected in [abliterated builds](abliterated-models.md).
 
-## Crucible 0.49.0
+## Crucible 0.51.0
 
-The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. It accepts text and still images and generates text. Our single stream defaults to 262,144 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval from a 224,098-token prompt.
+The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. It accepts text and still images and generates text. Our single stream defaults to 262,144 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval from a 224,098-token prompt, measured on Crucible 0.49.0.
 
-## Halogen 0.23.8
+## Halogen 0.23.9
 
 Halogen runs Flash-Next, Qwen3.8 27B or, since 0.22.0, Qwen4 35B-A3B on the GPU, one at a time. The [Qwen4 profile](weight-profiles.md#halogen-qwen4-35b-a3b) pins HT4 weights, the lookup table, the v2 draft head and an optional vision tower, new in 0.22.2. The [27B profile](weight-profiles.md#halogen-stock-qwen38-27b) pins HT4 weights and an optional vision tower. Since 0.22.0 Halogen serves PEFT LoRA adapters on 27B, including the Heretic adapters' `linear_attn.out_proj` targets; the `27b-heretic` profile serves three of them. Flash-Next can also serve small models on the NPU on the same port. The launcher passes NPU models with `NPU_MODELS`; see the [README](../README.md#npu-models).
 
