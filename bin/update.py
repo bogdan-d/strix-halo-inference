@@ -251,8 +251,9 @@ def main() -> None:
         print("Running containers are unchanged. Stop and start an engine explicitly to use its new pin.")
 
 
-try:
-    main()
-except (OSError, ValueError, subprocess.SubprocessError) as error:
-    print(f"Update failed: {error}", file=sys.stderr)
-    sys.exit(1)
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Update failed: {error}", file=sys.stderr)
+        sys.exit(1)
