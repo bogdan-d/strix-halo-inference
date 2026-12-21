@@ -93,7 +93,7 @@ else:
                MODELS_CALLS=str(temp / "models-calls"), FABRIC_CLOCK=str(clock),
                MEMLOCK_KIB="unlimited", PI_AGENT_DIRS=f"{temp}/pi/agent:{temp}/pi-bolt-trial/agent")
     env.pop("NPU_MODELS", None)
-    for key in ("CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB"):
+    for key in ("CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB"):
         env.pop(key, None)
 
     def run(*args, **overrides):
@@ -488,7 +488,9 @@ else:
             "io.strix-halo-inference.vision=on", "io.strix-halo-inference.pi-model=mistral-5-nano",
             "/models/mistralai/NemoChonk-Nano-95B-A7B-Preview", f"{temp}/models:/models:ro",
             f"{temp}/cache/crucible/mistral-5-nano:/cache:rw"} <= set(launch)
-    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--no-vision"} & set(launch)
+    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--state-disk-gib", "--no-vision"} & set(launch)
+    states = temp / "cache/crucible/mistral-5-nano/states"
+    assert not states.exists()
     assert "never-forward" not in str(launch)
     for agent in agents:
         models, settings = pi(agent)
@@ -507,6 +509,7 @@ else:
     assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)
     calls.unlink()
     for invalid in ({"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
+                    {"CRUCIBLE_SSD_GIB": "65537"}, {"CRUCIBLE_SSD_GIB": "16", "CRUCIBLE_CACHE_MIB": "0"},
                     {"CRUCIBLE_CACHE_MIB": "-1"}, {"SPECULATIVE": "off", "CRUCIBLE_LOOKUP": "7"}):
         assert run("crucible", "start", **invalid).returncode == 2
     assert run("crucible", "start", "--weights", "mistral-5-nano", VISION="off", CONTEXT="32768",
@@ -524,9 +527,11 @@ else:
             "reserveTokens": 8192, "keepRecentTokens": 8192}
     assert run("crucible", "stop").returncode == 0
     calls.unlink()
-    assert run("crucible", "start", CRUCIBLE_LOOKUP="7").returncode == 0
+    assert run("crucible", "start", CRUCIBLE_LOOKUP="7", CRUCIBLE_SSD_GIB="16").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert launch[launch.index("--lookup") + 1] == "7" and "--mtp-window" not in launch
+    assert "--no-state-dir" not in launch and launch[launch.index("--state-dir") + 1] == "/cache/states"
+    assert launch[launch.index("--state-disk-gib") + 1] == "16" and states.stat().st_mode & 0o777 == 0o700
     assert run("crucible", "stop").returncode == 0
     # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.
     assert run("gufo", "start", VISION="on").returncode == 0

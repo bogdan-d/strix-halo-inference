@@ -122,6 +122,7 @@ if [[ "$ENGINE" == crucible ]]; then
   CRUCIBLE_EXACT="${CRUCIBLE_EXACT:-0}"
   CRUCIBLE_LOOKUP="${CRUCIBLE_LOOKUP:-0}"
   CRUCIBLE_CACHE_MIB="${CRUCIBLE_CACHE_MIB:-2048}"
+  CRUCIBLE_SSD_GIB="${CRUCIBLE_SSD_GIB:-0}"
   CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
   case "$CRUCIBLE_EXACT" in
     0) PRECISION=Packed ;;
@@ -130,6 +131,8 @@ if [[ "$ENGINE" == crucible ]]; then
   esac
   case "$CRUCIBLE_REASONING" in off|low|high|max) ;; *) echo 'CRUCIBLE_REASONING must be off, low, high or max.' >&2; exit 2 ;; esac
   [[ "$CRUCIBLE_CACHE_MIB" =~ ^(0|[1-9][0-9]{0,5})$ && "$CRUCIBLE_CACHE_MIB" -le 131072 ]] || { echo 'CRUCIBLE_CACHE_MIB must be 0..131072.' >&2; exit 2; }
+  [[ "$CRUCIBLE_SSD_GIB" =~ ^(0|[1-9][0-9]{0,4})$ && "$CRUCIBLE_SSD_GIB" -le 65536 ]] || { echo 'CRUCIBLE_SSD_GIB must be 0..65536.' >&2; exit 2; }
+  [[ "$CRUCIBLE_SSD_GIB" == 0 || "$CRUCIBLE_CACHE_MIB" != 0 ]] || { echo 'SSD cache requires a nonzero CRUCIBLE_CACHE_MIB.' >&2; exit 2; }
   [[ "$CRUCIBLE_LOOKUP" =~ ^[0-7]$ ]] || { echo 'CRUCIBLE_LOOKUP must be 0..7.' >&2; exit 2; }
   [[ "$SPECULATIVE" == on || "$CRUCIBLE_LOOKUP" == 0 ]] || { echo 'Prompt lookup requires SPECULATIVE=on.' >&2; exit 2; }
 fi
@@ -225,11 +228,18 @@ if [[ "$ENGINE" == halogen ]]; then
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == crucible ]]; then
   [[ "$CRUCIBLE_EXACT" == 0 ]] || ARGS+=(--env CRUCIBLE_EXACT=1)
+  STATE_ARGS=(--no-state-dir)
+  SSD_LIMIT=off
+  if [[ "$CRUCIBLE_SSD_GIB" != 0 ]]; then
+    [[ -d "$ENGINE_CACHE/states" ]] || mkdir -m 700 -- "$ENGINE_CACHE/states"
+    STATE_ARGS=(--state-dir /cache/states --state-disk-gib "$CRUCIBLE_SSD_GIB")
+    SSD_LIMIT="$CRUCIBLE_SSD_GIB GiB"
+  fi
   ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
-    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · $CRUCIBLE_CACHE_MIB MiB RAM cache · Pi start $CRUCIBLE_REASONING"
+    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · Pi start $CRUCIBLE_REASONING"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
-    "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp --no-state-dir
+    "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp "${STATE_ARGS[@]}"
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
     --memory-reserve-gib 12 --conversation-cache-mib "$CRUCIBLE_CACHE_MIB" --lookup "$CRUCIBLE_LOOKUP"
     --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request)

@@ -37,7 +37,8 @@ With the engines stopped, open **Crucible → Nano settings** in the [desktop ap
 | Pi reasoning | Low | Off, High, Max | `CRUCIBLE_REASONING=low` |
 | [Precision](#packed-and-exact-precision) | Packed | Exact | `CRUCIBLE_EXACT=0` or `1` |
 | Context window | 256K | 32K, 64K, 128K | `CONTEXT=262144` |
-| RAM snapshot cache | 2 GiB | Off, 1, 4, 8 GiB | `CRUCIBLE_CACHE_MIB=2048` |
+| RAM cache | 2 GiB | Off, 1, 4, 8 GiB | `CRUCIBLE_CACHE_MIB=2048` |
+| [SSD cache](#ssd-conversation-state) | Off | 4, 8, 16, 32, 64 GiB | `CRUCIBLE_SSD_GIB=0` through `65536` |
 | Embedded MTP | On | Off | `SPECULATIVE=on` or `off` |
 | Prompt lookup | Off | On, up to 7 tokens | `CRUCIBLE_LOOKUP=0` through `7` |
 | Image input | On | Off | `VISION=on` or `off` |
@@ -46,8 +47,8 @@ The CLI uses its own defaults. For example, `CRUCIBLE_REASONING=max CRUCIBLE_LOO
 
 - `--streams 1 --ctx 262144 --fit off` gives both IDs one shared 256K stream. Use `CONTEXT=131072` for the previous 128K window. The checkpoint advertises 1,048,576 positions. The launcher caps context at 262,144. Full-window prompts and concurrency remain untested.
 - `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.3/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
-- `CRUCIBLE_CACHE_MIB=0` disables host snapshots. The active GPU KV pool still holds context. All cache choices keep SSD spill off. Smaller contexts also reduce Pi’s completion and compaction allowances to at most one quarter of the window.
-- `--memory-reserve-gib 12` leaves headroom in admission planning. `--conversation-cache-mib 2048 --no-state-dir` keeps prompt reuse in RAM. The [SSD trial](#ssd-conversation-state) restored prefixes after restart on 0.51.2 but slowed decode by about 2%. The writable mount at `$CACHE_ROOT/crucible/mistral-5-nano` follows the usual cache layout. `bin/cache.sh crucible status` measures files only. Stop to discard in-memory state. Check `/v1/crucible/kv-pool` for spill and pool details.
+- `CRUCIBLE_CACHE_MIB=0` disables host snapshots. The active GPU KV pool still holds context. SSD caching requires session replay, so turning off RAM cache also turns off SSD cache in the app. The CLI rejects a nonzero SSD limit with RAM cache disabled.
+- `--memory-reserve-gib 12` leaves headroom in admission planning. Smaller contexts also reduce Pi’s completion and compaction allowances to at most one quarter of the window.
 - `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
 - Readiness uses `/health`, status `ok`, one session and the requested context. The [dashboard](monitoring.md) has a health probe and shared host readings. `status` derives start-to-ready time from Podman timestamps and reports planned resident bytes before cache and reserve while startup lines are available. For observed memory use, read host GTT and RAM separately. Stop allows 130 seconds for graceful exit.
 
@@ -82,7 +83,15 @@ The planner charged an extra 6.76 GiB for exact precision. Observed GTT rose by 
 
 ## SSD conversation state
 
-Keep the 2 GiB RAM-only default. On 0.51.2, SSD state restored the prefix after restart, but decode was about 2% slower in two runs per configuration. The ranges did not overlap.
+By default, `--conversation-cache-mib 2048 --no-state-dir` keeps conversation snapshots in RAM until you stop Crucible. To reuse matching prompt prefixes after a restart, open **Crucible → Nano settings**, keep **RAM cache** enabled, choose a size under **SSD cache** and click **Save settings**. The next launch uses that disk limit. A 16 GiB selection is equivalent to `CRUCIBLE_SSD_GIB=16 bin/run.sh crucible start --wait`.
+
+The launcher passes `--state-dir /cache/states --state-disk-gib 16` for that selection. Crucible stores private conversation state under `$CACHE_ROOT/crucible/mistral-5-nano/states` (mode `0700`). The disk limit controls retained data. Crucible also limits writes to 300 GiB per day by default and can skip writes when the drive gets hot. Check the running limit with `bin/run.sh crucible status` and the spill counters at `/v1/crucible/kv-pool`.
+
+Choosing **Off** or starting with `CRUCIBLE_SSD_GIB=0` leaves saved files untouched. They still count toward **Prompt caches** and `bin/cache.sh crucible status`. To delete them, stop Crucible and use **Prompt caches → Crucible** or `bin/cache.sh crucible clear`.
+
+### Desktop restart check on 0.51.3
+
+On December 21, 2026, we used packed Nano with the default 256K context, vision, MTP, 2 GiB RAM cache and a 16 GiB SSD limit in an isolated profile. After a clean stop, the first request repeated a synthetic follow-up. It reloaded 57 pages, reused 3,648 of 3,690 prompt tokens, processed 42 and returned the correct code. After another restart with SSD cache off, the same request reused zero tokens and all saved files remained byte-identical. Both launches passed readiness and generation. With SSD enabled, tools, cancellation and generation after cancellation also passed.
 
 ### Local retest on 0.51.2
 

@@ -6,7 +6,7 @@
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
-/** @typedef {{context: number, cache_mib: number, reasoning: string, exact: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
+/** @typedef {{context: number, cache_mib: number, ssd_gib: number, reasoning: string, exact: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
 /** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
 /** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null}[]>}} State */
 
@@ -518,14 +518,20 @@ function selectedWeights(engine) {
 function nanoSettings(actions) {
   const dialog = /** @type {HTMLDialogElement} */ (byId("nano-settings"));
   const form = /** @type {HTMLFormElement} */ (byId("nano-form"));
+  const ram = /** @type {HTMLSelectElement} */ (byId("nano-ram"));
+  const ssd = /** @type {HTMLSelectElement} */ (byId("nano-ssd"));
   const mtp = /** @type {HTMLInputElement} */ (byId("nano-mtp"));
   const lookup = /** @type {HTMLInputElement} */ (byId("nano-lookup"));
   const summary = h("small", "");
   summary.id = "nano-summary";
   const key = "strix.crucible.settings";
   const lookupHint = byId("lookup-hint").textContent;
+  const ssdHint = byId("ssd-hint").textContent;
 
   function sync() {
+    ssd.disabled = ram.value === "0";
+    if (ssd.disabled) ssd.value = "0";
+    byId("ssd-hint").textContent = ssd.disabled ? "Enable RAM cache to use SSD cache." : ssdHint;
     lookup.disabled = !mtp.checked;
     if (lookup.disabled) lookup.checked = false;
     byId("lookup-hint").textContent = lookup.disabled ? "Requires embedded MTP." : lookupHint;
@@ -550,10 +556,11 @@ function nanoSettings(actions) {
     const data = new FormData(form);
     const settings = {
       reasoning: String(data.get("reasoning")), exact: data.get("precision") === "exact",
-      context: Number(data.get("context")), cache_mib: Number(data.get("cache_mib")),
+      context: Number(data.get("context")), cache_mib: Number(ram.value), ssd_gib: Number(ssd.value),
       mtp: mtp.checked, lookup: lookup.checked,
     };
-    summary.textContent = `${settings.exact ? "Exact" : "Packed"} · ${settings.context / 1024}K · Pi ${settings.reasoning}`;
+    summary.textContent = `${settings.exact ? "Exact" : "Packed"} · ${settings.context / 1024}K · Pi ${settings.reasoning}`
+      + (settings.ssd_gib ? ` · SSD ${settings.ssd_gib} GiB` : " · SSD off");
     return settings;
   }
   restore();
@@ -567,6 +574,7 @@ function nanoSettings(actions) {
   open.id = "nano-open";
   open.setAttribute("aria-haspopup", "dialog");
   actions.append(open, summary);
+  ram.addEventListener("change", sync);
   mtp.addEventListener("change", sync);
   byId("nano-defaults").addEventListener("click", () => { form.reset(); sync(); });
   byId("nano-cancel").addEventListener("click", () => dialog.close());

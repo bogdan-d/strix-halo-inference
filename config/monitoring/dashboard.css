@@ -40,7 +40,9 @@ h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .nano-options label:has(:checked) { background: #193937; color: var(--accent); font-weight: 600; }
 .nano-options label:has(:focus-visible) { outline: 2px solid var(--accent); }
 .nano-options label:hover { color: var(--text); }
-.nano-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 12px; margin: 18px 0; }
+.nano-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); column-gap: 12px; margin: 18px 0; }
+.nano-limits small { grid-column: 1 / -1; }
+.nano-limits label:has(:disabled) { color: var(--muted); }
 .nano-limits select { display: block; width: 100%; margin-top: 6px; background: var(--bg); }
 .nano-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .nano-switch input { appearance: none; flex: none; width: 36px; border-radius: 12px; margin: 0; padding: 3px; background: var(--na); cursor: pointer; }

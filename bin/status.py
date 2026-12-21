@@ -60,7 +60,10 @@ def show_configuration(engine: str, container: dict) -> None:
         context = setting(args, "--ctx")
         mtp = "off" if setting(args, "--mtp-window") == "0" else "embedded MTP (engine default)"
         print(f"Configured prompt lookup: {setting(args, '--lookup') or '0'}")
-        disk_limit = "disabled" if "--no-state-dir" in args else "unavailable"
+        disk = setting(args, "--state-disk-gib")
+        disk_limit = f"{disk} GiB" if disk else "unavailable"
+        if "--no-state-dir" in args:
+            disk_limit = "disabled"
         mib = setting(args, "--conversation-cache-mib")
         ram_limit = int(mib) * 2**20 if mib else None
     else:

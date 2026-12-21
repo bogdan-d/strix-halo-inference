@@ -34,7 +34,7 @@ bin/run.sh crucible start --wait
 VISION=off CONTEXT=131072 bin/run.sh crucible start --wait
 ```
 
-Open **Crucible → Nano settings** for precision, context, Pi effort, RAM snapshots, embedded MTP and lookup. See the [app controls and matching environment variables](../../docs/crucible.md#launch-choices). `--weights` or `WEIGHTS` selects the [only configured Crucible checkpoint](../../config/weights.json#L156-L164). `SPECULATIVE=off` disables MTP and requires `CRUCIBLE_LOOKUP=0`. `KV8` has no effect on Crucible. `--wait` and `START_TIMEOUT` (300 seconds by default) control readiness. The launcher passes a fixed set of arguments and environment variables to Podman. Appending a raw server option to `bin/run.sh` or exporting an arbitrary `CRUCIBLE_*` variable on the host will not forward it.
+Open **Crucible → Nano settings** for precision, context, Pi effort, RAM snapshots, optional SSD cache, embedded MTP and lookup. See the [app controls and matching environment variables](../../docs/crucible.md#launch-choices). `--weights` or `WEIGHTS` selects the [only configured Crucible checkpoint](../../config/weights.json#L156-L164). `SPECULATIVE=off` disables MTP and requires `CRUCIBLE_LOOKUP=0`. `KV8` has no effect on Crucible. `--wait` and `START_TIMEOUT` (300 seconds by default) control readiness. The launcher passes a fixed set of arguments and environment variables to Podman. Appending a raw server option to `bin/run.sh` or exporting an arbitrary `CRUCIBLE_*` variable on the host will not forward it.
 
 The [Pi integration](../../docs/pi.md#start-coding-with-crucible) offers `off`, `low`, `high` and `max` on both model IDs. Use `/thinking` to switch. Pi maps `off` to `none`. Its 32,768-token completion limit, compaction reserve and recent-token allowance are separate client settings. [Smaller contexts](../../bin/pi_profile.py#L125-L169) cap these at one quarter of context.
 
@@ -191,7 +191,7 @@ Sources include [packing and MTP](https://github.com/jaedync/crucible-strix-halo
 | `--session-replay 0/1` | On with a nonzero cache. Reuses previous turn state where prefixes match. For truly cold tests use request `cache_control: "bypass"`. |
 | `--slot-resume 0/1` | Defaults to the replay setting. Reuse state on the same slot instead of restoring it. Packed mode can recompute reply tails for consistency. |
 | `--extend-tool-tails 0/1` | Server setting on with replay for Nano. Tries to prepare the rendered tool-call history during tool execution. Actual reuse depends on matching the next rendered prompt. |
-| `--no-state-dir`, `--state-dir DIR` | Local profile is RAM only. For persistence, use a private writable directory, mode 0700, with replay and a nonzero cache. The automatic SSD rule in the quick start is for Qwen4 MoE and Flash-Next. Treat saved conversation state as sensitive. |
+| `--no-state-dir`, `--state-dir DIR` | The default is RAM only. A nonzero `CRUCIBLE_SSD_GIB` enables persistence in a private directory with mode 0700 and requires a nonzero RAM cache. The automatic SSD rule in the quick start is for Qwen4 MoE and Flash-Next. Treat saved conversation state as sensitive. |
 | `--state-disk-gib` | 1–65,536, default 64 with an explicit directory. Limits stored data. Local trial used 16 GiB. |
 | `--state-disk-write-gib-per-day` | 0–65,536, default 300. Limits daily writes across restarts. Zero permits reads only. Thermal, queue and rate guards can also drop writes. |
 | `--state-disk-write-delay-ms` | 0–60,000, default 0. Artificial delay for tests only. |

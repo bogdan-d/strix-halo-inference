@@ -51,16 +51,16 @@
       <small id="precision-hint">Exact uses more RAM and processes prompts much more slowly.</small>
     </fieldset>
     <div class="nano-limits">
-      <label>Context window
+      <label>Context
         <select name="context">
-          <option value="32768">32K tokens</option>
-          <option value="65536">64K tokens</option>
-          <option value="131072">128K tokens</option>
-          <option value="262144" selected>256K tokens</option>
+          <option value="32768">32K</option>
+          <option value="65536">64K</option>
+          <option value="131072">128K</option>
+          <option value="262144" selected>256K</option>
         </select>
       </label>
-      <label>RAM snapshot cache
-        <select name="cache_mib">
+      <label>RAM cache
+        <select id="nano-ram" name="cache_mib">
           <option value="0">Off</option>
           <option value="1024">1 GiB</option>
           <option value="2048" selected>2 GiB</option>
@@ -68,6 +68,17 @@
           <option value="8192">8 GiB</option>
         </select>
       </label>
+      <label>SSD cache
+        <select id="nano-ssd" name="ssd_gib" aria-describedby="ssd-hint">
+          <option value="0" selected>Off</option>
+          <option value="4">4 GiB</option>
+          <option value="8">8 GiB</option>
+          <option value="16">16 GiB</option>
+          <option value="32">32 GiB</option>
+          <option value="64">64 GiB</option>
+        </select>
+      </label>
+      <small id="ssd-hint">SSD cache keeps conversation state across restarts.</small>
     </div>
     <label class="nano-switch">
       <span>Embedded MTP<small>Draft tokens with Nano’s prediction head.</small></span>

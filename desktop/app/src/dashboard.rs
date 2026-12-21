@@ -143,6 +143,7 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "VISION",
         "CRUCIBLE_EXACT",
         "CRUCIBLE_CACHE_MIB",
+        "CRUCIBLE_SSD_GIB",
         "CRUCIBLE_LOOKUP",
         "CRUCIBLE_REASONING",
     ] {
@@ -195,6 +196,7 @@ impl Engine {
 pub struct CrucibleSettings {
     context: u32,
     cache_mib: u32,
+    ssd_gib: u32,
     reasoning: String,
     exact: bool,
     mtp: bool,
@@ -205,6 +207,8 @@ impl CrucibleSettings {
     fn apply(&self, cmd: &mut Command) -> Result<(), String> {
         if !matches!(self.context, 32768 | 65536 | 131072 | 262144)
             || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
+            || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
+            || (self.ssd_gib != 0 && self.cache_mib == 0)
             || !matches!(self.reasoning.as_str(), "off" | "low" | "high" | "max")
             || (self.lookup && !self.mtp)
         {
@@ -212,6 +216,7 @@ impl CrucibleSettings {
         }
         cmd.env("CONTEXT", self.context.to_string())
             .env("CRUCIBLE_CACHE_MIB", self.cache_mib.to_string())
+            .env("CRUCIBLE_SSD_GIB", self.ssd_gib.to_string())
             .env("CRUCIBLE_REASONING", &self.reasoning)
             .env("CRUCIBLE_EXACT", if self.exact { "1" } else { "0" })
             .env("SPECULATIVE", if self.mtp { "on" } else { "off" })

@@ -30,7 +30,7 @@ a = sys.argv[1:]
 if a[-1] != "--follow":
     assert "GUFO_MODEL" not in os.environ and "WEIGHTS" not in os.environ
 with open(os.environ["CALLS"], "a") as output:
-    keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_LOOKUP")
+    keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP")
     settings = [f"{key}={os.environ[key]}" for key in keys if key in os.environ and a[-1] != "--follow"]
     output.write(json.dumps([os.path.basename(sys.argv[0]), *a, *settings]) + "\\n")
 if a[-1] == "--follow":
@@ -57,7 +57,7 @@ else:
     (temp / "cache/halogen").mkdir(parents=True)
     (temp / "cache/halogen/entry").write_bytes(b"x" * 8192)
     env = dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}", CALLS=str(calls), VIEWER=str(viewer), DASHBOARD_PORT=str(port),
-               CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1",
+               CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1", CRUCIBLE_SSD_GIB="64",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
     for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE"):
         env.pop(key, None)
@@ -128,13 +128,14 @@ else:
             status, body, recorded = request("POST", path, Origin=origin, Sec_Fetch_Site="same-origin")
             assert (status, body, recorded) == (200, "done\n", [expected]), (path, status, body, recorded)
         path = "/engine/crucible/start/mistral-5-nano/on?"
-        query = "context=131072&cache_mib=4096&reasoning=max&exact=false&mtp=true&lookup=true"
+        query = "context=131072&cache_mib=4096&ssd_gib=16&reasoning=max&exact=false&mtp=true&lookup=true"
         status, _, recorded = request("POST", path + query, Origin=origin)
         assert status == 200 and recorded == [["run.sh", "crucible", "start", "--weights", "mistral-5-nano",
                 "VISION=on", "CONTEXT=131072", "SPECULATIVE=on", "CRUCIBLE_EXACT=0", "CRUCIBLE_REASONING=max",
-                "CRUCIBLE_CACHE_MIB=4096", "CRUCIBLE_LOOKUP=7"]], recorded
+                "CRUCIBLE_CACHE_MIB=4096", "CRUCIBLE_SSD_GIB=16", "CRUCIBLE_LOOKUP=7"]], recorded
         for invalid in (query + "&exact=true", query.replace("max", "medium"), query.replace("mtp=true", "mtp=false"),
-                        query.replace("4096", "-1"), query.replace("context", "PATH")):
+                        query.replace("4096", "-1"), query.replace("4096", "0"), query.replace("ssd_gib=16", "ssd_gib=17"),
+                        query.replace("context", "PATH")):
             status, _, recorded = request("POST", path + invalid, Origin=origin)
             assert status == 400 and not recorded
         assert request("POST", "/engine/gufo/start?" + query, Origin=origin)[0] == 404

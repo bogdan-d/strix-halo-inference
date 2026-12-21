@@ -54,6 +54,7 @@ ACTION_TIMEOUT = 180
 CRUCIBLE_SETTINGS = {
     "context": ("CONTEXT", {v: v for v in ("32768", "65536", "131072", "262144")}),
     "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
+    "ssd_gib": ("CRUCIBLE_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
     "reasoning": ("CRUCIBLE_REASONING", {v: v for v in ("off", "low", "high", "max")}),
     "exact": ("CRUCIBLE_EXACT", {"true": "1", "false": "0"}),
     "mtp": ("SPECULATIVE", {"true": "on", "false": "off"}),
@@ -67,6 +68,8 @@ def crucible_env(query: str) -> dict[str, str]:
         raise ValueError
     env = {name: choices[fields[key][0]] for key, (name, choices) in CRUCIBLE_SETTINGS.items()}
     if env["SPECULATIVE"] == "off" and env["CRUCIBLE_LOOKUP"] != "0":
+        raise ValueError
+    if env["CRUCIBLE_CACHE_MIB"] == "0" and env["CRUCIBLE_SSD_GIB"] != "0":
         raise ValueError
     return env
 
@@ -207,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         target, verb, command = ACTIONS[path]
         env = os.environ.copy()
         for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT",
-                    "CRUCIBLE_CACHE_MIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
+                    "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)
         if separator:
             if (target, verb) != ("crucible", "start"):
