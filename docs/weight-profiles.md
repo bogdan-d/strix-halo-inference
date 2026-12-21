@@ -97,17 +97,17 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 
 | Profile | Image configuration permitted by the launcher | Sources and local checks |
 | --- | --- | --- |
-| `default` | Stock 0.43.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
-| `mtp` | Stock 0.43.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
-| `lora` | Stock 0.43.0, Huihui adapter, AR or DFlash2 | [December 19 text checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430) |
-| `inkling-2-mini` | Stock 0.43.0, AR or DFlash2, BF16 projector | [0.40.0 DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
-| `inkling-2-mini-lora` | Stock 0.43.0, AtomicChat adapter, AR or DFlash2 | [December 19 text checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430) |
-| `27b-heretic` | Stock 0.43.0, Heretic adapter, AR or DFlash2 | [December 19 text checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430) |
-| `qwen4-35b-a3b` | Stock 0.43.0, AR, DFlash2 or MTP, BF16 projector | [December 9 DFlash2 image check](engine-updates.md#december-9-gufo-qwen4-dflash2) |
-| `qwen4-35b-a3b-lora` | Stock 0.43.0, SC117 adapter, AR, DFlash2 or MTP; images untested with the adapter | [December 19 text checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430); [December 10 MTP checks](engine-updates.md#december-10-gufo-lora-fork-and-qwen4-mtp) |
-| `qwen4-35b-a3b-q8` | Stock 0.43.0, AR, DFlash2 or MTP, BF16 projector | [December 9 Q8 image check](engine-updates.md#december-9-gufo-qwen4-ud-q8_k_xl) |
-| `qwen4-35b-a3b-q8-lora` | Stock 0.43.0, SC117 adapter, AR, DFlash2 or MTP; images untested | [December 19 text checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430); [December 10 MTP checks](engine-updates.md#december-10-gufo-lora-fork-and-qwen4-mtp) |
-| `iq4-xs`, `iq4-xs-lora` | Stock 0.43.0 with the pinned IQ extension, AR or MTP | [December 19 text checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
+| `default` | Stock 0.44.0, AR or DFlash2 | [Flash-Next model guide](https://github.com/gufo-org/gufo/blob/v0.40.0/docs/models/qwen3.8-flash-next.md#images). Identified red, blue and both image orders and recovered from a cancelled image stream with DFlash2 on December 5, 2026. [Local check](engine-updates.md#december-5-dflash2-becomes-the-flash-next-default) |
+| `mtp` | Stock 0.44.0, AR or MTP | [November 24 image checks](engine-updates.md#november-24-image-input), run as `default` before December 5 |
+| `lora` | Stock 0.44.0, Huihui adapter, AR or DFlash2 | [December 21 text checks](engine-updates.md#december-21-gufo-0440) |
+| `inkling-2-mini` | Stock 0.44.0, AR or DFlash2, BF16 projector | [0.40.0 DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
+| `inkling-2-mini-lora` | Stock 0.44.0, AtomicChat adapter, AR or DFlash2 | [December 21 text checks](engine-updates.md#december-21-gufo-0440) |
+| `27b-heretic` | Stock 0.44.0, Heretic adapter, AR or DFlash2 | [December 21 text checks](engine-updates.md#december-21-gufo-0440) |
+| `qwen4-35b-a3b` | Stock 0.44.0, AR, DFlash2 or MTP, BF16 projector | [December 9 DFlash2 image check](engine-updates.md#december-9-gufo-qwen4-dflash2) |
+| `qwen4-35b-a3b-lora` | Stock 0.44.0, SC117 adapter, AR, DFlash2 or MTP; images untested with the adapter | [December 21 text checks](engine-updates.md#december-21-gufo-0440); [December 10 MTP checks](engine-updates.md#december-10-gufo-lora-fork-and-qwen4-mtp) |
+| `qwen4-35b-a3b-q8` | Stock 0.44.0, AR, DFlash2 or MTP, BF16 projector | [December 9 Q8 image check](engine-updates.md#december-9-gufo-qwen4-ud-q8_k_xl) |
+| `qwen4-35b-a3b-q8-lora` | Stock 0.44.0, SC117 adapter, AR, DFlash2 or MTP; images untested | [December 21 text checks](engine-updates.md#december-21-gufo-0440); [December 10 MTP checks](engine-updates.md#december-10-gufo-lora-fork-and-qwen4-mtp) |
+| `iq4-xs`, `iq4-xs-lora` | Stock 0.44.0 with the pinned IQ extension, AR or MTP | [December 21 text checks](engine-updates.md#december-21-gufo-0440). Both profiles identified red, blue and both image orders and recovered from a cancelled image stream on November 24, 2026. Both stayed below 75 GiB sampled host GTT. [Local measurements](engine-updates.md#november-24-image-input) |
 
 The launcher passes `--mmproj /models/unsloth/REPO/vision/mmproj-BF16.gguf` only for `VISION=on`. The subdirectory matters because Gufo automatically opens a sidecar of that name in the target directory or its parent. A text-only start reports a conflicting file if it finds one there. An unmanaged `GUFO_MODEL` has no pinned projector pairing. [Gufo sidecar discovery](https://github.com/gufo-org/gufo/blob/v0.37.0/src/families/qwen/vision/encoder.hip#L596-L609)
 
@@ -150,7 +150,7 @@ No profile references these files under `/home/bogdan/models`. They are kept for
 
 ## Gufo Inkling 2 Mini
 
-The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It uses the pinned 0.43.0 release image with gufo-org’s DFlash2 drafter, the only Inkling drafter since 0.40.0. Select `SPECULATIVE=off` for autoregressive decoding. The launcher [sets Pi's default](pi.md#how-the-launcher-sets-up-pi) to `gufo/inkling-2-mini`, or its `-vision` variant with `VISION=on`. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
+The `inkling-2-mini` profile serves the stock 26B looped MoE with one session at 262,144 tokens (the launcher cap). Gufo supports a native window of 1,048,576. Text requests use `inkling-2-mini` at `http://127.0.0.1:8080/v1`. It uses the pinned 0.44.0 release image with gufo-org’s DFlash2 drafter, the only Inkling drafter since 0.40.0. Select `SPECULATIVE=off` for autoregressive decoding. The launcher [sets Pi's default](pi.md#how-the-launcher-sets-up-pi) to `gufo/inkling-2-mini`, or its `-vision` variant with `VISION=on`. Even at reasoning effort `none`, budget tokens for the model’s short thought before the answer. [Upstream model guide](https://github.com/gufo-org/gufo/blob/1fefd8ff/docs/models/inkling-2-mini.md)
 
 ```bash
 bin/models.sh download gufo inkling-2-mini
@@ -222,9 +222,9 @@ The `lora` (UD-Q4_K_XL) and `iq4-xs-lora` profiles apply the [2.3 MB Huihui v2 a
 
 ### Per-request text LoRA
 
-The `lora`, `iq4-xs-lora`, `27b-heretic`, `inkling-2-mini-lora`, `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` profiles start Gufo 0.43.0 with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. The launcher wires the projector for the adapter profiles too; image input with an adapter was not checked on the Qwen4 LoRA profiles.
+The `lora`, `iq4-xs-lora`, `27b-heretic`, `inkling-2-mini-lora`, `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` profiles start Gufo 0.44.0 with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. The launcher wires the projector for the adapter profiles too; image input with an adapter was not checked on the Qwen4 LoRA profiles.
 
-Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
+Look for `event=adapter_registered` in the startup log to check the file, ID, ranks and scale. Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
 
 ### IQ4_XS with per-request LoRA
 

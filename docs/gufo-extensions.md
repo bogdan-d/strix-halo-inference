@@ -1,6 +1,6 @@
 # Gufo memory, smaller quants and extensions
 
-Gufo 0.43.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need `flash_next_iq` 0.3.1 built for this exact image. Community numbers below are the publishers’ claims unless marked as local measurements. [December 19 checks](engine-updates.md#december-19-halogen-0238-and-gufo-0430) · [Weight profiles](weight-profiles.md)
+Gufo 0.44.0 uses Unsloth UD 3.1 `UD-Q4_K_XL` by default. The optional IQ4_XS profiles need `flash_next_iq` 0.3.1 built for this exact image. Community numbers below are the publishers’ claims unless marked as local measurements. [December 21 checks](engine-updates.md#december-21-gufo-0440) · [Weight profiles](weight-profiles.md)
 
 ## IQ4_XS profiles on this host
 
@@ -8,7 +8,7 @@ Both profiles use pinned UD 3.1 shards and the shared Q8_0 MTP head. Download wi
 
 **Tool prompts on 0.43.0.** On December 19, `iq4-xs-lora` returned an empty reply to “Call report_ready with status ready.” in automatic mode. With Huihui v2 at scale 1, the model chose `<|im_end|>` first, with or without a cache hit. The forced call worked because its grammar excluded EOS. After changing both tool prompts from “Call” to “Use” that day, we reran the live suite on all 16 launch paths. All passed. Both IQ profiles restored all 284 prompt tokens from RAM for the streamed automatic call. [December 19 details](engine-updates.md#december-19-halogen-0238-and-gufo-0430)
 
-The checkout at `../flash-next-iq-gufo-extension` must contain the exact `GUFO_IQ_REVISION` in [config/pins.env](../config/pins.env). The [`feat/text-lora-0.43`](https://github.com/bogdan-d/flash-next-iq-gufo-extension/tree/feat/text-lora-0.43) branch on the fork adds Gufo’s `kTextAdapters` hook and shared-expert updates to the `qwen4exp` port at `d43886e`. It requires extension API 0.3.103 or newer in the 0.3 series. Earlier measurements of load-time merging apply only to the older module. [Original IQ trial](engine-updates.md#november-15-gufo-iq4_xs-extension-trial)
+The checkout at `../flash-next-iq-gufo-extension` must contain the exact `GUFO_IQ_REVISION` in [config/pins.env](../config/pins.env). The [`feat/text-lora-0.43`](https://github.com/bogdan-d/flash-next-iq-gufo-extension/tree/feat/text-lora-0.43) branch on the fork adds Gufo’s `kTextAdapters` hook and shared-expert updates to the `qwen4exp` port at `d43886e`. Its manifest requires extension API 0.3.103 or newer in the 0.3 series. The same source built against 0.44.0 and passed both live suites. At scale 0 the LoRA profile reproduced the stock reply byte for byte. Earlier measurements of load-time merging apply only to the older module. [Original IQ trial](engine-updates.md#november-15-gufo-iq4_xs-extension-trial)
 
 The launcher mounts the extension store read-only only for profiles declaring `"extension": "flash_next_iq"`. The store is under `CACHE_ROOT/gufo-extensions/IMAGE_SHA256/SOURCE_REVISION`, separate from prompt caches, so cache clearing cannot remove the module and an engine image update requires a fresh installation: after every Gufo image update, rerun the install command below with the new `GUFO_IMAGE`. `python bin/weights.py gufo extension iq4-xs` prints its host path. Missing installations disable the profile in the dashboard and fail before container creation. Gufo additionally checks its own module build identity when loading.
 
@@ -35,7 +35,7 @@ podman run --rm --network none --read-only --tmpfs /tmp:rw \
   "$GUFO_IMAGE" gufo extension list
 ```
 
-Once provisioned, use `bin/run.sh gufo start --weights iq4-xs --wait`. The ordinary `default` and `lora` Q4_K_XL profiles do not load this module. The shared head passed the same API/lifecycle checks and real speculative generation. Its 32 draft-block tensors are byte-identical to the standalone head’s; on the November module both allocated 72.64 GiB, so the smaller file did not save GPU memory. The standalone head was not retested on 0.43.0, where `iq4-xs` allocated 72.07 GiB on December 19. The standalone file remains on disk as a trial reference. Both IQ profiles passed [short image-input checks on November 24](engine-updates.md#november-24-image-input). Long-context quality and near-capacity requests remain untested.
+Once provisioned, use `bin/run.sh gufo start --weights iq4-xs --wait`. The ordinary `default` and `lora` Q4_K_XL profiles do not load this module. The shared head passed the same API/lifecycle checks and real speculative generation. Its 32 draft-block tensors are byte-identical to the standalone head’s; on the November module both allocated 72.64 GiB, so the smaller file did not save GPU memory. The standalone head was not retested on 0.43.0, where `iq4-xs` allocated 72.07 GiB on December 19. The standalone file was a November trial artifact and is no longer on disk. Both IQ profiles passed [short image-input checks on November 24](engine-updates.md#november-24-image-input). Long-context quality and near-capacity requests remain untested.
 
 ## Gufo 0.34.0 memory measurements
 

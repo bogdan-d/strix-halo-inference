@@ -1,5 +1,38 @@
 # Engine updates
 
+## December 21 Gufo 0.44.0
+
+Updated only the [Gufo pin](../config/pins.env) to [0.44.0](https://github.com/gufo-org/gufo/releases/tag/v0.44.0). The Linux amd64 image revision matches the tag at `6162ae2b8e6a1368fa421eddf60ecca300c2869d`. The two breaking changes concern multi-host RDMA control and benchmark files. The experimental Qwen4 header (#2122) is additive. The release also supports output-head text LoRA (#2213) and native NemoChonk Nano. Nano stays on Crucible here.
+
+The container’s `gufo serve llm --help` and tagged [server](https://github.com/gufo-org/gufo/blob/v0.44.0/docs/cli/serve.md), [text](https://github.com/gufo-org/gufo/blob/v0.44.0/docs/cli/text.md), [cache](https://github.com/gufo-org/gufo/blob/v0.44.0/docs/cache.md) and model guides cover all 15 flags. The only Gufo environment variable, [`GUFO_EXTENSIONS_DIR`](https://github.com/gufo-org/gufo/blob/v0.44.0/docs/extensions.md), still selects the read-only module store. No launcher changes were needed.
+
+The [offline IQ build](gufo-extensions.md#iq4_xs-profiles-on-this-host) took 287 s from unchanged revision `6fdea089`. Gufo listed `flash_next_iq 0.3.1` as installed and ready. The 266 compiler warnings comprised 109 unused or unneeded declarations, functions, variables and parameters, 59 signed comparisons, 53 missing initializers, 33 GNU variadic macros, six C++20 designators and six switch warnings. Install warned once about unreviewed local source. Listing reported one expected offline registry lookup failure.
+
+We ran all 12 provisioned text profiles individually on balanced power with fresh, isolated caches and no live Pi directories. The launcher checked file sizes. Each profile used one session at 262,144 tokens except 27B at 131,072. The IQ profiles and `mtp` used MTP. All others used DFlash2. Each passed `/ready`, status, smoke (`ready`) and `tests/live.py gufo` for conversation recall, forced and streamed tools, disconnect, slot release and subsequent generation.
+
+Ready includes launcher checks and polling. Loader uses Gufo’s `load_completed` elapsed time. The [December 19 run](#december-19-halogen-0238-and-gufo-0430) omitted the separate `mtp` profile and recorded no comparable decode rates. The paragraph uses the same lighthouse prompt, temperature zero, thinking off (Inkling effort `none`) and `cache_capture: false`. Paired rates are scale 0 / scale 1. The live follow-up often generated just two tokens. These single-request rates do not measure the upstream long-context or top-k-off speedups.
+
+| Profile | 0.43.0 ready (s) | 0.44.0 ready (s) | 0.44.0 loader (s) | 0.44.0 paragraph (tok/s) | 0.44.0 live follow-up (tok/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `default` | 60 | 60.65 | 58.11 | 42.66 | 43.60 |
+| `mtp` | — | 61.36 | 59.09 | 39.68 | 43.32 |
+| `lora` | 60 | 60.37 | 57.85 | 42.87 / 44.65 | 43.24 |
+| `iq4-xs` | 52 | 52.23 | 50.06 | 42.44 | 41.41 |
+| `iq4-xs-lora` | 52 | 52.11 | 49.86 | 42.68 / 41.81 | 41.37 |
+| `qwen4-35b-a3b` | 21 | 21.18 | 19.37 | 82.32 | 87.77 |
+| `qwen4-35b-a3b-lora` | 22 | 21.21 | 19.53 | 82.58 / 74.63 | 85.04 |
+| `qwen4-35b-a3b-q8` | 34 | 34.65 | 32.54 | 59.71 | 66.91 |
+| `qwen4-35b-a3b-q8-lora` | 33 | 33.55 | 31.29 | 59.51 / 53.28 | 64.79 |
+| `inkling-2-mini` | 13 | 13.01 | 10.97 | 76.79 | 74.49 |
+| `inkling-2-mini-lora` | 13 | 12.97 | 11.11 | 75.73 / 70.36 | 78.59 |
+| `27b-heretic` | 16 | 15.10 | 12.56 | 23.27 / 23.39 | 18.83 |
+
+All six LoRA profiles logged one `event=adapter_registered` (#2182) with the expected path, ID 0 and scale 1. The API agreed. Omitting `lora` matched explicit scale 1 and changed the reply from scale 0 in all six cases. Scale 0 matched the separate stock launch byte for byte for both Flash-Next quants, both Qwen4 quants and Inkling. We did not create a stock 27B control.
+
+The logs contained 12 RAM cache warnings (2 GiB covers less than the full context) and 12 intentional client disconnects. All 12 starts reported a non-crun runtime and obtained GPU access. All 11 runners reporting cache backing pinned all 1,899,233,280 committed bytes. The 27B runner omitted that event. Each [metrics snapshot](gufo-monitoring.md) retained 95 samples across 25 families after filtering.
+
+Each stop left no Podman container or KFD client. Host GTT fell from 30.98–90.41 GiB at readiness to 1.40–1.63 GiB after stopping. Swap use went from 5 to 351 MiB. The Samsung 990 PRO launch readings peaked at 54.85 °C composite and 70.85 °C on sensor 2. Host settings stayed unchanged. We did not exercise vision, optional Qwen4 MTP, speculation off, output-head adapters, concurrent requests, Pi or the dashboard stack.
+
 ## December 21 Crucible 0.51.4
 
 Updated only [Crucible](../config/pins.env) to [0.51.4](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.4). The Linux amd64 image revision matches the tagged commit `329454dc60c4f3a467d441488b46e78ef7752604`. The release changes Nano inference kernels, exact weight compression, tool handling and SSD session restoration. The [EXL3 pack](crucible.md#exl3-availability) was unavailable. Packed precision and RAM-only caching remain the defaults.
@@ -1018,7 +1051,7 @@ bin/run.sh gufo start --weights iq4-xs-abliterated --wait
 
 ### Pins and installation
 
-The [stock manifest](../config/weights/gufo-iq4-xs.tsv) pins Unsloth UD 3.1 at `d96201194f103c906994f283f504209dc8d2a10c`. Upstream sizes and hashes were rechecked before downloading. Shards 1–3 and the standalone Q8_0 MTP head downloaded and passed SHA-256 verification; shard 4 was reflinked from the existing Q4_K_XL n-gram shard and independently hash-verified. The four shards total 93,672,359,738 bytes (87.24 GiB). The final profiles reuse the existing shared Q8_0 MTP head, whose hash was also checked. The standalone head remains on disk as a trial reference; its pin and hash are recorded in [ticket 05](../.scratch/abliterated-trials/issues/05-gufo-extension-ud-iq4xs.md).
+The [stock manifest](../config/weights/gufo-iq4-xs.tsv) pins Unsloth UD 3.1 at `d96201194f103c906994f283f504209dc8d2a10c`. Upstream sizes and hashes were rechecked before downloading. Shards 1–3 and the standalone Q8_0 MTP head downloaded and passed SHA-256 verification; shard 4 was reflinked from the existing Q4_K_XL n-gram shard and independently hash-verified. The four shards total 93,672,359,738 bytes (87.24 GiB). The final profiles reuse the existing shared Q8_0 MTP head, whose hash was also checked. The standalone head was kept on disk as a trial reference at the time; its pin and hash are recorded in [ticket 05](../.scratch/abliterated-trials/issues/05-gufo-extension-ud-iq4xs.md).
 
 The extension is version 0.2.0 at [source revision `9ce08cef17151aca3751ea2528765902054c54c4`](https://github.com/storm1er/flash-next-iq-gufo-extension/tree/9ce08cef17151aca3751ea2528765902054c54c4), committed as `GUFO_IQ_REVISION`. [Registry PR #11](https://github.com/gufo-org/gufo-extension/pull/11) was still open with no reviews. After inspecting its build recipe, registration/probe and loading paths, the user explicitly approved installing this unreviewed native source. It compiled inside the pinned Gufo image with rootless `--userns=keep-id:uid=1000,gid=1000`, no network, a read-only root filesystem and source mount, temporary `/tmp`, and only its extension store writable on the host. No GPU devices, models or host home were mounted into the build. A separate read-only invocation of `gufo extension list` reported `flash_next_iq 0.2.0 [installed, ready]`.
 
