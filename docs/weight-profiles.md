@@ -139,14 +139,16 @@ Restart the dashboard helper after changing the catalog, and refresh the page. M
 
 A profile does not add engine compatibility. For other IQ quantizations, see [Gufo extensions](gufo-extensions.md) before adding them. The `iq4-xs` and `iq4-xs-lora` profiles declare `"extension": "flash_next_iq"`; they require the separately installed, image-specific native module before they become available. Ordinary Gufo profiles do not mount the extension store. See the extension guide for provisioning and validation status.
 
-### Unused files kept on disk
+### Removed unused files
 
-No profile references these files under `/home/bogdan/models`. They are kept for now and can be deleted without affecting any launch.
+On December 21, 2026, these files were deleted from `/home/bogdan/models`. No profile referenced them, so no launch changed:
 
 - `unsloth/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf` (0.5 GB): the Inkling DSpark drafter, replaced by DFlash2 on December 2. Gufo 0.40.0 refuses it.
 - `qwen38-flash-next-drafter-r2.hgn` in `peonist-ai/halogen-qwen3.8-flash-next` and `Quat3rnion/halogen-qwen3.8-flash-next-v2-abliterated` (2.9 GB together): Halogen's non-HT4 drafter, which it loads only when the pinned HT4 file is missing.
-- `nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/UD-IQ4_XS-d9620119` held the historical merged IQ4_XS comparison copy. Current profiles use the stock shards and separate adapter.
+- `nazeshinjite/Qwen3.8-Flash-Next-Abliterated-LoRA/UD-IQ4_XS-d9620119`: the historical merged IQ4_XS comparison copy. Current profiles use the stock shards and separate adapter.
 - `huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF/patch-unsloth` (3.4 GB): huihui's patch tool, used to build the retired abliterated Gufo profiles.
+- `unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q8_K_XL.gguf` (29.3 GiB): the 27B Q8 file used only by Gufo build-harness trials.
+- `LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA` and `LPFchan/Qwen3.8-Flash-Next-Multilingual-Fix-LoRA`: output-head adapter test material. The launcher has no profile for them.
 
 ## Gufo Inkling 2 Mini
 
