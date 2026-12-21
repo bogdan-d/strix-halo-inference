@@ -81,10 +81,12 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert "Configured precision: packed" in output
     container["Config"]["Env"] = ["CRUCIBLE_EXACT=1"]
     container["Config"]["Cmd"].remove("--no-state-dir")
-    container["Config"]["Cmd"].extend(["--mtp-window", "0", "--lookup", "0", "--state-dir", "/cache/states", "--state-disk-gib", "16"])
+    container["Config"]["Cmd"].extend(["--mtp-window", "0", "--lookup", "0", "--state-dir", "/cache/states",
+                                      "--state-disk-gib", "16", "--state-disk-max-temp-c", "73"])
     result, output = check("crucible", {"status": "ok", "sessions": 1, "context": 262144})
     assert result == 0 and "Configured precision: exact" in output and "Configured speculation: off" in output
     assert "Cache disk limit: 16 GiB" in output
+    assert "SSD write cutoff: 73°C" in output
     assert check("crucible", {"status": "ok", "sessions": 1, "context": 131072})[0] == 1
     logs = ("2026-12-19T15:42:13Z crucible: NemoChonk Nano Preview, 59699518656 estimated bytes before cache and reserve\n"
             "2026-12-19T15:42:25Z Crucible is ready at http://0.0.0.0:8790/v1")

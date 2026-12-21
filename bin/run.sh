@@ -232,8 +232,10 @@ elif [[ "$ENGINE" == crucible ]]; then
   SSD_LIMIT=off
   if [[ "$CRUCIBLE_SSD_GIB" != 0 ]]; then
     [[ -d "$ENGINE_CACHE/states" ]] || mkdir -m 700 -- "$ENGINE_CACHE/states"
-    STATE_ARGS=(--state-dir /cache/states --state-disk-gib "$CRUCIBLE_SSD_GIB")
-    SSD_LIMIT="$CRUCIBLE_SSD_GIB GiB"
+    # Since 0.51.4 Crucible only pauses writes to a hot NVMe drive when explicitly requested.
+    SSD_MAX_TEMP_C=73
+    STATE_ARGS=(--state-dir /cache/states --state-disk-gib "$CRUCIBLE_SSD_GIB" --state-disk-max-temp-c "$SSD_MAX_TEMP_C")
+    SSD_LIMIT="$CRUCIBLE_SSD_GIB GiB ($SSD_MAX_TEMP_C°C write cutoff)"
   fi
   ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"

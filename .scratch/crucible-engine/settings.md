@@ -4,7 +4,7 @@ Checked 20 December 2026 against the [tagged release](https://github.com/jaedync
 
 [Daily settings](#daily-settings) · [Capabilities](#what-crucible-can-do) · [Request options](#request-options) · [Server options](#server-options) · [Options to skip](#options-to-skip-on-nano) · [Measurement](#how-to-tell-whether-a-change-helped)
 
-The local [0.51.3 setup](../../docs/engine-updates.md#december-20-crucible-0513) includes the Pi and launcher choices shown below. The upstream option inventory remains a 0.51.2 snapshot.
+The upstream option inventory below is a 0.51.2 snapshot. The [0.51.4 launcher](../../docs/engine-updates.md#december-21-crucible-0514) passes `--state-disk-max-temp-c 73` when SSD caching is enabled. See [current launch choices](../../docs/crucible.md#launch-choices) and [EXL3 availability](../../docs/crucible.md#exl3-availability).
 
 ## Daily settings
 
@@ -267,4 +267,4 @@ curl -sS http://127.0.0.1:8790/v1/crucible/kv-pool
 
 [Upstream’s v0.50.0 benchmark](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/docs/BENCHMARKS.md#unified-v0500-sweep-five-families) used the performance power profile, a disabled host cache and no state directory. It measured about 2,515 tokens/s on 16K cold prefill, 76.5 sampled tokens/s for one stream and 187.2 sampled tokens/s **total** for eight. Its 155.9 tokens/s copy figure came from a different release and workload. Use the [timing definitions](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/docs/OPENAI_CLIENTS.md#speed-numbers-timings) and [local baseline](../../docs/crucible.md) when comparing results.
 
-**Version caveat.** A [post-release fix](https://github.com/jaedync/crucible-strix-halo/commit/d11bf196841288afb9f7ec375dd3c353786491e1) preserves the original prompt boundary when resuming Nano phase-specific generation. The local 0.51.3 pin includes this fix. Phase sampling and expert overrides still need separate testing.
+**Version caveat.** A [post-release fix](https://github.com/jaedync/crucible-strix-halo/commit/d11bf196841288afb9f7ec375dd3c353786491e1) preserves the original prompt boundary when resuming Nano phase-specific generation. Crucible 0.51.3 and later include this fix. Phase sampling and expert overrides still need separate testing.

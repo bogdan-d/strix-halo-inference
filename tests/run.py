@@ -488,7 +488,7 @@ else:
             "io.strix-halo-inference.vision=on", "io.strix-halo-inference.pi-model=mistral-5-nano",
             "/models/mistralai/NemoChonk-Nano-95B-A7B-Preview", f"{temp}/models:/models:ro",
             f"{temp}/cache/crucible/mistral-5-nano:/cache:rw"} <= set(launch)
-    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--state-disk-gib", "--no-vision"} & set(launch)
+    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--state-disk-gib", "--state-disk-max-temp-c", "--no-vision"} & set(launch)
     states = temp / "cache/crucible/mistral-5-nano/states"
     assert not states.exists()
     assert "never-forward" not in str(launch)
@@ -531,6 +531,7 @@ else:
     launch = next(call for call in recorded() if call[0] == "run")
     assert launch[launch.index("--lookup") + 1] == "7" and "--mtp-window" not in launch
     assert "--no-state-dir" not in launch and launch[launch.index("--state-dir") + 1] == "/cache/states"
+    assert launch[launch.index("--state-disk-max-temp-c") + 1] == "73"
     assert launch[launch.index("--state-disk-gib") + 1] == "16" and states.stat().st_mode & 0o777 == 0o700
     assert run("crucible", "stop").returncode == 0
     # Gufo serves image input under -vision; a default the user picked meanwhile survives the stop.

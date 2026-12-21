@@ -38,7 +38,7 @@ bin/run.sh crucible pull
 bin/run.sh crucible diagnose
 ```
 
-Halogen 0.23.10, Gufo 0.43.0 and Crucible 0.51.3 are pinned by digest. All Gufo profiles use the release image, including the six [per-request text LoRA profiles](docs/weight-profiles.md#per-request-text-lora). See the [December 20 checks](docs/engine-updates.md#december-20-crucible-0513). `config/pins.env` records the current immutable image digests, release versions and the Halogen model revision. Crucible’s and Gufo’s manifests record the repository and revision of each file. `config/*-files.tsv` records SHA-256, byte size and relative path for each selected file. Downloads use curl, resume `.partial` files and validate hashes before promoting them to final filenames. Downloading a whole upstream repository would fetch unnecessary alternative quantizations, so these manifests select only the required files.
+Halogen 0.23.10, Gufo 0.43.0 and Crucible 0.51.4 are pinned by digest. All Gufo profiles use the release image, including the six [per-request text LoRA profiles](docs/weight-profiles.md#per-request-text-lora). See the [December 21 checks](docs/engine-updates.md#december-21-crucible-0514). `config/pins.env` records the current immutable image digests, release versions and the Halogen model revision. Crucible’s and Gufo’s manifests record the repository and revision of each file. `config/*-files.tsv` records SHA-256, byte size and relative path for each selected file. Downloads use curl, resume `.partial` files and validate hashes before promoting them to final filenames. Downloading a whole upstream repository would fetch unnecessary alternative quantizations, so these manifests select only the required files.
 
 ```bash
 bin/models.sh download halogen

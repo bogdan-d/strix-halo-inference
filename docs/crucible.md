@@ -1,6 +1,6 @@
 # Crucible and Mistral 5 Nano
 
-[Crucible v0.51.3](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.3) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
+[Crucible v0.51.4](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.4) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
 
 ## Run
 
@@ -46,7 +46,7 @@ With the engines stopped, open **Crucible → Nano settings** in the [desktop ap
 The CLI uses its own defaults. For example, `CRUCIBLE_REASONING=max CRUCIBLE_LOOKUP=7 bin/run.sh crucible start --wait` keeps packed mode and starts Pi at maximum effort. Both Nano IDs inherit the effort. Change it in an open Pi session with `/thinking`. Other clients choose their own reasoning level.
 
 - `--streams 1 --ctx 262144 --fit off` gives both IDs one shared 256K stream. Use `CONTEXT=131072` for the previous 128K window. The checkpoint advertises 1,048,576 positions. The launcher caps context at 262,144. Full-window prompts and concurrency remain untested.
-- `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.3/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
+- `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
 - `CRUCIBLE_CACHE_MIB=0` disables host snapshots. The active GPU KV pool still holds context. SSD caching requires session replay, so turning off RAM cache also turns off SSD cache in the app. The CLI rejects a nonzero SSD limit with RAM cache disabled.
 - `--memory-reserve-gib 12` leaves headroom in admission planning. Smaller contexts also reduce Pi’s completion and compaction allowances to at most one quarter of the window.
 - `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
@@ -54,7 +54,7 @@ The CLI uses its own defaults. For example, `CRUCIBLE_REASONING=max CRUCIBLE_LOO
 
 ## Packed and exact precision
 
-Keep packed mode for interactive work. Use `CRUCIBLE_EXACT=1` to check the original MXFP8 and BF16 projections with raw scales. Both modes retain the checkpoint’s MXFP4 expert codes. The [Nano backend](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.3/docs/NEMOCHONK_DESIGN.md) processes up to 256 prompt rows per pass in exact mode and up to 4,096 in the default single-stream path. This choice affects both Nano IDs and is independent of Pi’s reasoning level.
+Keep packed mode for interactive work. Use `CRUCIBLE_EXACT=1` to check the original MXFP8 and BF16 projections with raw scales. Both modes retain the checkpoint’s MXFP4 expert codes. The [Nano backend](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/docs/NEMOCHONK_DESIGN.md) processes up to 256 prompt rows per pass in exact mode and up to 4,096 in the default single-stream path. This choice affects both Nano IDs and is independent of Pi’s reasoning level.
 
 With the engines stopped, run the following for an exact session. To return to packed mode, start again with `CRUCIBLE_EXACT=0` or leave the variable unset. Status reads the running container.
 
@@ -81,11 +81,21 @@ Both modes retrieved `MAPLE-486` on all three attempts. Every coding response re
 
 The planner charged an extra 6.76 GiB for exact precision. Observed GTT rose by 4.08 GiB relative to packed at readiness. These are different accounting views. GTT includes other GPU users and started near 1.1 GiB before each launch. Host swap stayed within 0.02 GiB of the initial reading. During launch the Samsung 990 PRO peaked at 52.85 °C composite and 70.85 °C on sensor 2 for packed, then 50.85 °C and 66.85 °C for exact.
 
+## EXL3 availability
+
+Crucible 0.51.4 can load an optional [`full-k54` EXL3 pack](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/engine/model/nemochonk/README.md) for Nano’s attention and feed-forward projections. The routed experts and draft head keep their original formats. In upstream’s Radeon 8060S trial, [the pack used 318 MB less memory and improved single-stream decode with three speculative tokens by 3.73%](https://github.com/jaedync/crucible-strix-halo/pull/258). Its token probabilities also tracked the reference weights more closely on the evaluation set. We have no local EXL3 measurements.
+
+On December 21, [the maintainer confirmed](https://github.com/jaedync/crucible-strix-halo/issues/261#issuecomment-7902883891) that the approximately 1.88 GB sidecar and the calibration and encoding tools were still unpublished. The [base manifest](../config/crucible-files.tsv) matches the [loader’s expected revision, four shard hashes, index and parameters](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/engine/model/nemochonk/trunk_pack.h#L64-L98). Keep the existing checkpoint. The separate OpenUncensored edit serves a different purpose.
+
+Upstream expects `CRUCIBLE_NEMO_TRUNK` to point to a directory containing `trunk.safetensors` and `trunk.safetensors.index.json`. The loader checks the calibration metadata, matrix layout and payload digest and rejects exact mode. The local launcher does not forward this setting. Once the files are available, pin and verify both before testing speed, generation quality and SSD prefix isolation against packed mode.
+
 ## SSD conversation state
 
 By default, `--conversation-cache-mib 2048 --no-state-dir` keeps conversation snapshots in RAM until you stop Crucible. To reuse matching prompt prefixes after a restart, open **Crucible → Nano settings**, keep **RAM cache** enabled, choose a size under **SSD cache** and click **Save settings**. The next launch uses that disk limit. A 16 GiB selection is equivalent to `CRUCIBLE_SSD_GIB=16 bin/run.sh crucible start --wait`.
 
-The launcher passes `--state-dir /cache/states --state-disk-gib 16` for that selection. Crucible stores private conversation state under `$CACHE_ROOT/crucible/mistral-5-nano/states` (mode `0700`). The disk limit controls retained data. Crucible also limits writes to 300 GiB per day by default and can skip writes when the drive gets hot. Check the running limit with `bin/run.sh crucible status` and the spill counters at `/v1/crucible/kv-pool`.
+The launcher passes `--state-dir /cache/states --state-disk-gib 16 --state-disk-max-temp-c 73` for that selection. Crucible stores private conversation state under `$CACHE_ROOT/crucible/mistral-5-nano/states` (mode `0700`). The disk limit controls retained data. Crucible separately limits writes to 300 GiB per day by default.
+
+[Upstream made thermal protection optional in 0.51.4](https://github.com/jaedync/crucible-strix-halo/pull/247). Every SSD-enabled launch here pauses new cache writes at 73°C. Inference and RAM caching can continue. The running card and `bin/run.sh crucible status` show the configured cutoff. Check `spill.nvme_temp_c`, `spill.nvme_throttle_c` and `spill.dropped_thermal` at `/v1/crucible/kv-pool` for [live verification](engine-updates.md#december-21-crucible-0514).
 
 Choosing **Off** or starting with `CRUCIBLE_SSD_GIB=0` leaves saved files untouched. They still count toward **Prompt caches** and `bin/cache.sh crucible status`. To delete them, stop Crucible and use **Prompt caches → Crucible** or `bin/cache.sh crucible clear`.
 

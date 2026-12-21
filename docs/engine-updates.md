@@ -1,5 +1,15 @@
 # Engine updates
 
+## December 21 Crucible 0.51.4
+
+Updated only [Crucible](../config/pins.env) to [0.51.4](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.4). The Linux amd64 image revision matches the tagged commit `329454dc60c4f3a467d441488b46e78ef7752604`. The release changes Nano inference kernels, exact weight compression, tool handling and SSD session restoration. The [EXL3 pack](crucible.md#exl3-availability) was unavailable. Packed precision and RAM-only caching remain the defaults.
+
+All five launches used balanced power, one 262,144-token stream, vision, MTP, 2 GiB of RAM snapshots and isolated cache and Pi directories. Packed mode passed readiness, stock and edited generation, conversation recall, forced and streamed tool calls, cancellation and another generation. It read `K73M` and identified the red square and blue circle in order. Exact mode answered the edited text request and identified both shapes on stock, but omitted the code on the first attempt. Asking for the transcription first returned all three details.
+
+With [SSD caching](crucible.md#ssd-conversation-state) set to 16 GiB, the live pool reported a 73°C cutoff and a 300 GiB daily write limit. After a clean restart the first follow-up reloaded 57 pages, reused 3,648 of 3,690 prompt tokens and returned the correct code. To exercise the guard at normal temperatures, we lowered only the cutoff to 40°C in a temporary launcher with an empty cache. The pool reported `throttled_thermal` and three thermal drops. The same follow-up reused 3,675 tokens in RAM. The pool recorded zero bytes written and no pages or checkpoints appeared after shutdown.
+
+The diagnostic reported 105.47 GiB of GTT against a 130 GB target. GPU access worked and no host settings changed. The non-crun notice appeared during diagnosis and all five starts. Each start logged one ignored open-bind setting, one lenient-field notice and one unauthenticated listener warning. Podman published only `127.0.0.1:8790`. The invalid Host probe returned HTTP 403. Four prefill watchdog notices reported gaps of 1.9–2.0 seconds on packed and 8.8 seconds on exact. All requests completed apart from the deliberate disconnect and rejected Host probe. Across launches the Samsung 990 PRO peaked at 49.85°C composite and 61.85°C on sensor 2. GTT returned below 0.72 GiB with no KFD clients after each stop.
+
 ## December 20 Crucible 0.51.3
 
 On 2026-12-20 the [image pins](../config/pins.env) moved Crucible to [0.51.3](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.3). Halogen 0.23.10 and Gufo 0.43.0 were current. The Nano fix preserves the prompt boundary when resumed reasoning contains `[/INST]` or `[/TOOL_RESULTS]`. The SSD thermal check now targets the drive backing the state directory. We kept spill disabled and did not exercise the delimiter edge case or SSD changes.

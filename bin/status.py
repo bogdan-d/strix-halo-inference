@@ -64,6 +64,8 @@ def show_configuration(engine: str, container: dict) -> None:
         disk_limit = f"{disk} GiB" if disk else "unavailable"
         if "--no-state-dir" in args:
             disk_limit = "disabled"
+        elif (temp := setting(args, "--state-disk-max-temp-c")) is not None:
+            print(f"SSD write cutoff: {temp + '°C' if temp != '0' else 'disabled'}")
         mib = setting(args, "--conversation-cache-mib")
         ram_limit = int(mib) * 2**20 if mib else None
     else:
