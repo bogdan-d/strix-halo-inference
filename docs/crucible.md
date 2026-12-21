@@ -1,6 +1,6 @@
 # Crucible and Mistral 5 Nano
 
-[Crucible v0.51.4](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.4) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
+[Crucible v0.51.5](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.5) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves two model IDs. The stock ID is the default.
 
 ## Run
 
@@ -35,7 +35,8 @@ With the engines stopped, open **Crucible → Nano settings** in the [desktop ap
 | Control | Default | Other app choices | CLI equivalent |
 |---|---|---|---|
 | Pi reasoning | Low | Off, High, Max | `CRUCIBLE_REASONING=low` |
-| [Precision](#packed-and-exact-precision) | Packed | Exact | `CRUCIBLE_EXACT=0` or `1` |
+| [Precision](#packed-and-exact-precision) | Packed | [EXL3](#exl3-availability), Exact | `CRUCIBLE_PRECISION=packed`, `exl3` or `exact` |
+| [Reply reuse](#reply-reuse) | Off | On for Packed or EXL3 | `CRUCIBLE_NEMO_REUSE_REPLY=0` or `1` |
 | Context window | 256K | 32K, 64K, 128K | `CONTEXT=262144` |
 | RAM cache | 2 GiB | Off, 1, 4, 8 GiB | `CRUCIBLE_CACHE_MIB=2048` |
 | [SSD cache](#ssd-conversation-state) | Off | 4, 8, 16, 32, 64 GiB | `CRUCIBLE_SSD_GIB=0` through `65536` |
@@ -46,7 +47,7 @@ With the engines stopped, open **Crucible → Nano settings** in the [desktop ap
 The CLI uses its own defaults. For example, `CRUCIBLE_REASONING=max CRUCIBLE_LOOKUP=7 bin/run.sh crucible start --wait` keeps packed mode and starts Pi at maximum effort. Both Nano IDs inherit the effort. Change it in an open Pi session with `/thinking`. Other clients choose their own reasoning level.
 
 - `--streams 1 --ctx 262144 --fit off` gives both IDs one shared 256K stream. Use `CONTEXT=131072` for the previous 128K window. The checkpoint advertises 1,048,576 positions. The launcher caps context at 262,144. Full-window prompts and concurrency remain untested.
-- `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
+- `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.5/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
 - `CRUCIBLE_CACHE_MIB=0` disables host snapshots. The active GPU KV pool still holds context. SSD caching requires session replay, so turning off RAM cache also turns off SSD cache in the app. The CLI rejects a nonzero SSD limit with RAM cache disabled.
 - `--memory-reserve-gib 12` leaves headroom in admission planning. Smaller contexts also reduce Pi’s completion and compaction allowances to at most one quarter of the window.
 - `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
@@ -54,9 +55,9 @@ The CLI uses its own defaults. For example, `CRUCIBLE_REASONING=max CRUCIBLE_LOO
 
 ## Packed and exact precision
 
-Keep packed mode for interactive work. Use `CRUCIBLE_EXACT=1` to check the original MXFP8 and BF16 projections with raw scales. Both modes retain the checkpoint’s MXFP4 expert codes. The [Nano backend](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/docs/NEMOCHONK_DESIGN.md) processes up to 256 prompt rows per pass in exact mode and up to 4,096 in the default single-stream path. This choice affects both Nano IDs and is independent of Pi’s reasoning level.
+Keep packed mode for interactive work. Use `CRUCIBLE_PRECISION=exact` or the original `CRUCIBLE_EXACT=1` to check the original MXFP8 and BF16 projections with raw scales. Both modes retain the checkpoint’s MXFP4 expert codes. The [Nano backend](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.5/docs/NEMOCHONK_DESIGN.md) processes up to 256 prompt rows per pass in exact mode and up to 4,096 in the default single-stream path. This choice affects both Nano IDs and is independent of Pi’s reasoning level.
 
-With the engines stopped, run the following for an exact session. To return to packed mode, start again with `CRUCIBLE_EXACT=0` or leave the variable unset. Status reads the running container.
+With the engines stopped, run the following for an exact session. To return to Packed, start again with both precision variables unset. The launcher rejects `CRUCIBLE_EXACT=1` combined with another precision. Status reads the running container.
 
 ```bash
 CRUCIBLE_EXACT=1 bin/run.sh crucible start --wait
@@ -83,11 +84,40 @@ The planner charged an extra 6.76 GiB for exact precision. Observed GTT rose by 
 
 ## EXL3 availability
 
-Crucible 0.51.4 can load an optional [`full-k54` EXL3 pack](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/engine/model/nemochonk/README.md) for Nano’s attention and feed-forward projections. The routed experts and draft head keep their original formats. In upstream’s Radeon 8060S trial, [the pack used 318 MB less memory and improved single-stream decode with three speculative tokens by 3.73%](https://github.com/jaedync/crucible-strix-halo/pull/258). Its token probabilities also tracked the reference weights more closely on the evaluation set. We have no local EXL3 measurements.
+The optional [full-k54 EXL3 pack](https://huggingface.co/jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54/tree/5ee92c6adbe501a6d158f3af1b174dc5d4ad2442) replaces the default packing of Nano’s attention and feed-forward projections with calibrated 4-bit and 5-bit weights. Keep the existing Nano checkpoint for the rest of the model, including its routed experts, vision encoder and draft head. The OpenUncensored edit remains independently selectable per request.
 
-On December 21, [the maintainer confirmed](https://github.com/jaedync/crucible-strix-halo/issues/261#issuecomment-7902883891) that the approximately 1.88 GB sidecar and the calibration and encoding tools were still unpublished. The [base manifest](../config/crucible-files.tsv) matches the [loader’s expected revision, four shard hashes, index and parameters](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.4/engine/model/nemochonk/trunk_pack.h#L64-L98). Keep the existing checkpoint. The separate OpenUncensored edit serves a different purpose.
+After the base download, run the following to install the additional 1.88 GB, check it and start EXL3. The [optional manifest](../config/weights/crucible-nano-exl3.tsv) pins the weights, index, license and README. The download is anonymous and checks SHA-256 before installing each file. The separate verify command can recheck them at any time.
 
-Upstream expects `CRUCIBLE_NEMO_TRUNK` to point to a directory containing `trunk.safetensors` and `trunk.safetensors.index.json`. The loader checks the calibration metadata, matrix layout and payload digest and rejects exact mode. The local launcher does not forward this setting. Once the files are available, pin and verify both before testing speed, generation quality and SSD prefix isolation against packed mode.
+```bash
+bin/models.sh download crucible --exl3
+bin/models.sh verify crucible --exl3
+CRUCIBLE_PRECISION=exl3 bin/run.sh crucible start --wait
+bin/run.sh crucible status
+bin/run.sh crucible stop
+```
+
+In **Nano settings**, select **EXL3** and save. If any file is missing or the wrong size, the app shows the install command and blocks that start. Choose **Packed** or **Exact** to use the base download alone. For EXL3, the launcher sets `CRUCIBLE_NEMO_TRUNK` to the pinned directory under the read-only `/models` mount. The [loader](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.5/engine/model/nemochonk/trunk_pack.h) checks the base checkpoint and EXL3 pack at startup, which adds time to each launch.
+
+### Local comparison on 0.51.5
+
+On December 21, 2026 we ran stock Nano on balanced power with one 262,144-token stream, vision, embedded MTP, 2 GiB of RAM cache, SSD off, reply reuse off and prompt lookup off. Requests used low effort, temperature zero, seed 123 and `cache_control: "bypass"`. All timed prompts reported zero cached tokens. We ran four batches in Packed, EXL3, EXL3, Packed order, keeping the EXL3 process warm between its batches. Each batch alternated a parcel lookup with a coding request. The table gives medians over six samples per mode after dropping each batch’s warm-up pair.
+
+| Measurement | Packed | EXL3 |
+|---|---:|---:|
+| Process 2,898 parcel tokens | 1.269 s | 1.585 s |
+| Parcel prompt tokens/s | 2,284 | 1,828 |
+| Process 63 coding prompt tokens | 169 ms | 144 ms |
+| Generate 384 tokens on the coding request, tokens/s | 83.36 | 83.29 |
+
+Both modes retrieved the correct code every time. The long coding request reached its cap with 383 reasoning tokens and no visible answer in both modes. A separate short task produced the same correct Python function for removing duplicates while preserving order on three attempts per mode. EXL3 decoded faster on that task (110.68 versus 103.74 tokens/s) but generated ten more reasoning tokens. Median combined prompt and generation times were about 1.23 s in both modes.
+
+The RAM-only Packed launches took 13.09 and 15.95 seconds to become ready. EXL3 took 26.85 seconds. The first pair showed 56.97 and 56.67 GiB of total host GTT at readiness, respectively. The planner reported 55.60 GiB for each before cache and reserve. Startup times depend on the file cache and host activity. [Upstream](https://github.com/jaedync/crucible-strix-halo/pull/258) measured better agreement with reference token probabilities. These local tests measure speed and basic functionality and cannot establish a coding quality advantage.
+
+## Reply reuse
+
+Enable **Reply reuse** or set `CRUCIBLE_NEMO_REUSE_REPLY=1` to carry the model state from a generated reply straight into the next matching turn. This can save work at the end of a reply. It works with RAM alone. [SSD cache](#ssd-conversation-state) separately controls whether conversation state survives a restart. Your client must still send the matching conversation history.
+
+The launcher explicitly passes `0` by default. With this setting, Packed and EXL3 recompute the end of the reply using the prompt processing path. Reusing the generated state directly can change later token probabilities, as described in the [Nano design](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.5/docs/NEMOCHONK_DESIGN.md). Exact always reuses reply state directly, so the app clears and disables this switch for Exact. The CLI rejects combining Exact with an explicit request to enable the switch.
 
 ## SSD conversation state
 

@@ -160,6 +160,8 @@
       "model": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
       "ablate": "OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors",
       "manifest": "crucible-files.tsv",
+      "exl3": "jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54",
+      "exl3_manifest": "weights/crucible-nano-exl3.tsv",
       "context": 262144
     }
   }

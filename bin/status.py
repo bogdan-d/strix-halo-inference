@@ -54,7 +54,12 @@ def show_configuration(engine: str, container: dict) -> None:
         ram_limit = None
         print(f"Configured NPU models: {env.get('HALOGEN_NPU_MODELS') or 'none'}")
     elif engine == "crucible":
-        print(f"Configured precision: {'exact' if env.get('CRUCIBLE_EXACT') == '1' else 'packed'}")
+        precision = "exl3" if env.get("CRUCIBLE_NEMO_TRUNK") else "packed"
+        reuse = "on" if env.get("CRUCIBLE_NEMO_REUSE_REPLY") == "1" else "off"
+        if env.get("CRUCIBLE_EXACT") == "1":
+            precision, reuse = "exact", "automatic"
+        print(f"Configured precision: {precision}")
+        print(f"Reply reuse: {reuse}")
         if setting(args, "--ablate-mode") == "request":
             print(f"Per-request abliteration: {setting(args, '--model-id')}-ablit")
         context = setting(args, "--ctx")

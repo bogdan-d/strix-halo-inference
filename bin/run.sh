@@ -119,16 +119,33 @@ fi
 SPECULATIVE="${SPECULATIVE:-on}"
 case "$SPECULATIVE" in on|off|mtp) ;; *) echo 'SPECULATIVE must be on, off or mtp (Gufo Qwen4).' >&2; exit 2 ;; esac
 if [[ "$ENGINE" == crucible ]]; then
-  CRUCIBLE_EXACT="${CRUCIBLE_EXACT:-0}"
+  CRUCIBLE_NEMO_REUSE_REPLY="${CRUCIBLE_NEMO_REUSE_REPLY:-0}"
   CRUCIBLE_LOOKUP="${CRUCIBLE_LOOKUP:-0}"
   CRUCIBLE_CACHE_MIB="${CRUCIBLE_CACHE_MIB:-2048}"
   CRUCIBLE_SSD_GIB="${CRUCIBLE_SSD_GIB:-0}"
   CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
-  case "$CRUCIBLE_EXACT" in
-    0) PRECISION=Packed ;;
-    1) PRECISION=Exact ;;
+  # Keep the original CLI switch for exact runs.
+  case "${CRUCIBLE_EXACT:-0}" in
+    0) ;;
+    1) [[ "${CRUCIBLE_PRECISION:-exact}" == exact ]] || { echo 'CRUCIBLE_EXACT=1 requires exact precision.' >&2; exit 2; }
+       CRUCIBLE_PRECISION=exact ;;
     *) echo 'CRUCIBLE_EXACT must be 0 or 1.' >&2; exit 2 ;;
   esac
+  case "${CRUCIBLE_PRECISION:-packed}" in
+    packed) PRECISION=Packed ;;
+    exl3) PRECISION=EXL3 ;;
+    exact) PRECISION=Exact ;;
+    *) echo 'CRUCIBLE_PRECISION must be packed, exl3 or exact.' >&2; exit 2 ;;
+  esac
+  case "$CRUCIBLE_NEMO_REUSE_REPLY" in
+    0) REUSE_REPLY=off ;;
+    1) REUSE_REPLY=on ;;
+    *) echo 'CRUCIBLE_NEMO_REUSE_REPLY must be 0 or 1.' >&2; exit 2 ;;
+  esac
+  if [[ "$PRECISION" == Exact ]]; then
+    [[ "$REUSE_REPLY" == off ]] || { echo 'Exact handles replies directly. Unset CRUCIBLE_NEMO_REUSE_REPLY.' >&2; exit 2; }
+    REUSE_REPLY=automatic
+  fi
   case "$CRUCIBLE_REASONING" in off|low|high|max) ;; *) echo 'CRUCIBLE_REASONING must be off, low, high or max.' >&2; exit 2 ;; esac
   [[ "$CRUCIBLE_CACHE_MIB" =~ ^(0|[1-9][0-9]{0,5})$ && "$CRUCIBLE_CACHE_MIB" -le 131072 ]] || { echo 'CRUCIBLE_CACHE_MIB must be 0..131072.' >&2; exit 2; }
   [[ "$CRUCIBLE_SSD_GIB" =~ ^(0|[1-9][0-9]{0,4})$ && "$CRUCIBLE_SSD_GIB" -le 65536 ]] || { echo 'CRUCIBLE_SSD_GIB must be 0..65536.' >&2; exit 2; }
@@ -148,6 +165,9 @@ fi
 MODEL_ARGS=("$ENGINE")
 [[ "$PROFILE" == default ]] || MODEL_ARGS+=("$PROFILE")
 "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}"
+if [[ "$ENGINE" == crucible && "$PRECISION" == EXL3 ]]; then
+  "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}" --exl3
+fi
 if [[ "$SPECULATIVE" == mtp ]]; then
   "$ROOT/bin/models.sh" check "${MODEL_ARGS[@]}" --mtp
 fi
@@ -227,7 +247,11 @@ if [[ "$ENGINE" == halogen ]]; then
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == crucible ]]; then
-  [[ "$CRUCIBLE_EXACT" == 0 ]] || ARGS+=(--env CRUCIBLE_EXACT=1)
+  case "$PRECISION" in
+    Exact) ARGS+=(--env CRUCIBLE_EXACT=1) ;;
+    EXL3) ARGS+=(--env "CRUCIBLE_NEMO_TRUNK=/models/${WEIGHT_PATHS[9]}") ;;
+  esac
+  ARGS+=(--env "CRUCIBLE_NEMO_REUSE_REPLY=$CRUCIBLE_NEMO_REUSE_REPLY")
   STATE_ARGS=(--no-state-dir)
   SSD_LIMIT=off
   if [[ "$CRUCIBLE_SSD_GIB" != 0 ]]; then
@@ -239,7 +263,7 @@ elif [[ "$ENGINE" == crucible ]]; then
   fi
   ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
-    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · Pi start $CRUCIBLE_REASONING"
+    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · Pi start $CRUCIBLE_REASONING"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
     "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp "${STATE_ARGS[@]}"
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off

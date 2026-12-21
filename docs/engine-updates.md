@@ -1,5 +1,17 @@
 # Engine updates
 
+## December 21 Crucible 0.51.5
+
+Updated only [Crucible](../config/pins.env) to [0.51.5](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.5). The Linux amd64 image revision matches tagged commit `92dc84480c85a4d8e6ef735e04a560c197cb1773`. The release improves long-context and uneven-length prompt processing, adjusts scheduling and adds a runtime switch for direct reply reuse. We downloaded and hash-verified the newly published [full-k54 EXL3 pack](crucible.md#exl3-availability) separately. It matches the existing Nano checkpoint. Packed, 2 GiB of RAM cache, SSD off and reply reuse off remain the defaults.
+
+All nine launches used balanced power, one 262,144-token stream, vision, MTP and isolated cache and Pi directories. All passed readiness and generation. Packed and EXL3 passed stock and edited code tracing, stock OCR and shape recognition, conversation recall, forced and streamed tool calls, cancellation and another generation. The [local comparison](crucible.md#local-comparison-on-0515) found nearly identical generation rates on the 384-token probe and faster processing of the 2,898-token prompt with Packed. Exact had a startup and generation check only. We did not test the full context, concurrency or long-session answer quality.
+
+With [reply reuse](crucible.md#reply-reuse) enabled, Packed with RAM alone and EXL3 with SSD both reused 826 of 827 previous tokens on the next turn and recalled the requested code. The preceding 768-token completion reached its limit during reasoning. EXL3 also passed the live tool and cancellation suite with reuse on. These checks confirm continuity without measuring how much work the switch saved.
+
+Four launches shared an isolated 16 GiB SSD cache. Packed, EXL3 and EXL3 with reply reuse each created a separate cache identity and reloaded no pages from the others. Restarting EXL3 with reuse on reloaded 45 pages, reused 2,880 of 2,898 prompt tokens and returned the right code. All four pools reported a 73°C cutoff and a 300 GiB daily write limit. None reached the cutoff. The [0.51.4 trial](#december-21-crucible-0514) exercised thermal throttling with a lowered test threshold.
+
+The diagnostic reported 105.47 GiB of GTT against a 130 GB target. The non-crun notice appeared on diagnosis and nine starts. Each start logged one ignored `CRUCIBLE_CONTAINER_OPEN_BIND`, one lenient-field notice and one unauthenticated listener warning. Podman published only `127.0.0.1:8790` and an invalid Host returned HTTP 403. Seven watchdog notices reported prefill gaps of 1.3–1.9 seconds. All requests completed as expected. Samsung 990 PRO launch temperatures peaked at 55.85°C composite and 73.85°C on sensor 2. Host swap stayed at 0.01 GiB for the timed comparison, rose to 0.57 GiB before Exact and reached 4.19 GiB during that launch. After stopping, no KFD client remained and GTT returned to about 2 GiB. Host settings stayed unchanged.
+
 ## December 21 Gufo 0.44.0
 
 Updated only the [Gufo pin](../config/pins.env) to [0.44.0](https://github.com/gufo-org/gufo/releases/tag/v0.44.0). The Linux amd64 image revision matches the tag at `6162ae2b8e6a1368fa421eddf60ecca300c2869d`. The two breaking changes concern multi-host RDMA control and benchmark files. The experimental Qwen4 header (#2122) is additive. The release also supports output-head text LoRA (#2213) and native NemoChonk Nano. Nano stays on Crucible here.

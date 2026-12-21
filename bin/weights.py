@@ -23,7 +23,8 @@ def profiles(engine: str) -> dict:
     for name, entry in entries.items():
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name):
             raise ValueError(f'Invalid weight profile: {name}')
-        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'ablate', 'projector_manifest', 'mtp_manifest'):
+        for key in ('model', 'manifest', 'directory', 'mtp', 'dflash', 'adapter', 'ablate',
+                    'projector_manifest', 'mtp_manifest', 'exl3', 'exl3_manifest'):
             if entry.get(key):
                 relative(entry[key])
         if not entry.get('model') or not entry.get('manifest'):
@@ -32,6 +33,9 @@ def profiles(engine: str) -> dict:
             raise ValueError(f'Unsupported extension for {engine}/{name}')
         if entry.get('adapter') and engine != 'gufo':
             raise ValueError(f'Unsupported adapter for {engine}/{name}')
+        if entry.get('exl3') or entry.get('exl3_manifest'):
+            if engine != 'crucible' or not (entry.get('exl3') and entry.get('exl3_manifest')):
+                raise ValueError(f'EXL3 requires a Crucible directory and manifest: {name}')
         heads = [key for key in ('mtp', 'dflash') if entry.get(key)]
         if len(heads) > 1 or (engine != 'gufo' and 'dflash' in heads):
             raise ValueError(f'Draft heads require a Gufo profile with a single drafting method: {name}')
@@ -109,6 +113,8 @@ def dashboard_profiles(engine: str, entries: dict) -> list[dict]:
         result.append({'id': name, 'label': entry['label'], 'available': installed,
                        'vision_available': installed if engine == 'crucible' else bool(manifest and manifest_available(manifest)),
                        'vision_download': f'bin/models.sh download {engine} {name} --projector' if manifest else None})
+        if entry.get('exl3_manifest'):
+            result[-1]['exl3_available'] = manifest_available(entry['exl3_manifest'])
     return result
 
 
@@ -148,7 +154,8 @@ if __name__ == '__main__':
                 print(projector)
                 if engine == 'crucible':
                     print(entry['ablate'])
-            elif action in ('projector', 'mtp'):
+                    print(entry.get('exl3', ''))
+            elif action in ('projector', 'mtp', 'exl3'):
                 manifest = entry.get(f'{action}_manifest')
                 if not manifest:
                     raise ValueError(f'No optional {action} for {engine}/{args[0]}.')

@@ -93,7 +93,8 @@ else:
                MODELS_CALLS=str(temp / "models-calls"), FABRIC_CLOCK=str(clock),
                MEMLOCK_KIB="unlimited", PI_AGENT_DIRS=f"{temp}/pi/agent:{temp}/pi-bolt-trial/agent")
     env.pop("NPU_MODELS", None)
-    for key in ("CRUCIBLE_EXACT", "CRUCIBLE_REASONING", "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB"):
+    for key in ("CRUCIBLE_EXACT", "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING",
+                "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB"):
         env.pop(key, None)
 
     def run(*args, **overrides):
@@ -483,7 +484,7 @@ else:
                              "--ablate-mode": "request", "--lookup": "0", "--memory-reserve-gib": "12"}.items():
         assert launch[launch.index(option) + 1] == expected, launch
     assert set(launch[i+1] for i, flag in enumerate(launch) if flag == "--env") == {
-        "CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]", "CRUCIBLE_NO_UPDATE_CHECK=1"}
+        "CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]", "CRUCIBLE_NO_UPDATE_CHECK=1", "CRUCIBLE_NEMO_REUSE_REPLY=0"}
     assert {"--rm", "--vision", "--offline", "--no-state-dir", "--no-auto-mtp", "io.strix-halo-inference.managed=true",
             "io.strix-halo-inference.vision=on", "io.strix-halo-inference.pi-model=mistral-5-nano",
             "/models/mistralai/NemoChonk-Nano-95B-A7B-Preview", f"{temp}/models:/models:ro",
@@ -509,6 +510,9 @@ else:
     assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)
     calls.unlink()
     for invalid in ({"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
+                    {"CRUCIBLE_PRECISION": "other"}, {"CRUCIBLE_NEMO_REUSE_REPLY": "2"},
+                    {"CRUCIBLE_PRECISION": "exl3", "CRUCIBLE_EXACT": "1"},
+                    {"CRUCIBLE_PRECISION": "exact", "CRUCIBLE_NEMO_REUSE_REPLY": "1"},
                     {"CRUCIBLE_SSD_GIB": "65537"}, {"CRUCIBLE_SSD_GIB": "16", "CRUCIBLE_CACHE_MIB": "0"},
                     {"CRUCIBLE_CACHE_MIB": "-1"}, {"SPECULATIVE": "off", "CRUCIBLE_LOOKUP": "7"}):
         assert run("crucible", "start", **invalid).returncode == 2
@@ -527,8 +531,12 @@ else:
             "reserveTokens": 8192, "keepRecentTokens": 8192}
     assert run("crucible", "stop").returncode == 0
     calls.unlink()
-    assert run("crucible", "start", CRUCIBLE_LOOKUP="7", CRUCIBLE_SSD_GIB="16").returncode == 0
+    assert run("crucible", "start", CRUCIBLE_LOOKUP="7", CRUCIBLE_SSD_GIB="16", CRUCIBLE_PRECISION="exl3",
+               CRUCIBLE_NEMO_REUSE_REPLY="1", CRUCIBLE_NEMO_TRUNK="/untrusted").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
+    assert (temp / "models-calls").read_text().splitlines()[-1] == "check crucible mistral-5-nano --exl3"
+    assert "CRUCIBLE_NEMO_TRUNK=/models/jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54" in launch
+    assert "CRUCIBLE_NEMO_REUSE_REPLY=1" in launch and "CRUCIBLE_EXACT=1" not in launch
     assert launch[launch.index("--lookup") + 1] == "7" and "--mtp-window" not in launch
     assert "--no-state-dir" not in launch and launch[launch.index("--state-dir") + 1] == "/cache/states"
     assert launch[launch.index("--state-disk-max-temp-c") + 1] == "73"

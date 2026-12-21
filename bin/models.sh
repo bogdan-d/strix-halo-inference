@@ -6,12 +6,12 @@ source "$ROOT/config/pins.env"
 
 COMPONENT=manifest
 DOWNLOAD_ARGS="${*:2}"
-if [[ "${!#}" == --projector || "${!#}" == --mtp ]]; then
+if [[ "${!#}" == --projector || "${!#}" == --mtp || "${!#}" == --exl3 ]]; then
   COMPONENT="${!#}"
   COMPONENT="${COMPONENT#--}"
   set -- "${@:1:$#-1}"
 fi
-[[ $# -ge 2 && $# -le 3 ]] || { echo "Usage: bin/models.sh download|verify|check ENGINE [PROFILE] [--projector|--mtp]" >&2; exit 2; }
+[[ $# -ge 2 && $# -le 3 ]] || { echo "Usage: bin/models.sh download|verify|check ENGINE [PROFILE] [--projector|--mtp|--exl3]" >&2; exit 2; }
 DEFAULT_PROFILE=default
 [[ "$2" != crucible ]] || DEFAULT_PROFILE=mistral-5-nano
 PROFILE="${3:-$DEFAULT_PROFILE}"

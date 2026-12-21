@@ -23,10 +23,11 @@ with tempfile.TemporaryDirectory() as directory:
     shutil.copy(ROOT / 'config/pins.env', root / 'config/pins.env')
     entry = {'label': 'Fixture', 'model': 'trial/weights.gguf', 'dflash': 'trial/draft.gguf', 'manifest': 'trial.tsv',
              'projector_manifest': 'projector.tsv', 'mtp_manifest': 'mtp.tsv'}
-    nano = {'model': 'trial/weights.gguf', 'manifest': 'trial.tsv'}
+    nano = {'model': 'trial/weights.gguf', 'manifest': 'trial.tsv', 'exl3': 'trial', 'exl3_manifest': 'exl3.tsv'}
     (root / 'config/weights.json').write_text(json.dumps({'gufo': {'trial': entry}, 'crucible': {'mistral-5-nano': nano}}))
     digest = hashlib.sha256(b'weights').hexdigest()
     (root / 'config/trial.tsv').write_text(f'{digest}\t7\ttrial/weights.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
+    (root / 'config/exl3.tsv').write_text(f'{digest}\t7\ttrial/trunk.safetensors\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     (root / 'config/projector.tsv').write_text(f'{digest}\t7\ttrial/vision/mmproj-BF16.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     (root / 'config/mtp.tsv').write_text(f'{digest}\t7\ttrial/mtp.gguf\tpublisher/repo\t' + 'a'*40 + '\tquant/source.gguf\n')
     curl = root / 'commands/curl'
@@ -49,6 +50,10 @@ Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
             (root / '.env').write_text('HF_TOKEN=dummy-dotenv\n')
         subprocess.run([str(root / 'bin/models.sh'), 'download', 'crucible'], env=download_env, check=True)
         assert (root / source / 'trial/weights.gguf').read_bytes() == b'weights'
+        trunk = root / source / 'trial/trunk.safetensors'
+        assert not trunk.exists()
+        subprocess.run([str(root / 'bin/models.sh'), 'download', 'crucible', '--exl3'], env=download_env, check=True)
+        assert trunk.read_bytes() == b'weights'
     (root / '.env').unlink()
 
     def run(action, *options):
@@ -101,6 +106,18 @@ Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes(b'weights')
     data = subprocess.check_output(['python3', str(ROOT / 'bin/weights.py'), 'crucible', 'dashboard'], env=env)
     profile, = json.loads(data)
     assert profile['available'] and profile['vision_available'] and profile['vision_download'] is None
+    assert not profile['exl3_available']
+    missing = subprocess.run([str(ROOT / 'bin/models.sh'), 'check', 'crucible', '--exl3'], env=env, capture_output=True, text=True)
+    assert missing.returncode and 'download crucible --exl3' in missing.stderr
+    for row in (ROOT / 'config' / nano['exl3_manifest']).read_text().splitlines():
+        _, size, filename, repo, revision, source = row.split('\t')
+        assert repo == nano['exl3'] and filename == f'{repo}/{source}' and len(revision) == 40
+        path = root / 'models' / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('wb') as output:
+            output.truncate(int(size))
+    data = subprocess.check_output(['python3', str(ROOT / 'bin/weights.py'), 'crucible', 'dashboard'], env=env)
+    assert json.loads(data)[0]['exl3_available']
     engine = 'halogen'
     for name, profile in catalog[engine].items():
         for row in (ROOT / 'config' / profile['manifest']).read_text().splitlines():

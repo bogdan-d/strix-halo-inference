@@ -56,7 +56,8 @@ CRUCIBLE_SETTINGS = {
     "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
     "ssd_gib": ("CRUCIBLE_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
     "reasoning": ("CRUCIBLE_REASONING", {v: v for v in ("off", "low", "high", "max")}),
-    "exact": ("CRUCIBLE_EXACT", {"true": "1", "false": "0"}),
+    "precision": ("CRUCIBLE_PRECISION", {v: v for v in ("packed", "exl3", "exact")}),
+    "reuse_reply": ("CRUCIBLE_NEMO_REUSE_REPLY", {"true": "1", "false": "0"}),
     "mtp": ("SPECULATIVE", {"true": "on", "false": "off"}),
     "lookup": ("CRUCIBLE_LOOKUP", {"true": "7", "false": "0"}),
 }
@@ -70,6 +71,8 @@ def crucible_env(query: str) -> dict[str, str]:
     if env["SPECULATIVE"] == "off" and env["CRUCIBLE_LOOKUP"] != "0":
         raise ValueError
     if env["CRUCIBLE_CACHE_MIB"] == "0" and env["CRUCIBLE_SSD_GIB"] != "0":
+        raise ValueError
+    if env["CRUCIBLE_PRECISION"] == "exact" and env["CRUCIBLE_NEMO_REUSE_REPLY"] == "1":
         raise ValueError
     return env
 
@@ -209,7 +212,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, "Not found\n")
         target, verb, command = ACTIONS[path]
         env = os.environ.copy()
-        for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT",
+        for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT", "CRUCIBLE_PRECISION",
+                    "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK",
                     "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)
         if separator:

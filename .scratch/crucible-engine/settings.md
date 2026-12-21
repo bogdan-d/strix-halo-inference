@@ -4,7 +4,7 @@ Checked 20 December 2026 against the [tagged release](https://github.com/jaedync
 
 [Daily settings](#daily-settings) · [Capabilities](#what-crucible-can-do) · [Request options](#request-options) · [Server options](#server-options) · [Options to skip](#options-to-skip-on-nano) · [Measurement](#how-to-tell-whether-a-change-helped)
 
-The upstream option inventory below is a 0.51.2 snapshot. The [0.51.4 launcher](../../docs/engine-updates.md#december-21-crucible-0514) passes `--state-disk-max-temp-c 73` when SSD caching is enabled. See [current launch choices](../../docs/crucible.md#launch-choices) and [EXL3 availability](../../docs/crucible.md#exl3-availability).
+The upstream option inventory below is a 0.51.2 snapshot. The [0.51.5 launcher](../../docs/engine-updates.md#december-21-crucible-0515) offers optional EXL3 and [reply reuse](../../docs/crucible.md#reply-reuse). It defaults to Packed with reply reuse off and passes `--state-disk-max-temp-c 73` when SSD caching is enabled. See [current launch choices](../../docs/crucible.md#launch-choices) and [EXL3 availability](../../docs/crucible.md#exl3-availability).
 
 ## Daily settings
 
@@ -179,7 +179,7 @@ The [local v0.51.2 launch](../../docs/engine-updates.md#crucible-0512) estimated
 | `--lookup` | 0–7, Nano default 0. Propose matching runs from the prompt or prior output before MTP. Needs a match of at least eight tokens and speculation enabled over HTTP. The target verifies proposals. |
 | `--draft-overlay`, `--draft-overlay-sha256` | Optional Nano draft-only safetensors replacement with a 64-hex digest check. Replaces 17 BF16 draft tensors and optionally router biases. Incompatible with exact mode. No overlay needed for the built-in drafter. |
 | `--ablate`, `--ablate-mode request/all` | Upstream has no edit enabled by default. Local setup loads a pinned sidecar with `request`, exposing both IDs. `all` applies the edit to every request. Raw plugin settings are `CRUCIBLE_ABLATE` and `CRUCIBLE_ABLATE_MODE`. Prefer the CLI to avoid different defaults. |
-| `-DNEMOCHONK_REUSE_REPLY=ON` | Experimental source-build option, off by default. Reuses longer packed decode state on follow-ups. Can change subsequent logits versus a cold prompt. Requires a rebuilt plugin. |
+| `-DNEMOCHONK_REUSE_REPLY=ON` | Experimental source-build option, off by default. Reuses longer packed decode state on follow-ups. Can change subsequent logits versus a cold prompt. Since 0.51.5 the release image also supports `CRUCIBLE_NEMO_REUSE_REPLY=1` at launch. |
 
 Sources include [packing and MTP](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/docs/NEMOCHONK_DESIGN.md), [draft enablement](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/engine/ffi/nemochonk_backend.h#L1840-L1848), [overlay loader](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/engine/model/nemochonk/draft_loader.h), [release history](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/CHANGELOG.md) and [sidecar handling](https://github.com/jaedync/crucible-strix-halo/blob/v0.51.2/engine/model/nemochonk/ablation.h#L308-L338). Keep the measurement-only `CRUCIBLE_ABLATE_ANY_CHECKPOINT` override unset to retain verification.
 

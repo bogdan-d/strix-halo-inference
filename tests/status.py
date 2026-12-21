@@ -78,14 +78,17 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert result == 0 and "Weights: /models/nano" in output and "Cache disk limit: disabled" in output
     assert "Configured host snapshot budget: 2.00 GiB" in output
     assert "Per-request abliteration: mistral-5-nano-ablit" in output
-    assert "Configured precision: packed" in output
+    assert "Configured precision: packed" in output and "Reply reuse: off" in output
+    container["Config"]["Env"] = ["CRUCIBLE_NEMO_TRUNK=/models/exl3", "CRUCIBLE_NEMO_REUSE_REPLY=1"]
+    result, output = check("crucible", {"status": "ok", "sessions": 1, "context": 262144})
+    assert result == 0 and "Configured precision: exl3" in output and "Reply reuse: on" in output
     container["Config"]["Env"] = ["CRUCIBLE_EXACT=1"]
     container["Config"]["Cmd"].remove("--no-state-dir")
     container["Config"]["Cmd"].extend(["--mtp-window", "0", "--lookup", "0", "--state-dir", "/cache/states",
                                       "--state-disk-gib", "16", "--state-disk-max-temp-c", "73"])
     result, output = check("crucible", {"status": "ok", "sessions": 1, "context": 262144})
     assert result == 0 and "Configured precision: exact" in output and "Configured speculation: off" in output
-    assert "Cache disk limit: 16 GiB" in output
+    assert "Cache disk limit: 16 GiB" in output and "Reply reuse: automatic" in output
     assert "SSD write cutoff: 73°C" in output
     assert check("crucible", {"status": "ok", "sessions": 1, "context": 131072})[0] == 1
     logs = ("2026-12-19T15:42:13Z crucible: NemoChonk Nano Preview, 59699518656 estimated bytes before cache and reserve\n"

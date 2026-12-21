@@ -142,6 +142,9 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "NPU_MODELS",
         "VISION",
         "CRUCIBLE_EXACT",
+        "CRUCIBLE_PRECISION",
+        "CRUCIBLE_NEMO_TRUNK",
+        "CRUCIBLE_NEMO_REUSE_REPLY",
         "CRUCIBLE_CACHE_MIB",
         "CRUCIBLE_SSD_GIB",
         "CRUCIBLE_LOOKUP",
@@ -192,13 +195,22 @@ impl Engine {
     }
 }
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Precision {
+    Packed,
+    Exl3,
+    Exact,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CrucibleSettings {
     context: u32,
     cache_mib: u32,
     ssd_gib: u32,
     reasoning: String,
-    exact: bool,
+    precision: Precision,
+    reuse_reply: bool,
     mtp: bool,
     lookup: bool,
 }
@@ -209,6 +221,7 @@ impl CrucibleSettings {
             || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
             || (self.ssd_gib != 0 && self.cache_mib == 0)
+            || (self.reuse_reply && matches!(self.precision, Precision::Exact))
             || !matches!(self.reasoning.as_str(), "off" | "low" | "high" | "max")
             || (self.lookup && !self.mtp)
         {
@@ -218,7 +231,18 @@ impl CrucibleSettings {
             .env("CRUCIBLE_CACHE_MIB", self.cache_mib.to_string())
             .env("CRUCIBLE_SSD_GIB", self.ssd_gib.to_string())
             .env("CRUCIBLE_REASONING", &self.reasoning)
-            .env("CRUCIBLE_EXACT", if self.exact { "1" } else { "0" })
+            .env(
+                "CRUCIBLE_PRECISION",
+                match self.precision {
+                    Precision::Packed => "packed",
+                    Precision::Exl3 => "exl3",
+                    Precision::Exact => "exact",
+                },
+            )
+            .env(
+                "CRUCIBLE_NEMO_REUSE_REPLY",
+                if self.reuse_reply { "1" } else { "0" },
+            )
             .env("SPECULATIVE", if self.mtp { "on" } else { "off" })
             .env("CRUCIBLE_LOOKUP", if self.lookup { "7" } else { "0" });
         Ok(())

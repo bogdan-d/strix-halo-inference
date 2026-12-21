@@ -46,9 +46,11 @@
       <legend>Precision</legend>
       <div class="nano-options">
         <label><input type="radio" name="precision" value="packed" checked>Packed</label>
-        <label><input type="radio" name="precision" value="exact">Exact</label>
+        <label><input type="radio" name="precision" id="nano-exl3" value="exl3">EXL3</label>
+        <label><input type="radio" name="precision" id="nano-exact" value="exact">Exact</label>
       </div>
-      <small id="precision-hint">Exact uses more RAM and processes prompts much more slowly.</small>
+      <small id="precision-hint">Packed is the default. EXL3 uses calibrated weights. Exact is slower.</small>
+      <small id="exl3-install" hidden>Install EXL3 with <code>bin/models.sh download crucible --exl3</code></small>
     </fieldset>
     <div class="nano-limits">
       <label>Context
@@ -80,6 +82,10 @@
       </label>
       <small id="ssd-hint">SSD cache keeps conversation state across restarts.</small>
     </div>
+    <label class="nano-switch">
+      <span>Reply reuse<small id="reuse-hint">Continue from the previous reply without reprocessing it.</small></span>
+      <input id="nano-reuse" type="checkbox" role="switch" name="reuse_reply">
+    </label>
     <label class="nano-switch">
       <span>Embedded MTP<small>Draft tokens with Nano’s prediction head.</small></span>
       <input id="nano-mtp" type="checkbox" role="switch" name="mtp" checked>

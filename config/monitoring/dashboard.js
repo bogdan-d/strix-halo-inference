@@ -6,9 +6,9 @@
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
-/** @typedef {{context: number, cache_mib: number, ssd_gib: number, reasoning: string, exact: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
+/** @typedef {{context: number, cache_mib: number, ssd_gib: number, reasoning: string, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
 /** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
-/** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null}[]>}} State */
+/** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}[]>}} State */
 
 // True when bin/dashboard.py serves this page. It also runs the commands behind the buttons; opened as a file, the page only reads.
 const HELPER = location.protocol !== "file:";
@@ -383,6 +383,12 @@ function render() {
     hint.textContent = chosen?.vision_download ? `Install vision files: ${chosen.vision_download}` : "Vision unavailable for this profile.";
     const start = /** @type {HTMLButtonElement} */ (byId("engines").querySelector(`.engine-start[data-id="${engine.job}"]`));
     start.disabled ||= !chosen?.available;
+    if (engine.job === "crucible") {
+      const missing = !chosen?.exl3_available && byId("nano-summary").dataset.precision === "exl3";
+      byId("exl3-install").hidden = !!chosen?.exl3_available;
+      byId("exl3-missing").hidden = !missing || !!running;
+      start.disabled ||= missing;
+    }
   }
   byId("nano-summary").hidden = !!state?.engines.crucible.weights;
   const settings = /** @type {HTMLButtonElement} */ (byId("nano-open"));
@@ -520,6 +526,9 @@ function nanoSettings(actions) {
   const form = /** @type {HTMLFormElement} */ (byId("nano-form"));
   const ram = /** @type {HTMLSelectElement} */ (byId("nano-ram"));
   const ssd = /** @type {HTMLSelectElement} */ (byId("nano-ssd"));
+  const exact = /** @type {HTMLInputElement} */ (byId("nano-exact"));
+  const exl3 = /** @type {HTMLInputElement} */ (byId("nano-exl3"));
+  const reuse = /** @type {HTMLInputElement} */ (byId("nano-reuse"));
   const mtp = /** @type {HTMLInputElement} */ (byId("nano-mtp"));
   const lookup = /** @type {HTMLInputElement} */ (byId("nano-lookup"));
   const summary = h("small", "");
@@ -527,8 +536,12 @@ function nanoSettings(actions) {
   const key = "strix.crucible.settings";
   const lookupHint = byId("lookup-hint").textContent;
   const ssdHint = byId("ssd-hint").textContent;
+  const reuseHint = byId("reuse-hint").textContent;
 
   function sync() {
+    reuse.disabled = exact.checked;
+    if (reuse.disabled) reuse.checked = false;
+    byId("reuse-hint").textContent = reuse.disabled ? "Exact always reuses reply state." : reuseHint;
     ssd.disabled = ram.value === "0";
     if (ssd.disabled) ssd.value = "0";
     byId("ssd-hint").textContent = ssd.disabled ? "Enable RAM cache to use SSD cache." : ssdHint;
@@ -554,12 +567,17 @@ function nanoSettings(actions) {
   }
   function read() {
     const data = new FormData(form);
+    /** @type {CrucibleSettings} */
     const settings = {
-      reasoning: String(data.get("reasoning")), exact: data.get("precision") === "exact",
+      reasoning: String(data.get("reasoning")), precision: exact.checked ? "exact" : exl3.checked ? "exl3" : "packed",
+      reuse_reply: reuse.checked,
       context: Number(data.get("context")), cache_mib: Number(ram.value), ssd_gib: Number(ssd.value),
       mtp: mtp.checked, lookup: lookup.checked,
     };
-    summary.textContent = `${settings.exact ? "Exact" : "Packed"} · ${settings.context / 1024}K · Pi ${settings.reasoning}`
+    const label = {packed: "Packed", exl3: "EXL3", exact: "Exact"}[settings.precision];
+    summary.dataset.precision = settings.precision;
+    summary.textContent = `${label} · ${settings.context / 1024}K · Pi ${settings.reasoning}`
+      + (settings.reuse_reply ? " · Reply reuse on" : "")
       + (settings.ssd_gib ? ` · SSD ${settings.ssd_gib} GiB` : " · SSD off");
     return settings;
   }
@@ -573,9 +591,11 @@ function nanoSettings(actions) {
   });
   open.id = "nano-open";
   open.setAttribute("aria-haspopup", "dialog");
-  actions.append(open, summary);
-  ram.addEventListener("change", sync);
-  mtp.addEventListener("change", sync);
+  const missing = h("small", "vision-hint", byId("exl3-install").textContent ?? "");
+  missing.id = "exl3-missing";
+  missing.hidden = true;
+  actions.append(open, summary, missing);
+  form.addEventListener("change", sync);
   byId("nano-defaults").addEventListener("click", () => { form.reset(); sync(); });
   byId("nano-cancel").addEventListener("click", () => dialog.close());
   form.addEventListener("submit", event => {
@@ -585,6 +605,7 @@ function nanoSettings(actions) {
     localStorage.setItem(key, values.toString());
     saved = read();
     dialog.close();
+    render();
   });
   return () => saved;
 }
