@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import select
 import subprocess
 import threading
@@ -33,6 +34,7 @@ NPU_MODELS = os.environ.get("DASHBOARD_NPU_MODELS", "decider-0.8b,embeddinggemma
 ACTIONS = {f"/engine/{engine}/stop": (engine, "stop", [RUN, engine, "stop"]) for engine in ENGINES} | {
     f"/cache/{engine}/clear": (engine, "clear", [CACHE, engine, "clear"]) for engine in ENGINES} | {
     f"/monitoring/{verb}": ("monitoring", verb, [MONITOR, verb]) for verb in ("start", "stop")}
+ACTIONS["/engine/crucible/release-kv"] = ("crucible", "release", [RUN, "crucible", "release-kv"])
 LOGS = {f"/logs/{engine}": [RUN, engine, "logs", "--follow"] for engine in ENGINES} | {
     f"/logs/{component}": [MONITOR, component, "logs", "--follow"] for component in COMPONENTS}
 PROFILES = {engine: profiles(engine) for engine in ENGINES}
@@ -52,10 +54,13 @@ for engine, entries in PROFILES.items():
 ACTION_TIMEOUT = 180
 
 CRUCIBLE_SETTINGS = {
-    "context": ("CONTEXT", {v: v for v in ("32768", "65536", "131072", "262144")}),
+    "context": ("CONTEXT", {v: v for v in ("32768", "65536", "131072", "262144", "524288", "786432", "1048576")}),
     "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
     "ssd_gib": ("CRUCIBLE_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
     "reasoning": ("CRUCIBLE_REASONING", {v: v for v in ("off", "low", "high", "max")}),
+    "pi_model": ("CRUCIBLE_PI_MODEL", {v: v for v in ("mistral-5-nano", "mistral-5-nano-prime",
+                                                       "mistral-5-nano-ablit", "mistral-5-nano-prime-ablit")}),
+    "tool_retry": ("CRUCIBLE_TOOL_CALL_RETRY", {"true": "1", "false": "0"}),
     "precision": ("CRUCIBLE_PRECISION", {v: v for v in ("packed", "exl3", "exact")}),
     "reuse_reply": ("CRUCIBLE_NEMO_REUSE_REPLY", {"true": "1", "false": "0"}),
     "mtp": ("SPECULATIVE", {"true": "on", "false": "off"}),
@@ -64,10 +69,14 @@ CRUCIBLE_SETTINGS = {
 
 
 def crucible_env(query: str) -> dict[str, str]:
-    fields = parse_qs(query, strict_parsing=True, max_num_fields=len(CRUCIBLE_SETTINGS))
+    fields = parse_qs(query, strict_parsing=True, max_num_fields=len(CRUCIBLE_SETTINGS) + 1)
+    room, = fields.pop("answer_room")
+    if room != "auto" and not (re.fullmatch(r"0|[1-9][0-9]{0,5}", room) and int(room) <= 262144):
+        raise ValueError
     if fields.keys() != CRUCIBLE_SETTINGS.keys():
         raise ValueError
     env = {name: choices[fields[key][0]] for key, (name, choices) in CRUCIBLE_SETTINGS.items()}
+    env["CRUCIBLE_THINKING_ANSWER_ROOM"] = room
     if env["SPECULATIVE"] == "off" and env["CRUCIBLE_LOOKUP"] != "0":
         raise ValueError
     if env["CRUCIBLE_CACHE_MIB"] == "0" and env["CRUCIBLE_SSD_GIB"] != "0":
@@ -213,7 +222,8 @@ class Handler(BaseHTTPRequestHandler):
         target, verb, command = ACTIONS[path]
         env = os.environ.copy()
         for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT", "CRUCIBLE_PRECISION",
-                    "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK",
+                    "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK", "CRUCIBLE_PI_MODEL",
+                    "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY",
                     "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)
         if separator:
@@ -226,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             if target in BUSY:
                 return self.reply(409, f"{target} is already {BUSY[target]}.\n")
-            BUSY[target] = {"start": "starting", "stop": "stopping", "clear": "clearing"}[verb]
+            BUSY[target] = {"start": "starting", "stop": "stopping", "clear": "clearing", "release": "releasing"}[verb]
         try:
             result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, timeout=ACTION_TIMEOUT, env=env)

@@ -125,14 +125,17 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
     if weights == "custom":
         print("Pi: GUFO_MODEL trial weights have no catalog entry; no Pi model was registered.")
         return
-    model_id = json.loads((ROOT / "config/weights.json").read_text())[engine][weights].get("pi_model", pi_model)
+    profile = json.loads((ROOT / "config/weights.json").read_text())[engine][weights]
+    model_id = profile.get("pi_model", pi_model)
     base_id = model_id.removesuffix("-vision") if engine == "gufo" else model_id
     catalog = load(ROOT / "config/pi/models.json")["providers"][engine]
     defaults = load(ROOT / "config/pi/settings.json")
+    by_id = {item["id"]: item for item in catalog["models"]}
     ids = [base_id]
     if engine == "crucible":
-        ids.append(f"{base_id}-ablit")
-    by_id = {item["id"]: item for item in catalog["models"]}
+        # All Nano variants share one checkpoint and the base model's Pi budgets.
+        base_id = profile["served_model"]
+        ids = [model_id, *(name for name in by_id if name != model_id)]
     for name in ids:
         if name not in by_id:
             print(f"Pi: config/pi has no {engine}/{name} entry; no Pi model was registered.")

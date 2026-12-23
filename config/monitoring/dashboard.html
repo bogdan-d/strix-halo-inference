@@ -31,69 +31,103 @@
 <dialog id="nano-settings" aria-labelledby="nano-title" aria-describedby="nano-help">
   <form id="nano-form">
     <h2 id="nano-title">Mistral 5 Nano</h2>
-    <p id="nano-help">Both Nano models use these settings on the next start.</p>
-    <fieldset aria-describedby="reasoning-hint">
-      <legend>Pi reasoning</legend>
-      <div class="nano-options">
-        <label><input type="radio" name="reasoning" value="off">Off</label>
-        <label><input type="radio" name="reasoning" value="low" checked>Low</label>
-        <label><input type="radio" name="reasoning" value="high">High</label>
-        <label><input type="radio" name="reasoning" value="max">Max</label>
+    <p id="nano-help">Changes apply the next time you start Crucible.</p>
+    <div class="nano-columns">
+      <div>
+        <label class="nano-field">Pi starting model
+          <select name="pi_model" id="nano-model" aria-describedby="model-hint">
+            <option value="mistral-5-nano">Stock</option>
+            <option value="mistral-5-nano-prime">Prime</option>
+            <option value="mistral-5-nano-ablit">Abliterated</option>
+            <option value="mistral-5-nano-prime-ablit">Prime + Abliterated</option>
+          </select>
+        </label>
+        <small id="model-hint">Prime uses 14 experts during reasoning instead of 10. Switch with <code>/model</code> in Pi.</small>
+        <fieldset aria-describedby="reasoning-hint">
+          <legend>Pi reasoning</legend>
+          <div class="nano-options">
+            <label><input type="radio" name="reasoning" value="off">Off</label>
+            <label><input type="radio" name="reasoning" value="low" checked>Low</label>
+            <label><input type="radio" name="reasoning" value="high">High</label>
+            <label><input type="radio" name="reasoning" value="max">Max</label>
+          </div>
+          <small id="reasoning-hint">Switch with <code>/thinking</code> in Pi. Off still allows reasoning.</small>
+        </fieldset>
+        <fieldset aria-describedby="room-hint">
+          <legend>Answer room</legend>
+          <div class="nano-options">
+            <label><input type="radio" name="room" value="0" checked>Off</label>
+            <label><input type="radio" name="room" value="auto">Auto</label>
+            <label><input type="radio" name="room" id="nano-custom" value="custom">Custom</label>
+          </div>
+          <label id="nano-tokens" hidden>Reserved tokens
+            <input id="nano-count" name="tokens" type="number" min="1" max="262144" value="1024" required disabled>
+          </label>
+          <small id="room-hint">Reserve tokens for the final answer. Auto reserves 15% or at least 1,024 tokens, which can cut reasoning short on small requests.</small>
+        </fieldset>
+        <label class="nano-switch">
+          <span>Retry malformed tool calls<small>Give Nano one more try with a constrained format.</small></span>
+          <input id="nano-retry" type="checkbox" role="switch" name="tool_retry">
+        </label>
       </div>
-      <small id="reasoning-hint">Switch with <code>/thinking</code> in Pi. Off still allows reasoning.</small>
-    </fieldset>
-    <fieldset aria-describedby="precision-hint">
-      <legend>Precision</legend>
-      <div class="nano-options">
-        <label><input type="radio" name="precision" value="packed" checked>Packed</label>
-        <label><input type="radio" name="precision" id="nano-exl3" value="exl3">EXL3</label>
-        <label><input type="radio" name="precision" id="nano-exact" value="exact">Exact</label>
+      <div>
+        <fieldset aria-describedby="precision-hint">
+          <legend>Precision</legend>
+          <div class="nano-options">
+            <label><input type="radio" name="precision" value="packed" checked>Packed</label>
+            <label><input type="radio" name="precision" id="nano-exl3" value="exl3">EXL3</label>
+            <label><input type="radio" name="precision" id="nano-exact" value="exact">Exact</label>
+          </div>
+          <small id="precision-hint">Packed is the default. EXL3 uses calibrated weights. Exact is slower.</small>
+          <small id="exl3-install" hidden>Install EXL3 with <code>bin/models.sh download crucible --exl3</code></small>
+        </fieldset>
+        <div class="nano-limits">
+          <label>Context
+            <select id="nano-context" name="context">
+              <option value="32768">32K</option>
+              <option value="65536">64K</option>
+              <option value="131072">128K</option>
+              <option value="262144" selected>256K</option>
+              <option value="524288">512K</option>
+              <option value="786432">768K</option>
+              <option value="1048576">1M</option>
+            </select>
+          </label>
+          <label>RAM cache
+            <select id="nano-ram" name="cache_mib">
+              <option value="0">Off</option>
+              <option value="1024">1 GiB</option>
+              <option value="2048" selected>2 GiB</option>
+              <option value="4096">4 GiB</option>
+              <option value="8192">8 GiB</option>
+            </select>
+          </label>
+          <label>SSD cache
+            <select id="nano-ssd" name="ssd_gib" aria-describedby="ssd-hint">
+              <option value="0" selected>Off</option>
+              <option value="4">4 GiB</option>
+              <option value="8">8 GiB</option>
+              <option value="16">16 GiB</option>
+              <option value="32">32 GiB</option>
+              <option value="64">64 GiB</option>
+            </select>
+          </label>
+          <small id="ssd-hint">SSD cache keeps conversation state across restarts.</small>
+        </div>
+        <label class="nano-switch">
+          <span>Reply reuse<small id="reuse-hint">Reuse the previous reply when the conversation matches.</small></span>
+          <input id="nano-reuse" type="checkbox" role="switch" name="reuse_reply">
+        </label>
+        <label class="nano-switch">
+          <span>Embedded MTP<small>Draft tokens with Nano’s prediction head.</small></span>
+          <input id="nano-mtp" type="checkbox" role="switch" name="mtp" checked>
+        </label>
+        <label class="nano-switch">
+          <span>Prompt lookup<small id="lookup-hint">Reuse up to 7 matching prompt tokens.</small></span>
+          <input id="nano-lookup" type="checkbox" role="switch" name="lookup">
+        </label>
       </div>
-      <small id="precision-hint">Packed is the default. EXL3 uses calibrated weights. Exact is slower.</small>
-      <small id="exl3-install" hidden>Install EXL3 with <code>bin/models.sh download crucible --exl3</code></small>
-    </fieldset>
-    <div class="nano-limits">
-      <label>Context
-        <select name="context">
-          <option value="32768">32K</option>
-          <option value="65536">64K</option>
-          <option value="131072">128K</option>
-          <option value="262144" selected>256K</option>
-        </select>
-      </label>
-      <label>RAM cache
-        <select id="nano-ram" name="cache_mib">
-          <option value="0">Off</option>
-          <option value="1024">1 GiB</option>
-          <option value="2048" selected>2 GiB</option>
-          <option value="4096">4 GiB</option>
-          <option value="8192">8 GiB</option>
-        </select>
-      </label>
-      <label>SSD cache
-        <select id="nano-ssd" name="ssd_gib" aria-describedby="ssd-hint">
-          <option value="0" selected>Off</option>
-          <option value="4">4 GiB</option>
-          <option value="8">8 GiB</option>
-          <option value="16">16 GiB</option>
-          <option value="32">32 GiB</option>
-          <option value="64">64 GiB</option>
-        </select>
-      </label>
-      <small id="ssd-hint">SSD cache keeps conversation state across restarts.</small>
     </div>
-    <label class="nano-switch">
-      <span>Reply reuse<small id="reuse-hint">Continue from the previous reply without reprocessing it.</small></span>
-      <input id="nano-reuse" type="checkbox" role="switch" name="reuse_reply">
-    </label>
-    <label class="nano-switch">
-      <span>Embedded MTP<small>Draft tokens with Nano’s prediction head.</small></span>
-      <input id="nano-mtp" type="checkbox" role="switch" name="mtp" checked>
-    </label>
-    <label class="nano-switch">
-      <span>Prompt lookup<small id="lookup-hint">Reuse up to 7 matching prompt tokens.</small></span>
-      <input id="nano-lookup" type="checkbox" role="switch" name="lookup">
-    </label>
     <footer>
       <button type="button" id="nano-defaults">Use defaults</button>
       <button type="button" id="nano-cancel">Cancel</button>
@@ -386,18 +420,53 @@ replaced by the panel's window, else by a window derived from the scrape interva
     {
       "name": "Crucible",
       "job": "crucible",
-      "note": "Health probe only. CPU, GPU and memory above cover the whole host. Crucible exposes no native Prometheus token or cache counters.",
-      "gates": {"live": "and on(job, instance) (up{job='crucible'} == 1)"},
+      "note": "Load and KV pages update live. Token counts and timings update when an engine job finishes. One reply can span several jobs. Totals reset on restart.",
+      "gates": {
+        "probe": "and on(job, instance) (up{job='crucible-ready'} == 1)",
+        "live": "and on() (up{job='crucible'} == 1) and on() (up{job='crucible-ready'} == 1) and on() (probe_success{job='crucible-ready'} == 1)"
+      },
       "status": [
-        {"title": "Model readiness", "unit": "flag", "note": "HTTP 200 and status ok from /health.",
-         "series": [{"label": "", "expr": "probe_success{job='crucible'}"}]}
+        {"title": "Metrics scrape", "unit": "flag", "gate": "none",
+         "series": [{"label": "", "expr": "up{job='crucible'}"}]},
+        {"title": "Model readiness", "unit": "flag", "gate": "probe", "note": "HTTP 200 and status ok from /health.",
+         "series": [{"label": "", "expr": "probe_success{job='crucible-ready'}"}]}
       ],
       "tiles": [
-        {"title": "Health probe time", "unit": "seconds", "note": "Elapsed time for /health. Excludes generation.",
-         "series": [{"label": "", "expr": "probe_duration_seconds{job='crucible'}"}]}
+        {"title": "Requests", "unit": "count",
+         "series": [{"label": "Active", "expr": "crucible_active_requests{job='crucible'}", "of": "crucible_sessions{job='crucible'}"},
+                    {"label": "Queued", "expr": "crucible_queued_requests{job='crucible'}"}]},
+        {"title": "Decode speed", "sub": "1 min", "unit": "tokens/s", "window": "1m", "note": "Generated tokens per second of decode time for completed jobs. Blank when no decode time was recorded.",
+         "series": [{"label": "", "expr": "rate(crucible_completion_tokens_total{job='crucible'}[$__rate_interval]) / (rate(crucible_decode_seconds_total{job='crucible'}[$__rate_interval]) > 0)"}]},
+        {"title": "Completed jobs", "unit": "count",
+         "series": [{"label": "", "expr": "crucible_requests_total{job='crucible'}"}]},
+        {"title": "Token totals", "unit": "count", "note": "Prompt totals include cached input. Generated tokens include reasoning.",
+         "series": [{"label": "Prompt", "expr": "crucible_prompt_tokens_total{job='crucible'}"},
+                    {"label": "Generated", "expr": "crucible_completion_tokens_total{job='crucible'}"}]},
+        {"title": "KV pages", "unit": "count", "note": "Allocated pool capacity can grow and shrink. Cold pages hold reusable prefixes.",
+         "series": [{"label": "Allocated", "expr": "crucible_kv_pool_pages{job='crucible'}"},
+                    {"label": "Cold", "expr": "sum(crucible_kv_segment_pages{job='crucible',state='cold'})"}]}
       ],
-      "charts": [],
-      "extras": []
+      "charts": [
+        {"title": "Request load", "unit": "count",
+         "series": [{"label": "Active", "expr": "crucible_active_requests{job='crucible'}"},
+                    {"label": "Queued", "expr": "crucible_queued_requests{job='crucible'}"}]},
+        {"title": "KV pages by state", "unit": "count",
+         "series": [{"label": "{{state}}", "expr": "sum by (state) (crucible_kv_segment_pages{job='crucible'})"}]},
+        {"title": "Speculative acceptance", "unit": "ratio", "window": "1m", "note": "Share of proposals accepted over the last minute. Gaps mean no proposals.",
+         "series": [{"label": "Draft", "expr": "rate(crucible_draft_accepted_total{job='crucible'}[$__rate_interval]) / (rate(crucible_draft_proposed_total{job='crucible'}[$__rate_interval]) > 0)"},
+                    {"label": "Lookup", "expr": "rate(crucible_lookup_accepted_total{job='crucible'}[$__rate_interval]) / (rate(crucible_lookup_proposed_total{job='crucible'}[$__rate_interval]) > 0)"}]}
+      ],
+      "extras": [
+        {"title": "Engine time", "unit": "seconds",
+         "series": [{"label": "Prefill", "expr": "crucible_prefill_seconds_total{job='crucible'}"},
+                    {"label": "Decode", "expr": "crucible_decode_seconds_total{job='crucible'}"}]},
+        {"title": "Context per slot", "unit": "count", "note": "Configured token limit for a single session.",
+         "series": [{"label": "", "expr": "crucible_context_tokens{job='crucible'}"}]},
+        {"title": "Tokens per KV page", "unit": "count",
+         "series": [{"label": "", "expr": "crucible_kv_page_tokens{job='crucible'}"}]},
+        {"title": "Health probe time", "unit": "seconds", "gate": "probe", "note": "Elapsed time for /health. Excludes generation.",
+         "series": [{"label": "", "expr": "probe_duration_seconds{job='crucible-ready'}"}]}
+      ]
     }
   ]
 }

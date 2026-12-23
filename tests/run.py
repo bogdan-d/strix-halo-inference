@@ -69,6 +69,9 @@ if sys.argv[-1].endswith(("/health", "/ready")):
     sys.exit(22 if os.environ.get("UNREADY") else 0)
 elif sys.argv[-1].endswith("/v1/models"):
     print('{"data":[{"id":"qwen3.8-flash-next"}]}')
+elif sys.argv[-1] == "http://127.0.0.1:8790/v1/crucible/kv-pool/release":
+    assert sys.argv[sys.argv.index("--data")+1] == "{}" and "Content-Type: application/json" in sys.argv
+    print(json.dumps({"supported": not os.environ.get("NO_POOL"), "released_bytes": 1048576, "evicted_pages": 2}))
 else:
     with open(os.environ["REQUEST_RECORD"], "w") as output:
         output.write(sys.argv[sys.argv.index("--data") + 1])
@@ -102,7 +105,8 @@ else:
                               capture_output=True, text=True, timeout=10)
 
     for args in ((), ("halogen",), ("start", "halogen"), ("gufo", "unknown"),
-                 ("unknown", "start"), ("halogen", "stop", "extra")):
+                 ("unknown", "start"), ("halogen", "stop", "extra"), ("gufo", "release-kv"),
+                 ("crucible", "release-kv", "--wait")):
         result = run(*args)
         assert result.returncode == 2, (args, result)
         assert not calls.exists(), f"Invalid arguments invoked Podman: {args}"
@@ -481,7 +485,8 @@ else:
                              "--stop-timeout": "130", "--ipc": "private", "--ctx": "262144", "--fit": "off",
                              "--model-id": "mistral-5-nano", "--streams": "1", "--conversation-cache-mib": "2048",
                              "--ablate": "/models/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors",
-                             "--ablate-mode": "request", "--lookup": "0", "--memory-reserve-gib": "12"}.items():
+                             "--ablate-mode": "request", "--lookup": "0", "--memory-reserve-gib": "12",
+                             "--thinking-answer-room": "0"}.items():
         assert launch[launch.index(option) + 1] == expected, launch
     assert set(launch[i+1] for i, flag in enumerate(launch) if flag == "--env") == {
         "CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]", "CRUCIBLE_NO_UPDATE_CHECK=1", "CRUCIBLE_NEMO_REUSE_REPLY=0"}
@@ -489,14 +494,16 @@ else:
             "io.strix-halo-inference.vision=on", "io.strix-halo-inference.pi-model=mistral-5-nano",
             "/models/mistralai/NemoChonk-Nano-95B-A7B-Preview", f"{temp}/models:/models:ro",
             f"{temp}/cache/crucible/mistral-5-nano:/cache:rw"} <= set(launch)
-    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--state-disk-gib", "--state-disk-max-temp-c", "--no-vision"} & set(launch)
+    assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--state-disk-gib",
+                "--state-disk-max-temp-c", "--no-vision", "--tool-call-retry", "--trunk"} & set(launch)
     states = temp / "cache/crucible/mistral-5-nano/states"
     assert not states.exists()
     assert "never-forward" not in str(launch)
     for agent in agents:
         models, settings = pi(agent)
         entries = models["providers"]["crucible"]["models"]
-        assert [m["id"] for m in entries] == ["mistral-5-nano", "mistral-5-nano-ablit"]
+        assert [m["id"] for m in entries] == ["mistral-5-nano", "mistral-5-nano-ablit",
+                                               "mistral-5-nano-prime", "mistral-5-nano-prime-ablit"]
         assert (settings["defaultProvider"], settings["defaultModel"]) == ("crucible", "mistral-5-nano")
         for entry in entries:
             assert (entry["input"], entry["contextWindow"], entry["maxTokens"]) == (["text", "image"], 262144, 32768)
@@ -505,11 +512,17 @@ else:
             assert settings["modelThinkingLevels"]["crucible/" + entry["id"]] == "low"
             assert settings["compaction"]["modelOverrides"]["crucible/" + entry["id"]] == {
                 "reserveTokens": 32768, "keepRecentTokens": 32768}
+    assert run("crucible", "release-kv").returncode == 1
+    assert run("crucible", "release-kv", ACTIVE="strix-halo-crucible", NO_POOL="1").returncode == 1
+    release = run("crucible", "release-kv", ACTIVE="strix-halo-crucible")
+    assert release.returncode == 0 and "1.0 MiB" in release.stdout and "2 cached pages" in release.stdout
     assert run("crucible", "stop").returncode == 0
     assert ["stop", "--time", "130", "strix-halo-crucible"] in recorded()
     assert selection.read_text() == picked and all("crucible" not in pi(agent)[0]["providers"] for agent in agents)
     calls.unlink()
-    for invalid in ({"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
+    for invalid in ({"CONTEXT": "1048577"}, {"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
+                    {"CRUCIBLE_PI_MODEL": "mistral-5-nano-ablit-prime"}, {"CRUCIBLE_TOOL_CALL_RETRY": "yes"},
+                    {"CRUCIBLE_THINKING_ANSWER_ROOM": "262145"}, {"CRUCIBLE_THINKING_ANSWER_ROOM": "1.2"},
                     {"CRUCIBLE_PRECISION": "other"}, {"CRUCIBLE_NEMO_REUSE_REPLY": "2"},
                     {"CRUCIBLE_PRECISION": "exl3", "CRUCIBLE_EXACT": "1"},
                     {"CRUCIBLE_PRECISION": "exact", "CRUCIBLE_NEMO_REUSE_REPLY": "1"},
@@ -531,11 +544,23 @@ else:
             "reserveTokens": 8192, "keepRecentTokens": 8192}
     assert run("crucible", "stop").returncode == 0
     calls.unlink()
-    assert run("crucible", "start", CRUCIBLE_LOOKUP="7", CRUCIBLE_SSD_GIB="16", CRUCIBLE_PRECISION="exl3",
+    assert run("crucible", "start", CONTEXT="1048576", CRUCIBLE_LOOKUP="7", CRUCIBLE_SSD_GIB="16", CRUCIBLE_PRECISION="exl3",
+               CRUCIBLE_PI_MODEL="mistral-5-nano-prime-ablit", CRUCIBLE_THINKING_ANSWER_ROOM="auto", CRUCIBLE_TOOL_CALL_RETRY="1",
                CRUCIBLE_NEMO_REUSE_REPLY="1", CRUCIBLE_NEMO_TRUNK="/untrusted").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert (temp / "models-calls").read_text().splitlines()[-1] == "check crucible mistral-5-nano --exl3"
-    assert "CRUCIBLE_NEMO_TRUNK=/models/jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54" in launch
+    assert launch[launch.index("--trunk") + 1] == "/models/jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54"
+    assert "/untrusted" not in str(launch)
+    assert launch[launch.index("--thinking-answer-room") + 1] == "auto" and "--tool-call-retry" in launch
+    assert launch[launch.index("--model-id") + 1] == "mistral-5-nano"
+    assert launch[launch.index("--ctx") + 1] == "1048576"
+    for agent in agents:
+        models, settings = pi(agent)
+        assert settings["defaultModel"] == "mistral-5-nano-prime-ablit"
+        assert all((m["contextWindow"], m["maxTokens"]) == (1048576, 32768) for m in models["providers"]["crucible"]["models"])
+        assert {entry["id"] for entry in models["providers"]["crucible"]["models"]} == {entry["id"] for entry in entries}
+        assert settings["modelThinkingLevels"]["crucible/mistral-5-nano-prime-ablit"] == "low"
+    assert json.loads(selection.read_text())["model"] == "mistral-5-nano-prime-ablit"
     assert "CRUCIBLE_NEMO_REUSE_REPLY=1" in launch and "CRUCIBLE_EXACT=1" not in launch
     assert launch[launch.index("--lookup") + 1] == "7" and "--mtp-window" not in launch
     assert "--no-state-dir" not in launch and launch[launch.index("--state-dir") + 1] == "/cache/states"

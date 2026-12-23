@@ -6,8 +6,8 @@
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
-/** @typedef {{context: number, cache_mib: number, ssd_gib: number, reasoning: string, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
-/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
+/** @typedef {{context: number, cache_mib: number, ssd_gib: number, pi_model: string, reasoning: string, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
+/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
 /** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}[]>}} State */
 
 // True when bin/dashboard.py serves this page. It also runs the commands behind the buttons; opened as a file, the page only reads.
@@ -262,10 +262,8 @@ async function refresh() {
   const context = {start: end - span, end, step, instantWindow: `${4 * SCRAPE}s`, rangeWindow: `${Math.max(4 * SCRAPE, step + SCRAPE)}s`};
   // The NPU section follows the engines; its scrape is up only while Halogen serves NPU models.
   const sections = [...config.engines, config.npu];
-  // For a blackbox job, up only says the exporter answered.
-  const jobs = sections.map(section => section.job).filter(job => job !== "crucible");
-  const up = await query("query", {query: `(up{job=~"${jobs.join("|")}"} == 1)
-    or ((probe_success{job="crucible"} == 1) and on(job, instance) (up{job="crucible"} == 1))`});
+  const jobs = sections.map(section => section.job);
+  const up = await query("query", {query: `up{job=~"${jobs.join("|")}"} == 1`});
   const active = new Set(up.map(sample => sample.metric.job));
   for (const engine of sections) {
     const mounted = engines.get(engine.job);
@@ -393,6 +391,12 @@ function render() {
   byId("nano-summary").hidden = !!state?.engines.crucible.weights;
   const settings = /** @type {HTMLButtonElement} */ (byId("nano-open"));
   settings.disabled = !state || !!running;
+  const phase = state?.engines.crucible.state;
+  const release = /** @type {HTMLButtonElement} */ (byId("release-kv"));
+  release.hidden = phase !== "ready" && phase !== "releasing";
+  release.disabled = phase !== "ready";
+  release.textContent = phase === "releasing" ? "Releasing…" : "Release idle KV";
+  if (release.hidden) byId("kv-result").textContent = "";
   const npu = /** @type {HTMLButtonElement} */ (byId("npu"));
   npu.disabled = !state || !!running || !state.weights.halogen.some(entry => entry.id === selectedWeights("halogen") && entry.available);
   npu.title = state ? `Start Halogen with NPU models ${state.npu_models}` : "";
@@ -407,7 +411,7 @@ function render() {
   }
   const stop = /** @type {HTMLButtonElement} */ (byId("stop"));
   stop.hidden = !running || running[1].state === "clearing";
-  stop.disabled = running?.[1].state === "stopping";
+  stop.disabled = running?.[1].state === "stopping" || phase === "releasing";
   stop.textContent = running ? `Stop ${SOURCES.find(source => source.id === running[0])?.name ?? "engine"}` : "Stop engine";
   for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("tabs").childNodes)) {
     el.className = el.dataset.id === tab ? "on" : "";
@@ -451,12 +455,13 @@ async function watch() {
 }
 
 /**
- * Run one of the helper's fixed start or stop commands. Resolves once it has finished.
+ * Run one of the helper's fixed commands. Resolves once it has finished.
  * @param {string} path
  * @param {CrucibleSettings} [crucible]
  */
 async function act(path, crucible) {
   failure = "";
+  byId("kv-result").textContent = "";
   byId("notice").title = "";
   for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("helper").querySelectorAll("button"))) el.disabled = true;
   try {
@@ -467,6 +472,8 @@ async function act(path, crucible) {
     if (!response.ok) {
       failure = output.split("\n").at(-1) || `Request failed: ${response.status}`;
       byId("notice").title = output;
+    } else if (path === "/engine/crucible/release-kv") {
+      byId("kv-result").textContent = output;
     }
     return response.ok;
   } catch (error) {
@@ -524,6 +531,11 @@ function selectedWeights(engine) {
 function nanoSettings(actions) {
   const dialog = /** @type {HTMLDialogElement} */ (byId("nano-settings"));
   const form = /** @type {HTMLFormElement} */ (byId("nano-form"));
+  const model = /** @type {HTMLSelectElement} */ (byId("nano-model"));
+  const custom = /** @type {HTMLInputElement} */ (byId("nano-custom"));
+  const count = /** @type {HTMLInputElement} */ (byId("nano-count"));
+  const retry = /** @type {HTMLInputElement} */ (byId("nano-retry"));
+  const context = /** @type {HTMLSelectElement} */ (byId("nano-context"));
   const ram = /** @type {HTMLSelectElement} */ (byId("nano-ram"));
   const ssd = /** @type {HTMLSelectElement} */ (byId("nano-ssd"));
   const exact = /** @type {HTMLInputElement} */ (byId("nano-exact"));
@@ -539,9 +551,10 @@ function nanoSettings(actions) {
   const reuseHint = byId("reuse-hint").textContent;
 
   function sync() {
+    count.disabled = byId("nano-tokens").hidden = !custom.checked;
     reuse.disabled = exact.checked;
     if (reuse.disabled) reuse.checked = false;
-    byId("reuse-hint").textContent = reuse.disabled ? "Exact always reuses reply state." : reuseHint;
+    byId("reuse-hint").textContent = reuse.disabled ? "Exact manages reply state automatically." : reuseHint;
     ssd.disabled = ram.value === "0";
     if (ssd.disabled) ssd.value = "0";
     byId("ssd-hint").textContent = ssd.disabled ? "Enable RAM cache to use SSD cache." : ssdHint;
@@ -556,8 +569,10 @@ function nanoSettings(actions) {
       const values = new URLSearchParams(saved);
       for (const input of form.querySelectorAll("input")) {
         if (input.type === "checkbox") input.checked = values.has(input.name);
-        else if (values.get(input.name) === input.value) input.checked = true;
+        else if (input.type === "radio" && values.get(input.name) === input.value) input.checked = true;
       }
+      count.value = values.get("tokens") ?? count.defaultValue;
+      if (!Number.isInteger(count.valueAsNumber) || count.valueAsNumber < 1 || count.valueAsNumber > 262144) count.value = count.defaultValue;
       for (const select of form.querySelectorAll("select")) {
         const value = values.get(select.name);
         if (value && [...select.options].some(option => option.value === value)) select.value = value;
@@ -569,14 +584,19 @@ function nanoSettings(actions) {
     const data = new FormData(form);
     /** @type {CrucibleSettings} */
     const settings = {
+      pi_model: model.value, tool_retry: retry.checked,
+      answer_room: custom.checked ? String(count.valueAsNumber) : String(data.get("room")),
       reasoning: String(data.get("reasoning")), precision: exact.checked ? "exact" : exl3.checked ? "exl3" : "packed",
       reuse_reply: reuse.checked,
-      context: Number(data.get("context")), cache_mib: Number(ram.value), ssd_gib: Number(ssd.value),
+      context: Number(context.value), cache_mib: Number(ram.value), ssd_gib: Number(ssd.value),
       mtp: mtp.checked, lookup: lookup.checked,
     };
     const label = {packed: "Packed", exl3: "EXL3", exact: "Exact"}[settings.precision];
     summary.dataset.precision = settings.precision;
-    summary.textContent = `${label} · ${settings.context / 1024}K · Pi ${settings.reasoning}`
+    summary.textContent = `${label} · ${context.selectedOptions[0].text} · Pi ${settings.reasoning}`
+      + (model.selectedIndex ? ` · ${model.selectedOptions[0].text}` : "")
+      + (settings.answer_room !== "0" ? ` · Answer room ${settings.answer_room}` : "")
+      + (settings.tool_retry ? " · Tool retry on" : "")
       + (settings.reuse_reply ? " · Reply reuse on" : "")
       + (settings.ssd_gib ? ` · SSD ${settings.ssd_gib} GiB` : " · SSD off");
     return settings;
@@ -586,15 +606,21 @@ function nanoSettings(actions) {
   const open = button("nano", "Nano settings", () => {
     restore();
     dialog.showModal();
-    const selected = /** @type {HTMLInputElement} */ (form.querySelector('input[name="reasoning"]:checked'));
-    selected.focus();
+    model.focus();
   });
   open.id = "nano-open";
   open.setAttribute("aria-haspopup", "dialog");
   const missing = h("small", "vision-hint", byId("exl3-install").textContent ?? "");
   missing.id = "exl3-missing";
   missing.hidden = true;
-  actions.append(open, summary, missing);
+  const release = button("release-kv", "Release idle KV", () => act("/engine/crucible/release-kv"));
+  release.id = "release-kv";
+  release.title = "Free idle GPU cache memory. Evicted prefixes may need to be processed again. SSD files stay intact.";
+  release.hidden = true;
+  const result = h("small", "");
+  result.id = "kv-result";
+  result.setAttribute("role", "status");
+  actions.append(open, release, summary, missing, result);
   form.addEventListener("change", sync);
   byId("nano-defaults").addEventListener("click", () => { form.reset(); sync(); });
   byId("nano-cancel").addEventListener("click", () => dialog.close());

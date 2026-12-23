@@ -149,6 +149,9 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "CRUCIBLE_SSD_GIB",
         "CRUCIBLE_LOOKUP",
         "CRUCIBLE_REASONING",
+        "CRUCIBLE_PI_MODEL",
+        "CRUCIBLE_THINKING_ANSWER_ROOM",
+        "CRUCIBLE_TOOL_CALL_RETRY",
     ] {
         cmd.env_remove(name);
     }
@@ -208,7 +211,10 @@ pub struct CrucibleSettings {
     context: u32,
     cache_mib: u32,
     ssd_gib: u32,
+    pi_model: String,
     reasoning: String,
+    answer_room: String,
+    tool_retry: bool,
     precision: Precision,
     reuse_reply: bool,
     mtp: bool,
@@ -217,11 +223,25 @@ pub struct CrucibleSettings {
 
 impl CrucibleSettings {
     fn apply(&self, cmd: &mut Command) -> Result<(), String> {
-        if !matches!(self.context, 32768 | 65536 | 131072 | 262144)
-            || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
+        if !matches!(
+            self.context,
+            32768 | 65536 | 131072 | 262144 | 524288 | 786432 | 1048576
+        ) || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
             || (self.ssd_gib != 0 && self.cache_mib == 0)
             || (self.reuse_reply && matches!(self.precision, Precision::Exact))
+            || !matches!(
+                self.pi_model.as_str(),
+                "mistral-5-nano"
+                    | "mistral-5-nano-prime"
+                    | "mistral-5-nano-ablit"
+                    | "mistral-5-nano-prime-ablit"
+            )
+            || (self.answer_room != "auto"
+                && !self
+                    .answer_room
+                    .parse::<u32>()
+                    .is_ok_and(|n| n <= 262144 && n.to_string() == self.answer_room))
             || !matches!(self.reasoning.as_str(), "off" | "low" | "high" | "max")
             || (self.lookup && !self.mtp)
         {
@@ -231,6 +251,12 @@ impl CrucibleSettings {
             .env("CRUCIBLE_CACHE_MIB", self.cache_mib.to_string())
             .env("CRUCIBLE_SSD_GIB", self.ssd_gib.to_string())
             .env("CRUCIBLE_REASONING", &self.reasoning)
+            .env("CRUCIBLE_PI_MODEL", &self.pi_model)
+            .env("CRUCIBLE_THINKING_ANSWER_ROOM", &self.answer_room)
+            .env(
+                "CRUCIBLE_TOOL_CALL_RETRY",
+                if self.tool_retry { "1" } else { "0" },
+            )
             .env(
                 "CRUCIBLE_PRECISION",
                 match self.precision {
@@ -265,6 +291,7 @@ pub enum Action {
     Clear {
         engine: Engine,
     },
+    ReleaseKv,
     Monitoring {
         start: bool,
     },
@@ -306,6 +333,11 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             engine.name(),
             "clearing",
             vec!["bin/cache.sh", engine.name(), "clear"],
+        ),
+        Action::ReleaseKv => (
+            "crucible",
+            "releasing",
+            vec!["bin/run.sh", "crucible", "release-kv"],
         ),
         Action::Monitoring { start } => (
             "monitoring",

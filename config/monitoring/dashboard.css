@@ -27,13 +27,20 @@ h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .engine-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .engine-start { border-color: var(--accent); }
 #nano-summary { align-self: center; color: var(--muted); font-size: 12px; }
-#nano-settings { width: min(460px, 94vw); max-height: 94vh; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; }
+#nano-settings { width: min(796px, 94vw); max-height: 94vh; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; }
 #nano-settings::backdrop { background: rgb(0 3 9 / 65%); }
 #nano-form { padding: clamp(14px, 4vw, 22px); }
 #nano-form h2 { color: var(--text); font-size: 18px; }
 #nano-help, #nano-form small { display: block; margin: 4px 0 0; color: #a7b2c2; font-size: 12px; }
 #nano-form fieldset { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
 #nano-form legend { padding: 0; }
+.nano-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 318px), 1fr)); column-gap: 32px; }
+.nano-field { display: block; margin-top: 18px; }
+#nano-tokens { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#nano-count { width: 110px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
+#nano-form fieldset + .nano-switch { margin-top: 16px; }
+#kv-result { flex-basis: 100%; color: var(--accent); }
+#kv-result:empty { display: none; }
 .nano-options { display: flex; padding: 3px; margin: 6px 0; background: var(--bg); border-radius: 7px; }
 .nano-options label { position: relative; flex: 1; text-align: center; padding: 6px 0; color: #a7b2c2; border-radius: 5px; cursor: pointer; }
 .nano-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -43,7 +50,7 @@ h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .nano-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); column-gap: 12px; margin: 18px 0; }
 .nano-limits small { grid-column: 1 / -1; }
 .nano-limits label:has(:disabled) { color: var(--muted); }
-.nano-limits select { display: block; width: 100%; margin-top: 6px; background: var(--bg); }
+#nano-form select { display: block; width: 100%; margin-top: 6px; background: var(--bg); }
 .nano-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .nano-switch input { appearance: none; flex: none; width: 36px; border-radius: 12px; margin: 0; padding: 3px; background: var(--na); cursor: pointer; }
 .nano-switch input::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }

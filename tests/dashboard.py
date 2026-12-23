@@ -31,7 +31,8 @@ if a[-1] != "--follow":
     assert "GUFO_MODEL" not in os.environ and "WEIGHTS" not in os.environ
 with open(os.environ["CALLS"], "a") as output:
     keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_NEMO_TRUNK",
-            "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP")
+            "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP",
+            "CRUCIBLE_PI_MODEL", "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY")
     settings = [f"{key}={os.environ[key]}" for key in keys if key in os.environ and a[-1] != "--follow"]
     output.write(json.dumps([os.path.basename(sys.argv[0]), *a, *settings]) + "\\n")
 if a[-1] == "--follow":
@@ -60,6 +61,7 @@ else:
     env = dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}", CALLS=str(calls), VIEWER=str(viewer), DASHBOARD_PORT=str(port),
                CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1", CRUCIBLE_SSD_GIB="64",
                CRUCIBLE_NEMO_TRUNK="/untrusted", CRUCIBLE_PRECISION="exact", CRUCIBLE_NEMO_REUSE_REPLY="1",
+               CRUCIBLE_PI_MODEL="wrong", CRUCIBLE_THINKING_ANSWER_ROOM="wrong", CRUCIBLE_TOOL_CALL_RETRY="1",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
     for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE"):
         env.pop(key, None)
@@ -113,6 +115,7 @@ else:
             assert status == 403 and not recorded, (method, path, headers, status, recorded)
         for method, path in (("POST", "/engine/gufo/start/default/maybe"), ("POST", "/engine/gufo/start/unknown"), ("POST", "/engine/gufo/start/../../x"), ("POST", "/engine/halogen/pull"), ("POST", "/engine/other/start"), ("POST", "/engine/halogen/start/x"), ("POST", "/engine/gufo/start-npu"),
                              ("POST", "/cache/other/clear"), ("GET", "/cache/halogen/clear"),
+                             ("POST", "/engine/gufo/release-kv"), ("POST", "/engine/crucible/release-kv?extra=true"),
                              ("POST", "/monitoring/pull"), ("POST", "/logs/halogen"), ("GET", "/logs/grafana"),
                              ("GET", "/engine/halogen/start"), ("GET", "/../bin/run.sh")):
             status, _, recorded = request(method, path, Origin=origin)
@@ -124,6 +127,7 @@ else:
                                ("/engine/gufo/start/27b-heretic/on", ["run.sh", "gufo", "start", "--weights", "27b-heretic", "VISION=on"]),
                                ("/engine/halogen/start-npu/abliterated-r2/on", ["run.sh", "halogen", "start", "--weights", "abliterated-r2", "NPU_MODELS=decider-0.8b", "VISION=on"]),
                                ("/engine/crucible/start", ["run.sh", "crucible", "start", "VISION=on"]),
+                               ("/engine/crucible/release-kv", ["run.sh", "crucible", "release-kv"]),
                                ("/engine/crucible/start/mistral-5-nano/off", ["run.sh", "crucible", "start", "--weights", "mistral-5-nano", "VISION=off"]),
                                ("/cache/gufo/clear", ["cache.sh", "gufo", "clear"]),
                                ("/monitoring/start", ["monitor.sh", "start"]), ("/monitoring/stop", ["monitor.sh", "stop"])):
@@ -131,11 +135,20 @@ else:
             assert (status, body, recorded) == (200, "done\n", [expected]), (path, status, body, recorded)
         path = "/engine/crucible/start/mistral-5-nano/on?"
         query = "context=131072&cache_mib=4096&ssd_gib=16&reasoning=max&precision=exl3&reuse_reply=true&mtp=true&lookup=true"
+        query += "&pi_model=mistral-5-nano-prime&answer_room=auto&tool_retry=true"
         status, _, recorded = request("POST", path + query, Origin=origin)
         assert status == 200 and recorded == [["run.sh", "crucible", "start", "--weights", "mistral-5-nano",
                 "VISION=on", "CONTEXT=131072", "SPECULATIVE=on", "CRUCIBLE_PRECISION=exl3", "CRUCIBLE_NEMO_REUSE_REPLY=1", "CRUCIBLE_REASONING=max",
-                "CRUCIBLE_CACHE_MIB=4096", "CRUCIBLE_SSD_GIB=16", "CRUCIBLE_LOOKUP=7"]], recorded
+                "CRUCIBLE_CACHE_MIB=4096", "CRUCIBLE_SSD_GIB=16", "CRUCIBLE_LOOKUP=7", "CRUCIBLE_PI_MODEL=mistral-5-nano-prime",
+                "CRUCIBLE_THINKING_ANSWER_ROOM=auto", "CRUCIBLE_TOOL_CALL_RETRY=1"]], recorded
+        assert request("POST", path + query.replace("auto", "768"), Origin=origin)[0] == 200
+        for context in ("524288", "786432", "1048576"):
+            status, _, recorded = request("POST", path + query.replace("131072", context), Origin=origin)
+            assert status == 200 and f"CONTEXT={context}" in recorded[0]
         for invalid in (query + "&precision=exact", query.replace("max", "medium"), query.replace("mtp=true", "mtp=false"),
+                        query.replace("131072", "1048577"),
+                        query.replace("auto", "-1"), query.replace("auto", "262145"), query.replace("prime", "bad"),
+                        query.replace("tool_retry=true", "tool_retry=1"), query + "&answer_room=0",
                         query.replace("exl3", "/tmp"), query.replace("exl3", "exact"), query.replace("reuse_reply=true", "reuse_reply=yes"),
                         query.replace("4096", "-1"), query.replace("4096", "0"), query.replace("ssd_gib=16", "ssd_gib=17"),
                         query.replace("context", "PATH")):

@@ -14,11 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 config = ROOT / "config/monitoring"
 jobs = yaml.safe_load((config / "prometheus.yml").read_text())["scrape_configs"]
-job = next(job for job in jobs if job["job_name"] == "crucible")
+native = next(job for job in jobs if job["job_name"] == "crucible")
+assert native["metrics_path"] == "/metrics" and native["static_configs"] == [{"targets": ["127.0.0.1:8790"]}]
+job = next(job for job in jobs if job["job_name"] == "crucible-ready")
 assert job["metrics_path"] == "/probe" and job["params"]["target"] == ["http://127.0.0.1:8790/health"]
 module = yaml.safe_load((config / "blackbox.yml").read_text())["modules"][job["params"]["module"][0]]
 assert module["http"]["fail_if_body_json_not_matches_cel"] == "body.status == 'ok'"
-assert "probe_success{job='crucible'}" in dashboard_panels.expression("crucible", "Model readiness")
+assert "probe_success{job='crucible-ready'}" in dashboard_panels.expression("crucible", "Model readiness")
+speed = dashboard_panels.expression("crucible", "Decode speed")
+assert "crucible_completion_tokens_total" in speed and "crucible_decode_seconds_total" in speed
+assert "probe_success{job='crucible-ready'}" in speed and "up{job='crucible'}" in speed
 
 with tempfile.TemporaryDirectory(prefix="strix-monitor-") as directory:
     temp = Path(directory)

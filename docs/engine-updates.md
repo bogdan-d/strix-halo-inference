@@ -1,5 +1,18 @@
 # Engine updates
 
+## December 23 Crucible 0.55.0
+
+Updated only the [Crucible pin](../config/pins.env) from 0.51.5 to [0.55.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.55.0). The Linux amd64 image revision matches tagged commit `b992bf76e81b4c7019b8be38f772b66fa5419176`. The [Nano controls](crucible.md#launch-choices) add the Pi starting model, answer room and one retry for malformed tool calls. The default stays stock Nano with Packed precision, low effort, embedded MTP, 2 GiB RAM-only snapshots and reply reuse explicitly off. Answer room and retry start off. EXL3 now uses `--trunk`.
+
+Four launches passed readiness and generation with one 262,144-token stream, vision and MTP. Packed and EXL3 served all four IDs, passed conversation, forced and automatic tool calls, cancellation and another generation. Prime applied both reasoning overrides. Stock and Prime read a synthetic image code correctly on Packed. Both local Pi installations listed all four models and their configuration files matched the original hashes after stop. Pi also answered on Prime and Prime + Abliterated. We did not retest Exact, a full 256K prompt or SSD recovery after restart.
+
+- **Answer room** closed reasoning after one token with Auto and a 1,024-token limit on EXL3. In the desktop app on Packed, Prime at Max with a 96-token reserve and 128-token limit stopped thinking after 32 tokens and answered an arithmetic question incorrectly. At a 1,024-token limit it reasoned for 214 tokens and answered correctly. These examples illustrate the budget trade-off without establishing an accuracy difference.
+- **Tool retry** recovered a malformed parallel call when the request permitted only one. Crucible discarded 21 tokens and returned one valid call. No tool ran.
+- **Release idle KV** returned 402.25 MiB and evicted 89 cached pages after a 136,020-token prompt. The pool shrank from three segments to two. A second release returned zero, and generation still worked. The native app also reported zero at the minimum. All 21 [dashboard queries](monitoring.md) ran against the live Prometheus stack. The native scrape and independent health probe went down after stop.
+- **SSD protection** remained at 73°C with a 300 GiB daily write limit on an isolated 16 GiB EXL3 cache. The test did not trigger throttling. The Samsung 990 PRO peaked at 53.85°C composite and 72.85°C on sensor 2.
+
+The diagnostic reported 105.47 GiB of GTT against a 130 GB target. The non-crun notice appeared on diagnosis and four launches. Each launch logged one ignored `CRUCIBLE_CONTAINER_OPEN_BIND`, one lenient-field notice and one unauthenticated listener warning. Podman published only `127.0.0.1:8790` and a request with an invalid Host returned HTTP 403. Six watchdog notices reported 1.6–2.1 s gaps during the long prefill, which completed. Host swap rose to about 1.2 GiB across the session. After stop, no KFD client remained and GTT returned to about 1.3 GiB. Host settings stayed unchanged.
+
 ## December 21 Crucible 0.51.5
 
 Updated only [Crucible](../config/pins.env) to [0.51.5](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.51.5). The Linux amd64 image revision matches tagged commit `92dc84480c85a4d8e6ef735e04a560c197cb1773`. The release improves long-context and uneven-length prompt processing, adjusts scheduling and adds a runtime switch for direct reply reuse. We downloaded and hash-verified the newly published [full-k54 EXL3 pack](crucible.md#exl3-availability) separately. It matches the existing Nano checkpoint. Packed, 2 GiB of RAM cache, SSD off and reply reuse off remain the defaults.

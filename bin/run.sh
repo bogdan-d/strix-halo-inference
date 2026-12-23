@@ -7,6 +7,7 @@ source "$ROOT/config/pins.env"
 usage() {
   echo 'Usage: bin/run.sh halogen|gufo|crucible pull|diagnose|start|stop|logs|status|smoke|weights' >&2
   echo '       bin/run.sh halogen|gufo|crucible logs --follow' >&2
+  echo '       bin/run.sh crucible release-kv' >&2
   echo '       bin/run.sh halogen|gufo|crucible start [--weights PROFILE] [--wait] (START_TIMEOUT=300 seconds)' >&2
   exit 2
 }
@@ -36,7 +37,11 @@ while (( $# )); do
   esac
   shift
 done
-case "$ACTION" in pull|diagnose|start|stop|logs|status|smoke|weights) ;; *) usage ;; esac
+case "$ACTION" in
+  pull|diagnose|start|stop|logs|status|smoke|weights) ;;
+  release-kv) [[ "$ENGINE" == crucible ]] || usage ;;
+  *) usage ;;
+esac
 case "$ENGINE" in
   halogen) IMAGE="$HALOGEN_IMAGE"; PORT=8731; HEALTH=/health ;;
   gufo) IMAGE="$GUFO_IMAGE"; PORT=8080; HEALTH=/ready ;;
@@ -73,6 +78,19 @@ case "$ACTION" in
     podman container exists "$NAME" || { echo "No container logs available for $NAME. It may be stopped and auto-removed." >&2; exit 1; }
     exec podman logs --tail 100 "${FOLLOW[@]}" "$NAME" ;;
   status) exec python "$ROOT/bin/status.py" "$ENGINE" "$NAME" "$BASE$HEALTH" ;;
+  release-kv)
+    [[ "$(timeout 5 podman ps --filter label=io.strix-halo-inference.managed=true --format '{{.Names}}')" == "$NAME" ]] || {
+      echo 'Start Crucible before releasing idle KV memory.' >&2; exit 1
+    }
+    RESPONSE="$(curl -q --noproxy '*' --fail --silent --show-error --max-time 40 \
+      -H 'Content-Type: application/json' --data '{}' "$BASE/v1/crucible/kv-pool/release")"
+    python -c 'import json, sys
+result = json.load(sys.stdin)
+if result.get("supported") is not True:
+    sys.exit("This Crucible server cannot release idle KV memory.")
+size, pages = result["released_bytes"] / 2**20, result["evicted_pages"]
+print(f"Released {size:,.1f} MiB of KV memory. Evicted {pages:,} cached pages.")' <<<"$RESPONSE"
+    exit ;;
   smoke)
     curl --fail --silent --show-error --max-time 10 "$BASE$HEALTH" >/dev/null
     MODEL="$(curl --fail --silent --show-error --max-time 10 "$BASE/v1/models" | python -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])')"
@@ -124,6 +142,16 @@ if [[ "$ENGINE" == crucible ]]; then
   CRUCIBLE_CACHE_MIB="${CRUCIBLE_CACHE_MIB:-2048}"
   CRUCIBLE_SSD_GIB="${CRUCIBLE_SSD_GIB:-0}"
   CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
+  CRUCIBLE_THINKING_ANSWER_ROOM="${CRUCIBLE_THINKING_ANSWER_ROOM:-0}"
+  CRUCIBLE_TOOL_CALL_RETRY="${CRUCIBLE_TOOL_CALL_RETRY:-0}"
+  [[ "$CRUCIBLE_THINKING_ANSWER_ROOM" == auto || ( "$CRUCIBLE_THINKING_ANSWER_ROOM" =~ ^(0|[1-9][0-9]{0,5})$ && "$CRUCIBLE_THINKING_ANSWER_ROOM" -le 262144 ) ]] || {
+    echo 'CRUCIBLE_THINKING_ANSWER_ROOM must be auto or 0..262144 tokens.' >&2; exit 2
+  }
+  case "$CRUCIBLE_TOOL_CALL_RETRY" in
+    0) TOOL_RETRY=off ;;
+    1) TOOL_RETRY=on ;;
+    *) echo 'CRUCIBLE_TOOL_CALL_RETRY must be 0 or 1.' >&2; exit 2 ;;
+  esac
   # Keep the original CLI switch for exact runs.
   case "${CRUCIBLE_EXACT:-0}" in
     0) ;;
@@ -158,7 +186,7 @@ mapfile -t WEIGHT_PATHS <<<"$SELECTION"
 ADAPTER="${WEIGHT_PATHS[3]:-}"
 DFLASH_MODEL="${WEIGHT_PATHS[4]}"
 SERVED_MODEL="${WEIGHT_PATHS[5]}"
-MAX_CONTEXT="${WEIGHT_PATHS[6]}"
+DEFAULT_CONTEXT="${WEIGHT_PATHS[6]}"
 if [[ "$ENGINE" == gufo && -n "${GUFO_MODEL:-}" && "$PROFILE" != default ]]; then
   echo 'Choose either --weights/WEIGHTS or GUFO_MODEL, not both.' >&2; exit 2
 fi
@@ -200,9 +228,11 @@ ACTIVE="$(podman ps --filter label=io.strix-halo-inference.managed=true --format
 [[ -z "$ACTIVE" ]] || { echo "Stop the active engine first: $ACTIVE" >&2; exit 1; }
 COMFY="$(podman ps --filter name=^strix-halo-den-comfyui$ --format '{{.Names}}')"
 [[ -z "$COMFY" ]] || { echo "Stop ComfyUI in Den before starting inference: $COMFY" >&2; exit 1; }
-CONTEXT="${CONTEXT:-$MAX_CONTEXT}"
+CONTEXT="${CONTEXT:-$DEFAULT_CONTEXT}"
 MIN_CONTEXT=1024
-[[ "$CONTEXT" =~ ^[0-9]+$ && "$CONTEXT" -ge "$MIN_CONTEXT" && "$CONTEXT" -le "$MAX_CONTEXT" ]] || { echo "CONTEXT must be $MIN_CONTEXT..$MAX_CONTEXT." >&2; exit 2; }
+MAX_CONTEXT="$DEFAULT_CONTEXT"
+if [[ "$ENGINE" == crucible && "$PROFILE" == mistral-5-nano ]]; then MAX_CONTEXT=1048576; fi
+[[ "$CONTEXT" =~ ^[1-9][0-9]{0,6}$ && "$CONTEXT" -ge "$MIN_CONTEXT" && "$CONTEXT" -le "$MAX_CONTEXT" ]] || { echo "CONTEXT must be $MIN_CONTEXT..$MAX_CONTEXT." >&2; exit 2; }
 # 8-bit attention cache on Halogen: about 0.6 of the 16-bit cache's memory. Gufo has no such setting.
 KV8="${KV8:-on}"
 case "$KV8" in on|off) ;; *) echo 'KV8 must be on or off.' >&2; exit 2 ;; esac
@@ -216,6 +246,13 @@ WEIGHT_LABEL="$PROFILE"
 [[ "$ENGINE" != gufo || -z "${GUFO_MODEL:-}" ]] || WEIGHT_LABEL=custom
 GUFO_MODEL="${GUFO_MODEL:-${WEIGHT_PATHS[0]}}"
 PI_MODEL="$SERVED_MODEL"
+if [[ "$ENGINE" == crucible ]]; then
+  PI_MODEL="${CRUCIBLE_PI_MODEL:-$SERVED_MODEL}"
+  case "$PI_MODEL" in
+    "$SERVED_MODEL"|"$SERVED_MODEL-prime"|"$SERVED_MODEL-ablit"|"$SERVED_MODEL-prime-ablit") ;;
+    *) echo 'CRUCIBLE_PI_MODEL must be a Nano model ID.' >&2; exit 2 ;;
+  esac
+fi
 if [[ "$ENGINE" == gufo ]]; then
   if [[ "$VISION" == on ]]; then
     PI_MODEL="$SERVED_MODEL-vision"
@@ -247,10 +284,7 @@ if [[ "$ENGINE" == halogen ]]; then
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == crucible ]]; then
-  case "$PRECISION" in
-    Exact) ARGS+=(--env CRUCIBLE_EXACT=1) ;;
-    EXL3) ARGS+=(--env "CRUCIBLE_NEMO_TRUNK=/models/${WEIGHT_PATHS[9]}") ;;
-  esac
+  [[ "$PRECISION" != Exact ]] || ARGS+=(--env CRUCIBLE_EXACT=1)
   ARGS+=(--env "CRUCIBLE_NEMO_REUSE_REPLY=$CRUCIBLE_NEMO_REUSE_REPLY")
   STATE_ARGS=(--no-state-dir)
   SSD_LIMIT=off
@@ -263,12 +297,15 @@ elif [[ "$ENGINE" == crucible ]]; then
   fi
   ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
-    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · Pi start $CRUCIBLE_REASONING"
+    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · Pi start $CRUCIBLE_REASONING · Answer room ${CRUCIBLE_THINKING_ANSWER_ROOM} · Tool retry $TOOL_RETRY"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
     "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp "${STATE_ARGS[@]}"
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
     --memory-reserve-gib 12 --conversation-cache-mib "$CRUCIBLE_CACHE_MIB" --lookup "$CRUCIBLE_LOOKUP"
-    --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request)
+    --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request
+    --thinking-answer-room "$CRUCIBLE_THINKING_ANSWER_ROOM")
+  [[ "$PRECISION" != EXL3 ]] || ARGS+=(--trunk "/models/${WEIGHT_PATHS[9]}")
+  [[ "$TOOL_RETRY" == off ]] || ARGS+=(--tool-call-retry)
   [[ "$SPECULATIVE" == on ]] || ARGS+=(--mtp-window 0)
   if [[ "$VISION" == on ]]; then ARGS+=(--vision); else ARGS+=(--no-vision); fi
 else
