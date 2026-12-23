@@ -31,6 +31,7 @@ if a[-1] != "--follow":
     assert "GUFO_MODEL" not in os.environ and "WEIGHTS" not in os.environ
 with open(os.environ["CALLS"], "a") as output:
     keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_NEMO_TRUNK",
+            "KV8", "HALOGEN_KV_SLOTS", "HALOGEN_DRAFTER", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB", "HALOGEN_REASONING",
             "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP",
             "CRUCIBLE_PI_MODEL", "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS")
     settings = [f"{key}={os.environ[key]}" for key in keys if key in os.environ and a[-1] != "--follow"]
@@ -62,9 +63,9 @@ else:
                CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1", CRUCIBLE_SSD_GIB="64",
                CRUCIBLE_NEMO_TRUNK="/untrusted", CRUCIBLE_PRECISION="exact", CRUCIBLE_NEMO_REUSE_REPLY="1",
                CRUCIBLE_PI_MODEL="wrong", CRUCIBLE_THINKING_ANSWER_ROOM="wrong", CRUCIBLE_TOOL_CALL_RETRY="1",
-               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800",
+               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800", HALOGEN_DRAFTER="wrong", HALOGEN_SSD_GIB="64",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
-    for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE"):
+    for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE", "KV8"):
         env.pop(key, None)
     helper = subprocess.Popen(["python3", str(temp / "bin/dashboard.py")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -94,7 +95,7 @@ else:
         assert caches["halogen"] >= 8192 and caches["gufo"] == 0, caches
         assert status == 200 and current == {
             "monitoring": "off", "logs": [], "npu_models": "decider-0.8b",
-            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None, "crucible": None} for engine in ("halogen", "gufo", "crucible")}}, body
+            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None, "halogen": None, "crucible": None} for engine in ("halogen", "gufo", "crucible")}}, body
         assert [entry["id"] for entry in weights["crucible"]] == ["mistral-5-nano"]
         projector = next(entry for entry in weights["gufo"] if entry["id"] == "inkling-2-mini")
         assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo inkling-2-mini --projector"
@@ -134,6 +135,22 @@ else:
                                ("/monitoring/start", ["monitor.sh", "start"]), ("/monitoring/stop", ["monitor.sh", "stop"])):
             status, body, recorded = request("POST", path, Origin=origin, Sec_Fetch_Site="same-origin")
             assert (status, body, recorded) == (200, "done\n", [expected]), (path, status, body, recorded)
+        path = "/engine/halogen/start-npu/qwen4-35b-a3b/on?"
+        query = "context=65536&slots=2&kv8=false&drafter=block&reasoning=high&prompt_cache=1&ssd_gib=8"
+        status, _, recorded = request("POST", path + query, Origin=origin)
+        assert status == 200 and recorded == [["run.sh", "halogen", "start", "--weights", "qwen4-35b-a3b",
+            "NPU_MODELS=decider-0.8b", "VISION=on", "CONTEXT=65536", "SPECULATIVE=on", "KV8=off", "HALOGEN_KV_SLOTS=2",
+            "HALOGEN_DRAFTER=block", "HALOGEN_PROMPT_CACHE=1", "HALOGEN_SSD_GIB=8", "HALOGEN_REASONING=high"]], recorded
+        for context in ("524288", "786432", "1048576"):
+            status, _, recorded = request("POST", path + query.replace("65536", context), Origin=origin)
+            assert status == 200 and f"CONTEXT={context}" in recorded[0]
+        for invalid in (query + "&slots=8", query.replace("65536", "1048577"), query.replace("high", "medium"),
+                        query.replace("cache=1", "cache=0"), query.replace("block", "other"), query.replace("slots", "PATH")):
+            status, _, recorded = request("POST", path + invalid, Origin=origin)
+            assert status == 400 and not recorded
+        assert request("POST", "/engine/halogen/start/default/off?" + query.replace("high", "low"), Origin=origin)[0] == 400
+        too_long = query.replace("high", "low").replace("block", "auto").replace("65536", "524288")
+        assert request("POST", "/engine/halogen/start/27b/off?" + too_long, Origin=origin)[0] == 400
         path = "/engine/crucible/start/mistral-5-nano/on?"
         query = "context=131072&cache_mib=4096&ssd_gib=16&reasoning=max&precision=exl3&reuse_reply=true&mtp=true&lookup=true"
         query += "&pi_model=mistral-5-nano-prime&answer_room=auto&tool_retry=true&kv_cleanup_seconds=300"

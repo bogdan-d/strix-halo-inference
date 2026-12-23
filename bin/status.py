@@ -48,10 +48,16 @@ def show_configuration(engine: str, container: dict) -> None:
         print(f"Pi model: {labels.get('io.strix-halo-inference.pi-model', 'unknown (older launcher)')}")
     if engine == "halogen":
         context = env.get("HALOGEN_CTX")
-        mtp = "off" if env.get("HALOGEN_DRAFTER_DEFAULT") == "0" else "engine default (see readiness or logs)"
+        mtp = env.get("HALOGEN_DRAFTER", "engine default (see readiness or logs)")
+        if env.get("HALOGEN_DRAFTER_DEFAULT") == "0":
+            mtp = "off"
         disk = env.get("HALOGEN_CACHE_DISK_GIB")
-        disk_limit = f"{disk} GiB" if disk is not None else "unavailable"
+        disk_limit = f"{disk} GiB" if disk is not None else "disabled"
         ram_limit = None
+        print(f"Configured slots: {env.get('HALOGEN_KV_SLOTS') or 'engine default'}")
+        print(f"KV cache: {'8-bit' if env.get('HALOGEN_KV8') == '1' else '16-bit'}")
+        modes = {"0": "off", "1": "repeatable", "2": "fast"}
+        print(f"Prompt cache: {modes.get(env.get('HALOGEN_PROMPT_CACHE'), 'engine default')}")
         print(f"Configured NPU models: {env.get('HALOGEN_NPU_MODELS') or 'none'}")
     elif engine == "crucible":
         precision = "exl3" if "--trunk" in args or env.get("CRUCIBLE_NEMO_TRUNK") else "packed"

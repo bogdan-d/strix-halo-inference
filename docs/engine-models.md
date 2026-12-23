@@ -8,9 +8,9 @@ Abliterated Flash-Next builds for Halogen and Gufo, with picks and compatibility
 
 The launcher provisions only [Mistral 5 Nano Preview](crucible.md) on Crucible. Use [Stock, Prime, Abliterated or Prime + Abliterated](crucible.md#choose-the-model-per-request) per request. The official NemoChonk 95B-A7B checkpoint includes the vision encoder and MTP weights. Packed and Exact use that checkpoint directly. [EXL3](crucible.md#exl3-availability) adds a 1.88 GB pack for the attention and feed-forward layers. It accepts text and still images and generates text. Our single stream defaults to 262,144 positions. The [local qualification](crucible.md#local-trials) covers tools, cancellation, OCR, spatial layout and retrieval from a 224,098-token prompt, measured on Crucible 0.49.0.
 
-## Halogen 0.23.10
+## Halogen 0.24.1
 
-Halogen runs Flash-Next, Qwen3.8 27B or, since 0.22.0, Qwen4 35B-A3B on the GPU, one at a time. The [Qwen4 profile](weight-profiles.md#halogen-qwen4-35b-a3b) pins HT4 weights, the lookup table, the v2 draft head and an optional vision tower, new in 0.22.2. The [27B profile](weight-profiles.md#halogen-stock-qwen38-27b) pins HT4 weights and an optional vision tower. Since 0.22.0 Halogen serves PEFT LoRA adapters on 27B, including the Heretic adapters' `linear_attn.out_proj` targets; the `27b-heretic` profile serves three of them. Flash-Next can also serve small models on the NPU on the same port. The launcher passes NPU models with `NPU_MODELS`; see the [README](../README.md#npu-models).
+Halogen runs Flash-Next, Qwen3.8 27B or, since 0.22.0, Qwen4 35B-A3B on the GPU, one at a time. The [Qwen4 profile](weight-profiles.md#halogen-qwen4-35b-a3b) pins HT5 weights, the shared Halogen lookup table, DFlash2, the v2 MTP head and an optional vision tower. [Halogen settings](weight-profiles.md#halogen-settings) default to DFlash2 on HT5. The [27B profile](weight-profiles.md#halogen-stock-qwen38-27b) pins HT4 weights and an optional vision tower. Since 0.22.0 Halogen serves PEFT LoRA adapters on 27B, including the Heretic adapters' `linear_attn.out_proj` targets; the `27b-heretic` profile serves three of them. Flash-Next can also serve small models on the NPU on the same port. The launcher passes NPU models with `NPU_MODELS`; see the [README](../README.md#npu-models).
 
 ### Flash-Next variants on the GPU
 

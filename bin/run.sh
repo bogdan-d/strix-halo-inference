@@ -136,7 +136,32 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
 fi
 SPECULATIVE="${SPECULATIVE:-on}"
 case "$SPECULATIVE" in on|off|mtp) ;; *) echo 'SPECULATIVE must be on, off or mtp (Gufo Qwen4).' >&2; exit 2 ;; esac
-if [[ "$ENGINE" == crucible ]]; then
+if [[ "$ENGINE" == halogen ]]; then
+  HALOGEN_DRAFTER="${HALOGEN_DRAFTER:-auto}"
+  HALOGEN_KV_SLOTS="${HALOGEN_KV_SLOTS:-1}"
+  HALOGEN_PROMPT_CACHE="${HALOGEN_PROMPT_CACHE:-2}"
+  export HALOGEN_REASONING="${HALOGEN_REASONING:-xhigh}"
+  case "$HALOGEN_DRAFTER" in
+    auto|off) ;;
+    mtp|block) [[ "$PROFILE" == qwen4-35b-a3b ]] || { echo 'HALOGEN_DRAFTER=mtp or block requires Qwen4.' >&2; exit 2; } ;;
+    *) echo 'HALOGEN_DRAFTER must be auto, mtp, block or off.' >&2; exit 2 ;;
+  esac
+  [[ "$SPECULATIVE" != off ]] || HALOGEN_DRAFTER=off
+  case "$HALOGEN_REASONING" in
+    off|low|xhigh) ;;
+    high) [[ "$PROFILE" == qwen4-35b-a3b ]] || { echo 'Use medium instead of high on Qwen3.8.' >&2; exit 2; } ;;
+    medium) [[ "$PROFILE" != qwen4-35b-a3b ]] || { echo 'Use high instead of medium on Qwen4.' >&2; exit 2; } ;;
+    *) echo 'Invalid HALOGEN_REASONING.' >&2; exit 2 ;;
+  esac
+  case "$HALOGEN_KV_SLOTS" in 1|2|4|8) ;; *) echo 'HALOGEN_KV_SLOTS must be 1, 2, 4 or 8.' >&2; exit 2 ;; esac
+  case "$HALOGEN_PROMPT_CACHE" in
+    0) HALOGEN_SSD_GIB="${HALOGEN_SSD_GIB:-0}" ;;
+    1|2) HALOGEN_SSD_GIB="${HALOGEN_SSD_GIB:-16}" ;;
+    *) echo 'HALOGEN_PROMPT_CACHE must be 0, 1 or 2.' >&2; exit 2 ;;
+  esac
+  case "$HALOGEN_SSD_GIB" in 0|4|8|16|32|64) ;; *) echo 'HALOGEN_SSD_GIB must be 0, 4, 8, 16, 32 or 64.' >&2; exit 2 ;; esac
+  [[ "$HALOGEN_SSD_GIB" == 0 || "$HALOGEN_PROMPT_CACHE" != 0 ]] || { echo 'SSD cache requires prompt caching.' >&2; exit 2; }
+elif [[ "$ENGINE" == crucible ]]; then
   CRUCIBLE_NEMO_REUSE_REPLY="${CRUCIBLE_NEMO_REUSE_REPLY:-0}"
   CRUCIBLE_LOOKUP="${CRUCIBLE_LOOKUP:-0}"
   CRUCIBLE_CACHE_MIB="${CRUCIBLE_CACHE_MIB:-2048}"
@@ -237,7 +262,9 @@ COMFY="$(podman ps --filter name=^strix-halo-den-comfyui$ --format '{{.Names}}')
 CONTEXT="${CONTEXT:-$DEFAULT_CONTEXT}"
 MIN_CONTEXT=1024
 MAX_CONTEXT="$DEFAULT_CONTEXT"
-if [[ "$ENGINE" == crucible && "$PROFILE" == mistral-5-nano ]]; then MAX_CONTEXT=1048576; fi
+case "$ENGINE/$PROFILE" in
+  crucible/mistral-5-nano|halogen/qwen4-35b-a3b) MAX_CONTEXT=1048576 ;;
+esac
 [[ "$CONTEXT" =~ ^[1-9][0-9]{0,6}$ && "$CONTEXT" -ge "$MIN_CONTEXT" && "$CONTEXT" -le "$MAX_CONTEXT" ]] || { echo "CONTEXT must be $MIN_CONTEXT..$MAX_CONTEXT." >&2; exit 2; }
 # 8-bit attention cache on Halogen: about 0.6 of the 16-bit cache's memory. Gufo has no such setting.
 KV8="${KV8:-on}"
@@ -278,15 +305,35 @@ mkdir -p -- "$ENGINE_CACHE"
 ARGS=(podman run --detach --rm --name "$NAME" --label io.strix-halo-inference.managed=true
   --label "io.strix-halo-inference.weights=$WEIGHT_LABEL" --label "io.strix-halo-inference.vision=$VISION"
   "${GPU[@]}" --publish "127.0.0.1:$PORT:$PORT"
-  --volume "$MODELS_DIR:/models:ro" --volume "$ENGINE_CACHE:/cache:rw")
+  --volume "$MODELS_DIR:/models:ro")
+if [[ "$ENGINE" != halogen || "$HALOGEN_SSD_GIB" != 0 ]]; then
+  ARGS+=(--volume "$ENGINE_CACHE:/cache:rw")
+fi
 if [[ "$ENGINE" == halogen ]]; then
   ARGS+=(--ipc=host "${NPU[@]}"
     --env "HALOGEN_CHECKPOINT=/models/${WEIGHT_PATHS[0]}"
     --env "HALOGEN_TOKENIZER=/models/${WEIGHT_PATHS[0]%/*}/tokenizer"
     --env "HALOGEN_CTX=$CONTEXT" --env "HALOGEN_KV_POOL_POSITIONS=$CONTEXT"
-    --env HALOGEN_KV_SLOTS=1 --env HALOGEN_CACHE_DIR=/cache --env HALOGEN_CACHE_DISK_GIB=16)
-  [[ "$SPECULATIVE" == on ]] || ARGS+=(--env HALOGEN_DRAFTER_DEFAULT=0 --env HALOGEN_PLD=0)
-  [[ "$KV8" == off ]] || ARGS+=(--env HALOGEN_KV8=1)
+    --env "HALOGEN_KV_SLOTS=$HALOGEN_KV_SLOTS" --env "HALOGEN_PROMPT_CACHE=$HALOGEN_PROMPT_CACHE")
+  SSD_LIMIT=off
+  if [[ "$HALOGEN_SSD_GIB" != 0 ]]; then
+    # Upstream treats a disk limit of zero as unlimited. Omit the directory for RAM only.
+    ARGS+=(--env HALOGEN_CACHE_DIR=/cache --env "HALOGEN_CACHE_DISK_GIB=$HALOGEN_SSD_GIB")
+    SSD_LIMIT="$HALOGEN_SSD_GIB GiB"
+  fi
+  case "$HALOGEN_DRAFTER" in
+    off) DRAFT_LABEL="Draft off"; ARGS+=(--env HALOGEN_MTP=0 --env HALOGEN_DRAFTER_DEFAULT=0 --env HALOGEN_PLD=0) ;;
+    auto) DRAFT_LABEL="Draft auto" ;;
+    mtp) DRAFT_LABEL=MTP; ARGS+=(--env HALOGEN_DRAFTER=mtp) ;;
+    block) DRAFT_LABEL=DFlash2; ARGS+=(--env HALOGEN_DRAFTER=block) ;;
+  esac
+  CACHE_MODES=(off repeatable fast)
+  KV_BITS=16
+  if [[ "$KV8" == on ]]; then
+    KV_BITS=8
+    ARGS+=(--env HALOGEN_KV8=1)
+  fi
+  ARGS+=(--label "io.strix-halo-inference.halogen=$CONTEXT tokens · Slots $HALOGEN_KV_SLOTS · $DRAFT_LABEL · $KV_BITS-bit KV · Cache ${CACHE_MODES[HALOGEN_PROMPT_CACHE]} · SSD $SSD_LIMIT · Pi $HALOGEN_REASONING")
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == crucible ]]; then

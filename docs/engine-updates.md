@@ -1,5 +1,19 @@
 # Engine updates
 
+## December 23 Halogen 0.24.1
+
+Updated [Halogen](../config/pins.env) from 0.23.10 to 0.24.1. GHCR’s numbered image and `latest` matched. The [changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.1/CHANGELOG.md) covers Qwen4 processing and drafting changes in 0.23.13, HT5 and its block drafter in 0.24.0, and Loom changes in 0.23.11, 0.23.12 and 0.24.1. We do not serve Loom packages. The NPU manifest was unchanged and all 166 files verified. No NPU model ran.
+
+[Qwen4 35B-A3B](weight-profiles.md#halogen-qwen4-35b-a3b) now serves HT5 under the existing profile and model ID. Only the checkpoint and DFlash2 needed downloading. The v2 MTP head, tokenizer, vision tower and 20,480,459,136-byte n-gram table matched the published HT5 files. Both Halogen directory names point to the same table inode. We removed the old HT4 checkpoint after verifying the HT5 files and generation. Gufo’s GGUF profiles are independent.
+
+With vision enabled and the default [Halogen settings](weight-profiles.md#halogen-settings), the startup ledger reported 35.7 GiB including 22.6 GiB of weights, 3.5 GiB of KV and 9.6 GiB of working memory. Health reported DFlash2 at 256K. HT5 identified blue on the left and red on the right. The first recall probe called its value a secret and HT5 declined to disclose it. The test now asks for a project color and still checks the original value. HT5 and Flash-Next both passed recall, forced and streamed tool calls, disconnect, slot release and another generation.
+
+Explicit DFlash2 at 128K, MTP at 64K with two slots, 16-bit KV and repeatable caching, and serial decoding at 32K with prompt caching off all returned `ready`. Each ran without an SSD cache mount. The serial response reported zero draft rounds. A 27B Heretic start loaded all three adapters and the Heretic ID answered. The tests used temporary prompt caches and an isolated Pi directory. Concurrent traffic, full-window prompts and restart recovery were not exercised.
+
+With 1M selected for HT5 on balanced power, Halogen reported 1,048,576 tokens for both the context and KV pool with no RoPE scaling. The isolated Pi profile registered that context and a 32,768-token completion limit. Text-only startup with DFlash2, one slot, 8-bit KV and SSD caching off reported 44.7 GiB allocated, including 14.1 GiB of KV. An uncached 288,089-token prompt returned both shipping codes in order. Halogen measured 71.54 seconds of prefill (4,027 tokens/s). This checks retrieval above 256K. The full 1M window remains untested.
+
+Eight starts reported a non-crun runtime. Direct GPU access worked. Two starts warned about fragmented memory and four reported low contiguous memory after allocation. Three Flash-Next requests reported GPU queue evictions of 9, 21 and 34 ms. GTT fell below 1.2 GiB after every stop. We left the host settings unchanged.
+
 ## December 23 Crucible 0.56.0
 
 Updated the [Crucible pin](../config/pins.env) from 0.55.0 to [0.56.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.56.0). Both the stable and versioned Linux amd64 images matched the tag at `8b86ca65ef25c7033a879a5e95b64713b833b1b0`. [Automatic KV cleanup](crucible.md#release-idle-kv-memory) defaults to Off. Packed, one 256K stream, embedded MTP, vision, 2 GiB RAM-only conversation storage and reply reuse off remain the defaults.

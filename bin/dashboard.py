@@ -53,8 +53,36 @@ for engine, entries in PROFILES.items():
                 ACTIONS[f"{path}/{vision}"] = (engine, "start", [*env, f"VISION={vision}", *args])
 ACTION_TIMEOUT = 180
 
+CONTEXT_CHOICES = {v: v for v in ("32768", "65536", "131072", "262144", "524288", "786432", "1048576")}
+HALOGEN_SETTINGS = {
+    "context": ("CONTEXT", CONTEXT_CHOICES),
+    "slots": ("HALOGEN_KV_SLOTS", {v: v for v in ("1", "2", "4", "8")}),
+    "kv8": ("KV8", {"true": "on", "false": "off"}),
+    "prompt_cache": ("HALOGEN_PROMPT_CACHE", {v: v for v in ("0", "1", "2")}),
+    "ssd_gib": ("HALOGEN_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
+    "drafter": ("HALOGEN_DRAFTER", {v: v for v in ("auto", "mtp", "block", "off")}),
+    "reasoning": ("HALOGEN_REASONING", {v: v for v in ("off", "low", "medium", "high", "xhigh")}),
+}
+
+
+def halogen_env(query: str, profile: str) -> dict[str, str]:
+    fields = parse_qs(query, strict_parsing=True, max_num_fields=len(HALOGEN_SETTINGS))
+    if fields.keys() != HALOGEN_SETTINGS.keys():
+        raise ValueError
+    env = {name: choices[fields[key][0]] for key, (name, choices) in HALOGEN_SETTINGS.items()}
+    qwen4 = profile == "qwen4-35b-a3b"
+    if not qwen4 and (int(env["CONTEXT"]) > 262144 or env["HALOGEN_DRAFTER"] in ("mtp", "block")):
+        raise ValueError
+    if env["HALOGEN_REASONING"] == ("medium" if qwen4 else "high"):
+        raise ValueError
+    if env["HALOGEN_PROMPT_CACHE"] == "0" and env["HALOGEN_SSD_GIB"] != "0":
+        raise ValueError
+    env["SPECULATIVE"] = "off" if env["HALOGEN_DRAFTER"] == "off" else "on"
+    return env
+
+
 CRUCIBLE_SETTINGS = {
-    "context": ("CONTEXT", {v: v for v in ("32768", "65536", "131072", "262144", "524288", "786432", "1048576")}),
+    "context": ("CONTEXT", CONTEXT_CHOICES),
     "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
     "ssd_gib": ("CRUCIBLE_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
     "kv_cleanup_seconds": ("CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS", {v: v for v in ("0", "60", "300", "900", "1800")}),
@@ -133,6 +161,7 @@ def state() -> dict[str, object]:
         labels = (container or {}).get("Labels") or {}
         engines[engine] = {"state": current, "since": container["StartedAt"] if container else 0,
                            "vision": labels.get("io.strix-halo-inference.vision"),
+                           "halogen": labels.get("io.strix-halo-inference.halogen"),
                            "crucible": labels.get("io.strix-halo-inference.crucible"),
                            "pi_model": labels.get("io.strix-halo-inference.pi-model"),
                            "weights": labels.get("io.strix-halo-inference.weights", "unknown") if container else None}
@@ -223,17 +252,22 @@ class Handler(BaseHTTPRequestHandler):
         target, verb, command = ACTIONS[path]
         env = os.environ.copy()
         for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT", "CRUCIBLE_PRECISION",
+                    "HALOGEN_DRAFTER", "HALOGEN_REASONING", "HALOGEN_KV_SLOTS", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB",
                     "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK", "CRUCIBLE_PI_MODEL",
                     "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
                     "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)
         if separator:
-            if (target, verb) != ("crucible", "start"):
+            if verb != "start" or target not in ("crucible", "halogen"):
                 return self.reply(404, "Not found\n")
             try:
-                env.update(crucible_env(query))
+                if target == "halogen":
+                    profile = command[-1] if "--weights" in command else "default"
+                    env.update(halogen_env(query, profile))
+                else:
+                    env.update(crucible_env(query))
             except (KeyError, ValueError):
-                return self.reply(400, "Invalid Crucible settings\n")
+                return self.reply(400, f"Invalid {target.capitalize()} settings\n")
         with LOCK:
             if target in BUSY:
                 return self.reply(409, f"{target} is already {BUSY[target]}.\n")

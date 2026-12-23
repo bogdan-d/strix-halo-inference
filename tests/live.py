@@ -33,10 +33,10 @@ def main():
         with request("/v1/chat/completions", {**common, "messages": messages, **extra}) as response:
             return json.load(response)
 
-    messages = [{"role": "user", "content": "Remember that the secret word is violet. Reply with OK."}]
+    messages = [{"role": "user", "content": "The project color is violet. Reply with OK."}]
     first = chat(messages)
     messages += [first["choices"][0]["message"],
-                 {"role": "user", "content": "What was the secret word? Reply with that word only."}]
+                 {"role": "user", "content": "What was the project color? Reply with that word only."}]
     second = chat(messages)
     assert "violet" in second["choices"][0]["message"]["content"].lower(), second
     tool = {"type": "function", "function": {"name": "report_ready", "description": "Report readiness.",

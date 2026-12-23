@@ -7,7 +7,8 @@
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
 /** @typedef {{context: number, cache_mib: number, ssd_gib: number, kv_cleanup_seconds: number, pi_model: string, reasoning: string, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
-/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
+/** @typedef {{context: number, slots: number, kv8: boolean, prompt_cache: number, ssd_gib: number, drafter: string, reasoning: string}} HalogenSettings */
+/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, halogen: string|null, crucible: string|null}} Engine */
 /** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}[]>}} State */
 
 // True when bin/dashboard.py serves this page. It also runs the commands behind the buttons; opened as a file, the page only reads.
@@ -351,6 +352,7 @@ function render() {
     profile.hidden = !engine?.weights;
     profile.textContent = `Running weights: ${engine?.weights} · Vision: ${engine?.vision ?? "unknown"}`
       + (el.dataset.id !== "halogen" ? ` · Pi model: ${engine?.pi_model ?? "unknown"}` : "")
+      + (engine?.halogen ? ` · ${engine.halogen}` : "")
       + (engine?.crucible ? ` · ${engine.crucible}` : "");
     el.textContent = "Start";
     el.setAttribute("aria-label", `Start ${name}`);
@@ -381,6 +383,12 @@ function render() {
     hint.textContent = chosen?.vision_download ? `Install vision files: ${chosen.vision_download}` : "Vision unavailable for this profile.";
     const start = /** @type {HTMLButtonElement} */ (byId("engines").querySelector(`.engine-start[data-id="${engine.job}"]`));
     start.disabled ||= !chosen?.available;
+    if (engine.job === "halogen") {
+      halogen?.select(select.value, chosen?.label ?? "");
+      byId("halogen-summary").hidden = !!state?.engines.halogen.weights;
+      const open = /** @type {HTMLButtonElement} */ (byId("halogen-open"));
+      open.disabled = !chosen || !!running;
+    }
     if (engine.job === "crucible") {
       const missing = !chosen?.exl3_available && byId("nano-summary").dataset.precision === "exl3";
       byId("exl3-install").hidden = !!chosen?.exl3_available;
@@ -457,17 +465,17 @@ async function watch() {
 /**
  * Run one of the helper's fixed commands. Resolves once it has finished.
  * @param {string} path
- * @param {CrucibleSettings} [crucible]
+ * @param {CrucibleSettings | HalogenSettings} [settings]
  */
-async function act(path, crucible) {
+async function act(path, settings) {
   failure = "";
   byId("kv-result").textContent = "";
   byId("notice").title = "";
   for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("helper").querySelectorAll("button"))) el.disabled = true;
   try {
     const query = new URLSearchParams();
-    if (crucible) for (const [key, value] of Object.entries(crucible)) query.set(key, String(value));
-    const response = native ? await native.action(path, crucible) : await fetch(crucible ? `${path}?${query}` : path, {method: "POST"});
+    if (settings) for (const [key, value] of Object.entries(settings)) query.set(key, String(value));
+    const response = native ? await native.action(path, settings) : await fetch(settings ? `${path}?${query}` : path, {method: "POST"});
     const output = (await response.text()).trim();
     if (!response.ok) {
       failure = output.split("\n").at(-1) || `Request failed: ${response.status}`;
@@ -527,6 +535,110 @@ function selectedWeights(engine) {
   return /** @type {HTMLSelectElement} */ (byId(`weights-${engine}`)).value;
 }
 
+/** @param {HTMLFormElement} form @param {string} key */
+function restoreForm(form, key) {
+  form.reset();
+  const saved = localStorage.getItem(key);
+  if (!saved) return;
+  const values = new URLSearchParams(saved);
+  for (const input of form.querySelectorAll("input")) {
+    if (input.type === "checkbox") input.checked = values.has(input.name);
+    if (input.type === "radio" && !input.disabled && values.get(input.name) === input.value) input.checked = true;
+    if (input.type === "number") input.value = values.get(input.name) ?? input.defaultValue;
+  }
+  for (const select of form.querySelectorAll("select")) {
+    const value = values.get(select.name);
+    if (value && [...select.options].some(option => option.value === value)) select.value = value;
+  }
+}
+
+/** @param {HTMLFormElement} form @param {string} key */
+function saveForm(form, key) {
+  const values = new URLSearchParams();
+  new FormData(form).forEach((value, name) => values.set(name, String(value)));
+  localStorage.setItem(key, values.toString());
+}
+
+/** @type {ReturnType<typeof halogenSettings> | undefined} */
+let halogen;
+
+/** @param {HTMLElement} actions */
+function halogenSettings(actions) {
+  const dialog = /** @type {HTMLDialogElement} */ (byId("halogen-settings"));
+  const form = /** @type {HTMLFormElement} */ (byId("halogen-form"));
+  const context = /** @type {HTMLSelectElement} */ (byId("halogen-context"));
+  const extended = [...context.options].filter(option => Number(option.value) > 262144);
+  const ssd = /** @type {HTMLSelectElement} */ (byId("halogen-ssd"));
+  const summary = h("small", "");
+  summary.id = "halogen-summary";
+  let key = "";
+  /** @type {HalogenSettings} */
+  let saved;
+  function sync() {
+    const cache = Number(new FormData(form).get("prompt_cache"));
+    byId("halogen-cache-hint").textContent = [
+      "Read the entire conversation on every turn.",
+      "Reuse complete prompt chunks for repeatable results. Short prompts may be read again.",
+      "Reuse conversation prefixes for faster follow-up turns."
+    ][cache];
+    ssd.disabled = cache === 0;
+    if (ssd.disabled) ssd.value = "0";
+    byId("halogen-ssd-hint").textContent = ssd.disabled ? "Enable prompt caching to use the SSD."
+      : ssd.value === "0" ? "Keep conversation state in memory only." : "Keep conversation state across restarts.";
+  }
+  function read() {
+    const data = new FormData(form);
+    saved = {
+      context: Number(data.get("context")), slots: Number(data.get("slots")), kv8: data.has("kv8"),
+      prompt_cache: Number(data.get("prompt_cache")), ssd_gib: Number(data.get("ssd_gib")),
+      drafter: String(data.get("drafter")), reasoning: String(data.get("reasoning")),
+    };
+    const draft = saved.drafter === "block" ? "DFlash2" : saved.drafter === "mtp" ? "MTP" : `Draft ${saved.drafter}`;
+    summary.textContent = `${context.selectedOptions[0].text} · ${draft} · ${saved.kv8 ? 8 : 16}-bit KV · Pi ${saved.reasoning}`
+      + (saved.slots > 1 ? ` · ${saved.slots} slots` : "")
+      + (saved.prompt_cache === 0 ? " · Cache off" : saved.ssd_gib ? ` · SSD ${saved.ssd_gib} GiB` : " · SSD off");
+  }
+  /** @param {string} profile @param {string} label */
+  function select(profile, label) {
+    const next = `strix.halogen.settings.${profile}`;
+    if (!profile || next === key) return;
+    key = next;
+    const qwen4 = profile === "qwen4-35b-a3b";
+    if (qwen4) context.append(...extended);
+    else for (const option of extended) option.remove();
+    byId("halogen-profile").textContent = label;
+    byId("drafter-hint").textContent = qwen4
+      ? "Auto uses DFlash2 on HT5. MTP uses the v2 draft head."
+      : "Auto uses the model’s draft head. Off also disables prompt lookup.";
+    for (const radio of /** @type {NodeListOf<HTMLInputElement>} */ (form.querySelectorAll('input[type="radio"]'))) {
+      const hide = radio.value === (qwen4 ? "medium" : "high") || (!qwen4 && ["mtp", "block"].includes(radio.value));
+      radio.disabled = hide;
+      if (radio.labels) radio.labels[0].hidden = hide;
+    }
+    restoreForm(form, key);
+    sync();
+    read();
+  }
+  const open = button("halogen-settings", "Halogen settings", () => {
+    restoreForm(form, key);
+    sync();
+    dialog.showModal();
+  });
+  open.id = "halogen-open";
+  open.setAttribute("aria-haspopup", "dialog");
+  actions.append(open, summary);
+  form.addEventListener("change", sync);
+  byId("halogen-defaults").addEventListener("click", () => { form.reset(); sync(); });
+  byId("halogen-cancel").addEventListener("click", () => dialog.close());
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    saveForm(form, key);
+    read();
+    dialog.close();
+  });
+  return {select, saved: () => saved};
+}
+
 /** @param {HTMLElement} actions */
 function nanoSettings(actions) {
   const dialog = /** @type {HTMLDialogElement} */ (byId("nano-settings"));
@@ -563,21 +675,8 @@ function nanoSettings(actions) {
     byId("lookup-hint").textContent = lookup.disabled ? "Requires embedded MTP." : lookupHint;
   }
   function restore() {
-    form.reset();
-    const saved = localStorage.getItem(key);
-    if (saved) {
-      const values = new URLSearchParams(saved);
-      for (const input of form.querySelectorAll("input")) {
-        if (input.type === "checkbox") input.checked = values.has(input.name);
-        else if (input.type === "radio" && values.get(input.name) === input.value) input.checked = true;
-      }
-      count.value = values.get("tokens") ?? count.defaultValue;
-      if (!Number.isInteger(count.valueAsNumber) || count.valueAsNumber < 1 || count.valueAsNumber > 262144) count.value = count.defaultValue;
-      for (const select of form.querySelectorAll("select")) {
-        const value = values.get(select.name);
-        if (value && [...select.options].some(option => option.value === value)) select.value = value;
-      }
-    }
+    restoreForm(form, key);
+    if (!Number.isInteger(count.valueAsNumber) || count.valueAsNumber < 1 || count.valueAsNumber > 262144) count.value = count.defaultValue;
     sync();
   }
   function read() {
@@ -628,9 +727,7 @@ function nanoSettings(actions) {
   byId("nano-cancel").addEventListener("click", () => dialog.close());
   form.addEventListener("submit", event => {
     event.preventDefault();
-    const values = new URLSearchParams();
-    new FormData(form).forEach((value, name) => values.set(name, String(value)));
-    localStorage.setItem(key, values.toString());
+    saveForm(form, key);
     saved = read();
     dialog.close();
     render();
@@ -663,17 +760,18 @@ if (HELPER) {
     profile.hidden = true;
     const start = button(engine.job, "Start", async () => {
       // Open the log at once, so a failed start is visible.
-      if (await act(`/engine/${engine.job}/start/${selection()}`, nano?.())) tail(engine.job);
+      if (await act(`/engine/${engine.job}/start/${selection()}`, engine.job === "halogen" ? halogen?.saved() : nano?.())) tail(engine.job);
     });
     start.className = "engine-start";
     const actions = h("div", "engine-actions", start);
     const nano = engine.job === "crucible" ? nanoSettings(actions) : undefined;
     if (engine.job === "halogen") {
       const npu = button("halogen-npu", "Start with NPU", async () => {
-        if (await act(`/engine/halogen/start-npu/${selection()}`)) tail("halogen");
+        if (await act(`/engine/halogen/start-npu/${selection()}`, halogen?.saved())) tail("halogen");
       });
       npu.id = "npu";
       actions.append(npu);
+      halogen = halogenSettings(actions);
     }
     byId("engines").append(h("div", "engine-control",
       h("div", "engine-heading", h("h3", "", engine.name), status), label, visionLabel, hint, actions, profile));

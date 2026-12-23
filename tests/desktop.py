@@ -36,8 +36,9 @@ def main():
 engine, action = sys.argv[1:]
 assert action == 'dashboard'
 profile = 'mistral-5-nano' if engine == 'crucible' else 'default'
-print(json.dumps([{'id': profile, 'available': True, 'label': 'Fixture', 'vision_available': engine != 'gufo', 'exl3_available': True,
-                   'vision_download': f'bin/models.sh download {engine} {profile} --projector' if engine == 'gufo' else None}]))
+entry = {'id': profile, 'available': True, 'label': 'Fixture', 'vision_available': engine != 'gufo', 'exl3_available': True,
+         'vision_download': f'bin/models.sh download {engine} {profile} --projector' if engine == 'gufo' else None}
+print(json.dumps([entry, entry | {'id':'qwen4-35b-a3b', 'label':'Qwen4 35B-A3B · HT5'}] if engine == 'halogen' else [entry]))
 """)
         (root/'commands/podman').write_text('#!/usr/bin/env python3\nimport json,sys\nfrom pathlib import Path\ntext=Path("containers.json").read_text()\nif "{{.Names}} {{.ID}}" in sys.argv:\n    text="\\n".join(f"{c[\'Names\'][0]} {c[\'Id\']}" for c in json.loads(text) if c.get("State")=="running")\n    print("WARN[0000] stub warning",file=sys.stderr)\nprint(text)\n')
         # Record the scope instead of creating a real user unit that could collide with a live engine's.
@@ -57,6 +58,8 @@ if a[-1]=='--follow':
         print('fixture log ñ',flush=True);time.sleep(.1)
 assert not any(n in os.environ for n in ('WEIGHTS','GUFO_MODEL'))
 action={'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}
+if a[:2]==['halogen','start']:
+    action['halogen']=[os.environ[k] for k in ('CONTEXT','HALOGEN_KV_SLOTS','KV8','HALOGEN_PROMPT_CACHE','HALOGEN_SSD_GIB','HALOGEN_DRAFTER','SPECULATIVE','HALOGEN_REASONING')]
 if a[:2]==['crucible','start']:
     action['nano']=[os.environ[k] for k in ('CONTEXT','CRUCIBLE_CACHE_MIB','CRUCIBLE_SSD_GIB','CRUCIBLE_REASONING','CRUCIBLE_PRECISION','CRUCIBLE_NEMO_REUSE_REPLY','SPECULATIVE','CRUCIBLE_LOOKUP',
                                           'CRUCIBLE_PI_MODEL','CRUCIBLE_THINKING_ANSWER_ROOM','CRUCIBLE_TOOL_CALL_RETRY','CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS')]
@@ -109,7 +112,12 @@ print(a[0], 'fixture refused');sys.exit(1)
                 # Real command validation refuses injection before a helper can run.
                 options = dict(context=32768,cache_mib=0,ssd_gib=0,reasoning='max',precision='exact',reuse_reply=False,mtp=False,lookup=False,
                                pi_model='mistral-5-nano',answer_room='0',tool_retry=False,kv_cleanup_seconds=0)
+                halogen = dict(context=65536,slots=2,kv8=False,prompt_cache=0,ssd_gib=0,drafter='block',reasoning='low')
+                start = dict(kind='start',engine='halogen',profile='qwen4-35b-a3b',npu=False,halogen=halogen)
                 for action in ({'kind':'start','engine':'other','profile':'default','npu':False},
+                               start|{'engine':'gufo'}, start|{'profile':'default'},
+                               start|{'halogen':halogen|{'ssd_gib':16}}, start|{'halogen':halogen|{'context':1048577}},
+                               start|{'profile':'default','halogen':halogen|{'drafter':'auto','context':524288}},
                                {'kind':'start','engine':'gufo','profile':'default','npu':False,'crucible':options},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'context':1048577}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'lookup':True}},
@@ -163,13 +171,30 @@ print(a[0], 'fixture refused');sys.exit(1)
                     'npu':None,'vision':'on','nano':['1048576','4096','16','max','exl3','1','off','0','mistral-5-nano-prime-ablit','768','1','1800']}
                 (root/'action.json').unlink()
                 assert view.evaluate('!document.querySelector("#vision-halogen").checked')
+                assert view.evaluate('''const hf = byId("halogen-form").elements;
+                    const choose = id => { const sel = byId("weights-halogen"); sel.value=id; sel.dispatchEvent(new Event("change")); };
+                    byId("halogen-open").click();
+                    hf.drafter.value==="auto" && hf.drafter[2].disabled && hf.reasoning.value==="xhigh" &&
+                    hf.context.value==="262144" && hf.slots.value==="1" && hf.kv8.checked && hf.ssd_gib.value==="16"''')
+                assert view.evaluate('''byId("halogen-cancel").click(); choose("qwen4-35b-a3b"); byId("halogen-open").click();
+                    hf.drafter[1].click(); hf.prompt_cache[2].click(); hf.slots.value="2"; hf.context.value="1048576";
+                    hf.kv8.click(); hf.reasoning.value="high";
+                    hf.ssd_gib.disabled && hf.ssd_gib.value==="0" && hf.drafter.value==="mtp"''')
+                assert view.evaluate('''byId("halogen-form").requestSubmit(); byId("halogen-summary").textContent.startsWith("1M")''')
+                assert view.evaluate('''choose("default"); byId("halogen-open").click();
+                    hf.context.value==="262144" && [...hf.context.options].every(o=>Number(o.value)<=262144) &&
+                    hf.drafter.value==="auto" && hf.kv8.checked && hf.ssd_gib.value==="16" && !hf.ssd_gib.disabled''')
+                assert view.evaluate('''byId("halogen-cancel").click(); choose("qwen4-35b-a3b"); byId("halogen-open").click();
+                    hf.context.value==="1048576" && hf.drafter.value==="mtp" && hf.ssd_gib.disabled && hf.reasoning.value==="high"''')
+                view.evaluate('byId("halogen-defaults").click(); byId("halogen-cancel").click(); true')
                 view.evaluate('document.querySelector("#vision-halogen").click();document.querySelector("#npu").click();true')
                 wait_for(lambda:(root/'action.json').exists())
                 view.evaluate('window.__TAURI__.window.getCurrentWindow().close(); true')
                 time.sleep(.2)
                 assert app.poll() is None, 'close interrupted a lifecycle operation'
                 wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("halogen fixture refused")'))
-                assert json.loads((root/'action.json').read_text())=={'argv':['halogen','start','--weights','default'],'npu':'decider-0.8b','vision':'on'}
+                assert json.loads((root/'action.json').read_text())=={'argv':['halogen','start','--weights','qwen4-35b-a3b'],'npu':'decider-0.8b','vision':'on',
+                    'halogen':['1048576','2','off','0','0','mtp','on','high']}
                 view.evaluate('tail("halogen");true')
                 wait_for(lambda:view.evaluate('document.querySelector("#log").textContent.includes("fixture log ñ")'))
                 pid=int((root/'viewer.pid').read_text())

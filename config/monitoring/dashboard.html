@@ -28,13 +28,97 @@
     <details id="cache-tools"><summary>Prompt caches</summary><div id="caches" class="group"></div></details>
   </div>
 </div>
-<dialog id="nano-settings" aria-labelledby="nano-title" aria-describedby="nano-help">
+<dialog class="launch-settings" id="halogen-settings" aria-labelledby="halogen-title" aria-describedby="halogen-help">
+  <form id="halogen-form">
+    <h2 id="halogen-title">Halogen settings</h2>
+    <p id="halogen-help">Applies next time you start <strong id="halogen-profile"></strong>.</p>
+    <div class="settings-columns">
+      <div>
+        <fieldset aria-describedby="drafter-hint">
+          <legend>Speculative decoding</legend>
+          <div class="settings-options">
+            <label><input type="radio" name="drafter" value="auto" checked>Auto</label>
+            <label><input type="radio" name="drafter" value="mtp">MTP</label>
+            <label><input type="radio" name="drafter" value="block">DFlash2</label>
+            <label><input type="radio" name="drafter" value="off">Off</label>
+          </div>
+          <small id="drafter-hint"></small>
+        </fieldset>
+        <fieldset aria-describedby="halogen-effort-hint">
+          <legend>Pi starting effort</legend>
+          <div class="settings-options">
+            <label><input type="radio" name="reasoning" value="off">Off</label>
+            <label><input type="radio" name="reasoning" value="low">Low</label>
+            <label><input type="radio" name="reasoning" value="medium">Medium</label>
+            <label><input type="radio" name="reasoning" value="high">High</label>
+            <label><input type="radio" name="reasoning" value="xhigh" checked>XHigh</label>
+          </div>
+          <small id="halogen-effort-hint">Change effort during a session with <code>/thinking</code> in Pi.</small>
+        </fieldset>
+        <div class="settings-limits">
+          <label>Context
+            <select id="halogen-context" name="context">
+              <option value="32768">32K</option>
+              <option value="65536">64K</option>
+              <option value="131072">128K</option>
+              <option value="262144" selected>256K</option>
+              <option value="524288">512K</option>
+              <option value="786432">768K</option>
+              <option value="1048576">1M</option>
+            </select>
+          </label>
+          <label>Active slots
+            <select name="slots">
+              <option selected>1</option>
+              <option>2</option>
+              <option>4</option>
+              <option>8</option>
+            </select>
+          </label>
+          <small>Active slots share one context pool. Larger windows reserve more GPU memory.</small>
+        </div>
+      </div>
+      <div>
+        <fieldset aria-describedby="halogen-cache-hint">
+          <legend>Prompt cache</legend>
+          <div class="settings-options">
+            <label><input type="radio" name="prompt_cache" value="2" checked>Fast</label>
+            <label><input type="radio" name="prompt_cache" value="1">Repeatable</label>
+            <label><input type="radio" name="prompt_cache" value="0">Off</label>
+          </div>
+          <small id="halogen-cache-hint"></small>
+        </fieldset>
+        <label class="settings-switch">
+          <span>SSD cache<small id="halogen-ssd-hint">Keep conversation state across restarts.</small></span>
+          <select id="halogen-ssd" name="ssd_gib">
+            <option value="0">Off</option>
+            <option value="4">4 GiB</option>
+            <option value="8">8 GiB</option>
+            <option value="16" selected>16 GiB</option>
+            <option value="32">32 GiB</option>
+            <option value="64">64 GiB</option>
+          </select>
+        </label>
+        <label class="settings-switch">
+          <span>8-bit KV cache<small>Uses less memory for the same context. Turn off for 16-bit KV.</small></span>
+          <input type="checkbox" role="switch" name="kv8" checked>
+        </label>
+      </div>
+    </div>
+    <footer>
+      <button type="button" class="defaults" id="halogen-defaults">Use defaults</button>
+      <button type="button" id="halogen-cancel">Cancel</button>
+      <button type="submit">Save settings</button>
+    </footer>
+  </form>
+</dialog>
+<dialog class="launch-settings" id="nano-settings" aria-labelledby="nano-title" aria-describedby="nano-help">
   <form id="nano-form">
     <h2 id="nano-title">Mistral 5 Nano</h2>
     <p id="nano-help">Changes apply the next time you start Crucible.</p>
-    <div class="nano-columns">
+    <div class="settings-columns">
       <div>
-        <label class="nano-field">Pi starting model
+        <label class="settings-field">Pi starting model
           <select name="pi_model" id="nano-model" aria-describedby="model-hint">
             <option value="mistral-5-nano">Stock</option>
             <option value="mistral-5-nano-prime">Prime</option>
@@ -45,7 +129,7 @@
         <small id="model-hint">Prime uses 14 experts during reasoning instead of 10. Switch with <code>/model</code> in Pi.</small>
         <fieldset aria-describedby="reasoning-hint">
           <legend>Pi reasoning</legend>
-          <div class="nano-options">
+          <div class="settings-options">
             <label><input type="radio" name="reasoning" value="off">Off</label>
             <label><input type="radio" name="reasoning" value="low" checked>Low</label>
             <label><input type="radio" name="reasoning" value="high">High</label>
@@ -55,7 +139,7 @@
         </fieldset>
         <fieldset aria-describedby="room-hint">
           <legend>Answer room</legend>
-          <div class="nano-options">
+          <div class="settings-options">
             <label><input type="radio" name="room" value="0" checked>Off</label>
             <label><input type="radio" name="room" value="auto">Auto</label>
             <label><input type="radio" name="room" id="nano-custom" value="custom">Custom</label>
@@ -65,7 +149,7 @@
           </label>
           <small id="room-hint">Reserve tokens for the final answer. Auto reserves 15% or at least 1,024 tokens, which can cut reasoning short on small requests.</small>
         </fieldset>
-        <label class="nano-switch">
+        <label class="settings-switch">
           <span>Retry malformed tool calls<small>Give Nano one more try with a constrained format.</small></span>
           <input id="nano-retry" type="checkbox" role="switch" name="tool_retry">
         </label>
@@ -73,7 +157,7 @@
       <div>
         <fieldset aria-describedby="precision-hint">
           <legend>Precision</legend>
-          <div class="nano-options">
+          <div class="settings-options">
             <label><input type="radio" name="precision" value="packed" checked>Packed</label>
             <label><input type="radio" name="precision" id="nano-exl3" value="exl3">EXL3</label>
             <label><input type="radio" name="precision" id="nano-exact" value="exact">Exact</label>
@@ -81,7 +165,7 @@
           <small id="precision-hint">Packed is the default. EXL3 uses calibrated weights. Exact is slower.</small>
           <small id="exl3-install" hidden>Install EXL3 with <code>bin/models.sh download crucible --exl3</code></small>
         </fieldset>
-        <div class="nano-limits">
+        <div class="settings-limits">
           <label>Context
             <select id="nano-context" name="context">
               <option value="32768">32K</option>
@@ -114,7 +198,7 @@
           </label>
           <small id="ssd-hint">SSD cache keeps conversation state across restarts.</small>
         </div>
-        <label class="nano-switch">
+        <label class="settings-switch">
           <span>Automatic KV cleanup<small>Crucible can free unused GPU cache pages after this delay.</small></span>
           <select name="kv_cleanup_seconds">
             <option value="0" selected>Off</option>
@@ -124,22 +208,22 @@
             <option value="1800">30 minutes</option>
           </select>
         </label>
-        <label class="nano-switch">
+        <label class="settings-switch">
           <span>Reply reuse<small id="reuse-hint">Reuse the previous reply when the conversation matches.</small></span>
           <input id="nano-reuse" type="checkbox" role="switch" name="reuse_reply">
         </label>
-        <label class="nano-switch">
+        <label class="settings-switch">
           <span>Embedded MTP<small>Draft tokens with Nano’s prediction head.</small></span>
           <input id="nano-mtp" type="checkbox" role="switch" name="mtp" checked>
         </label>
-        <label class="nano-switch">
+        <label class="settings-switch">
           <span>Prompt lookup<small id="lookup-hint">Reuse up to 7 matching prompt tokens.</small></span>
           <input id="nano-lookup" type="checkbox" role="switch" name="lookup">
         </label>
       </div>
     </div>
     <footer>
-      <button type="button" id="nano-defaults">Use defaults</button>
+      <button type="button" class="defaults" id="nano-defaults">Use defaults</button>
       <button type="button" id="nano-cancel">Cancel</button>
       <button type="submit" class="nano-save">Save settings</button>
     </footer>

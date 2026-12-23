@@ -16,6 +16,7 @@ use tauri::{ipc::Channel, Webview};
 use tokio::{io::AsyncReadExt, process::Command, sync::oneshot, time::timeout};
 
 const ENGINES: [&str; 3] = ["halogen", "gufo", "crucible"];
+const CONTEXT_CHOICES: [u32; 7] = [32768, 65536, 131072, 262144, 524288, 786432, 1048576];
 const COMPONENTS: [&str; 3] = ["prometheus", "exporter", "probe"];
 pub struct Backend {
     pub root: PathBuf,
@@ -141,6 +142,11 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "GUFO_MODEL",
         "NPU_MODELS",
         "VISION",
+        "HALOGEN_DRAFTER",
+        "HALOGEN_KV_SLOTS",
+        "HALOGEN_PROMPT_CACHE",
+        "HALOGEN_SSD_GIB",
+        "HALOGEN_REASONING",
         "CRUCIBLE_EXACT",
         "CRUCIBLE_PRECISION",
         "CRUCIBLE_NEMO_TRUNK",
@@ -208,6 +214,49 @@ enum Precision {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct HalogenSettings {
+    context: u32,
+    slots: u8,
+    kv8: bool,
+    prompt_cache: u8,
+    ssd_gib: u8,
+    drafter: String,
+    reasoning: String,
+}
+
+impl HalogenSettings {
+    fn apply(&self, cmd: &mut Command, profile: &str) -> Result<(), String> {
+        let qwen4 = profile == "qwen4-35b-a3b";
+        if !CONTEXT_CHOICES.contains(&self.context)
+            || (!qwen4 && self.context > 262144)
+            || !matches!(self.slots, 1 | 2 | 4 | 8)
+            || self.prompt_cache > 2
+            || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
+            || (self.prompt_cache == 0 && self.ssd_gib != 0)
+            || !(matches!(self.drafter.as_str(), "auto" | "off")
+                || (qwen4 && matches!(self.drafter.as_str(), "mtp" | "block")))
+            || !(matches!(self.reasoning.as_str(), "off" | "low" | "xhigh")
+                || self.reasoning == if qwen4 { "high" } else { "medium" })
+        {
+            return Err("Invalid Halogen settings".into());
+        }
+        cmd.env("CONTEXT", self.context.to_string())
+            .env("HALOGEN_KV_SLOTS", self.slots.to_string())
+            .env("KV8", if self.kv8 { "on" } else { "off" })
+            .env("HALOGEN_PROMPT_CACHE", self.prompt_cache.to_string())
+            .env("HALOGEN_SSD_GIB", self.ssd_gib.to_string())
+            .env("HALOGEN_DRAFTER", &self.drafter)
+            .env(
+                "SPECULATIVE",
+                if self.drafter == "off" { "off" } else { "on" },
+            )
+            .env("HALOGEN_REASONING", &self.reasoning);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CrucibleSettings {
     context: u32,
     cache_mib: u32,
@@ -225,10 +274,8 @@ pub struct CrucibleSettings {
 
 impl CrucibleSettings {
     fn apply(&self, cmd: &mut Command) -> Result<(), String> {
-        if !matches!(
-            self.context,
-            32768 | 65536 | 131072 | 262144 | 524288 | 786432 | 1048576
-        ) || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
+        if !CONTEXT_CHOICES.contains(&self.context)
+            || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
             || !matches!(self.kv_cleanup_seconds, 0 | 60 | 300 | 900 | 1800)
             || (self.ssd_gib != 0 && self.cache_mib == 0)
@@ -290,6 +337,7 @@ pub enum Action {
         profile: String,
         npu: bool,
         vision: Option<bool>,
+        halogen: Option<HalogenSettings>,
         crucible: Option<CrucibleSettings>,
     },
     Stop {
@@ -309,6 +357,7 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             engine,
             profile,
             npu,
+            halogen,
             crucible,
             ..
         } => {
@@ -321,6 +370,9 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             }
             if *npu && !matches!(engine, Engine::Halogen) {
                 return Err("Only Halogen supports NPU models".into());
+            }
+            if halogen.is_some() && !matches!(engine, Engine::Halogen) {
+                return Err("Only Halogen accepts Halogen settings".into());
             }
             if crucible.is_some() && !matches!(engine, Engine::Crucible) {
                 return Err("Only Crucible accepts Nano settings".into());
@@ -430,6 +482,7 @@ pub async fn dashboard_action(
         profile,
         vision,
         npu,
+        halogen,
         crucible,
     } = &action
     {
@@ -446,6 +499,9 @@ pub async fn dashboard_action(
             ));
         }
         cmd.env("VISION", if enabled { "on" } else { "off" });
+        if let Some(settings) = halogen {
+            settings.apply(&mut cmd, profile)?;
+        }
         if let Some(settings) = crucible {
             settings.apply(&mut cmd)?;
         }
@@ -546,6 +602,7 @@ fn state_from(
         engines[*engine] = json!({"state":state,"since":c.map(|c|c["StartedAt"].clone()).unwrap_or(json!(0)),
             "weights":c.map(|c|c["Labels"]["io.strix-halo-inference.weights"].as_str().unwrap_or("unknown")),
             "vision":c.and_then(|c|c["Labels"]["io.strix-halo-inference.vision"].as_str()),
+            "halogen":c.and_then(|c|c["Labels"]["io.strix-halo-inference.halogen"].as_str()),
             "crucible":c.and_then(|c|c["Labels"]["io.strix-halo-inference.crucible"].as_str()),
             "pi_model":c.and_then(|c|c["Labels"]["io.strix-halo-inference.pi-model"].as_str())});
         if c.is_some() {
@@ -730,6 +787,7 @@ mod tests {
             profile: "../x".into(),
             npu: false,
             vision: Some(false),
+            halogen: None,
             crucible: None,
         })
         .is_err());
@@ -738,6 +796,7 @@ mod tests {
             profile: "default".into(),
             npu: true,
             vision: Some(true),
+            halogen: None,
             crucible: None,
         })
         .is_err());
@@ -747,6 +806,7 @@ mod tests {
                 profile: "default".into(),
                 npu: true,
                 vision: Some(true),
+                halogen: None,
                 crucible: None,
             })
             .unwrap()
