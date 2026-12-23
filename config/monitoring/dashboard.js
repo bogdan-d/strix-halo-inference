@@ -6,7 +6,7 @@
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
-/** @typedef {{context: number, cache_mib: number, ssd_gib: number, pi_model: string, reasoning: string, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
+/** @typedef {{context: number, cache_mib: number, ssd_gib: number, kv_cleanup_seconds: number, pi_model: string, reasoning: string, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
 /** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, crucible: string|null}} Engine */
 /** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}[]>}} State */
 
@@ -589,6 +589,7 @@ function nanoSettings(actions) {
       reasoning: String(data.get("reasoning")), precision: exact.checked ? "exact" : exl3.checked ? "exl3" : "packed",
       reuse_reply: reuse.checked,
       context: Number(context.value), cache_mib: Number(ram.value), ssd_gib: Number(ssd.value),
+      kv_cleanup_seconds: Number(data.get("kv_cleanup_seconds")),
       mtp: mtp.checked, lookup: lookup.checked,
     };
     const label = {packed: "Packed", exl3: "EXL3", exact: "Exact"}[settings.precision];
@@ -598,6 +599,7 @@ function nanoSettings(actions) {
       + (settings.answer_room !== "0" ? ` · Answer room ${settings.answer_room}` : "")
       + (settings.tool_retry ? " · Tool retry on" : "")
       + (settings.reuse_reply ? " · Reply reuse on" : "")
+      + (settings.kv_cleanup_seconds ? ` · KV cleanup ${settings.kv_cleanup_seconds / 60} min` : "")
       + (settings.ssd_gib ? ` · SSD ${settings.ssd_gib} GiB` : " · SSD off");
     return settings;
   }

@@ -59,10 +59,10 @@ assert not any(n in os.environ for n in ('WEIGHTS','GUFO_MODEL'))
 action={'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}
 if a[:2]==['crucible','start']:
     action['nano']=[os.environ[k] for k in ('CONTEXT','CRUCIBLE_CACHE_MIB','CRUCIBLE_SSD_GIB','CRUCIBLE_REASONING','CRUCIBLE_PRECISION','CRUCIBLE_NEMO_REUSE_REPLY','SPECULATIVE','CRUCIBLE_LOOKUP',
-                                          'CRUCIBLE_PI_MODEL','CRUCIBLE_THINKING_ANSWER_ROOM','CRUCIBLE_TOOL_CALL_RETRY')]
+                                          'CRUCIBLE_PI_MODEL','CRUCIBLE_THINKING_ANSWER_ROOM','CRUCIBLE_TOOL_CALL_RETRY','CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS')]
     assert 'CRUCIBLE_EXACT' not in os.environ and 'CRUCIBLE_NEMO_TRUNK' not in os.environ
 else:
-    assert 'CRUCIBLE_EXACT' not in os.environ and 'CRUCIBLE_SSD_GIB' not in os.environ
+    assert 'CRUCIBLE_EXACT' not in os.environ and 'CRUCIBLE_SSD_GIB' not in os.environ and 'CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS' not in os.environ
 Path('action.json').write_text(json.dumps(action))
 time.sleep(2)
 print(a[0], 'fixture refused');sys.exit(1)
@@ -78,7 +78,8 @@ print(a[0], 'fixture refused');sys.exit(1)
         address=f'127.0.0.1:{port}'
         env=dict(os.environ,INFERENCE_ROOT=str(root),WEBKIT_INSPECTOR_HTTP_SERVER=address,
                  PATH=str(root/'commands')+':'+os.environ['PATH'],CACHE_ROOT=str(root/'cache'),
-                 WEIGHTS='wrong',GUFO_MODEL='wrong',NPU_MODELS='wrong',VISION='wrong',CRUCIBLE_EXACT='1',CRUCIBLE_SSD_GIB='64',DASHBOARD_NPU_MODELS='decider-0.8b')
+                 WEIGHTS='wrong',GUFO_MODEL='wrong',NPU_MODELS='wrong',VISION='wrong',CRUCIBLE_EXACT='1',CRUCIBLE_SSD_GIB='64',
+                 CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS='60',DASHBOARD_NPU_MODELS='decider-0.8b')
         os.environ['INFERENCE_INSPECTOR']=address
         with (SCRATCH/'desktop-fixture.log').open('w') as log:
             app=subprocess.Popen([str(ROOT/'cache/desktop/target/release/inference-desktop')],env=env,stdout=log,stderr=log)
@@ -107,12 +108,13 @@ print(a[0], 'fixture refused');sys.exit(1)
                 assert subprocess.run([str(ROOT/'cache/desktop/target/release/inference-desktop')],env=env,capture_output=True,timeout=5).returncode==0
                 # Real command validation refuses injection before a helper can run.
                 options = dict(context=32768,cache_mib=0,ssd_gib=0,reasoning='max',precision='exact',reuse_reply=False,mtp=False,lookup=False,
-                               pi_model='mistral-5-nano',answer_room='0',tool_retry=False)
+                               pi_model='mistral-5-nano',answer_room='0',tool_retry=False,kv_cleanup_seconds=0)
                 for action in ({'kind':'start','engine':'other','profile':'default','npu':False},
                                {'kind':'start','engine':'gufo','profile':'default','npu':False,'crucible':options},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'context':1048577}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'lookup':True}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'ssd_gib':16}},
+                               {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'kv_cleanup_seconds':61}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'reuse_reply':True}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'answer_room':'262145'}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'pi_model':'unknown'}},
@@ -141,22 +143,24 @@ print(a[0], 'fixture refused');sys.exit(1)
                     nano.ssd_gib.disabled && nano.ssd_gib.value === "0"''')
                 assert view.evaluate('''!nano.reuse_reply.checked && !nano.reuse_reply.disabled''')
                 assert view.evaluate('''nano.pi_model.value === "mistral-5-nano" && nano.room.value === "0" &&
-                    nano.tokens.disabled && !nano.tool_retry.checked && byId("release-kv").hidden''')
+                    nano.tokens.disabled && !nano.tool_retry.checked && byId("release-kv").hidden &&
+                    nano.kv_cleanup_seconds.value === "0" && !nano.kv_cleanup_seconds.disabled''')
                 assert view.evaluate('''nano.reuse_reply.click(); byId("nano-exact").click();
                     nano.reuse_reply.disabled && !nano.reuse_reply.checked''')
                 view.evaluate('''nano.cache_mib.value="4096"; nano.cache_mib.dispatchEvent(new Event("change", {bubbles:true}));
                     nano.reasoning.value="max"; byId("nano-exl3").click(); nano.reuse_reply.click();
                     nano.pi_model.value="mistral-5-nano-prime-ablit"; byId("nano-custom").click(); nano.tokens.value="768"; nano.tool_retry.click();
-                    nano.context.value="1048576"; nano.ssd_gib.value="16";
+                    nano.context.value="1048576"; nano.ssd_gib.value="16"; nano.kv_cleanup_seconds.value="1800";
                     document.querySelector(".nano-save").click(); true''')
                 assert not (root/'action.json').exists()
                 assert view.evaluate('byId("nano-open").click(); nano.tokens.value === "768" && !nano.tokens.disabled && nano.tool_retry.checked')
-                assert view.evaluate('byId("nano-defaults").click(); nano.ssd_gib.value === "0" && nano.precision.value === "packed" && !nano.reuse_reply.checked && nano.tokens.disabled')
+                assert view.evaluate('''byId("nano-defaults").click(); nano.ssd_gib.value === "0" && nano.precision.value === "packed" &&
+                    !nano.reuse_reply.checked && nano.tokens.disabled && nano.kv_cleanup_seconds.value === "0"''')
                 view.evaluate('byId("nano-cancel").click(); true')
                 view.evaluate('document.querySelector(".engine-start[data-id=crucible]").click();true')
                 wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("crucible fixture refused")'))
                 assert json.loads((root/'action.json').read_text())=={'argv':['crucible','start','--weights','mistral-5-nano'],
-                    'npu':None,'vision':'on','nano':['1048576','4096','16','max','exl3','1','off','0','mistral-5-nano-prime-ablit','768','1']}
+                    'npu':None,'vision':'on','nano':['1048576','4096','16','max','exl3','1','off','0','mistral-5-nano-prime-ablit','768','1','1800']}
                 (root/'action.json').unlink()
                 assert view.evaluate('!document.querySelector("#vision-halogen").checked')
                 view.evaluate('document.querySelector("#vision-halogen").click();document.querySelector("#npu").click();true')
@@ -178,7 +182,7 @@ print(a[0], 'fixture refused');sys.exit(1)
                 wait_for(lambda:not Path(f'/proc/{pid}').exists())
                 wait_for(lambda:view.evaluate('!!window.inferenceTransport'))
                 assert view.evaluate('document.getElementById("nano-summary").textContent')==(
-                    'EXL3 · 1M · Pi max · Prime + Abliterated · Answer room 768 · Tool retry on · Reply reuse on · SSD 16 GiB')
+                    'EXL3 · 1M · Pi max · Prime + Abliterated · Answer room 768 · Tool retry on · Reply reuse on · KV cleanup 30 min · SSD 16 GiB')
                 view.evaluate('document.querySelector("#metrics").click();true')
                 assert view.evaluate('localStorage.getItem("metrics-view")')=='graphs'
                 view.evaluate('tail("halogen");true')

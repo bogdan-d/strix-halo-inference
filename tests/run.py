@@ -97,7 +97,7 @@ else:
                MEMLOCK_KIB="unlimited", PI_AGENT_DIRS=f"{temp}/pi/agent:{temp}/pi-bolt-trial/agent")
     env.pop("NPU_MODELS", None)
     for key in ("CRUCIBLE_EXACT", "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING",
-                "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB"):
+                "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS"):
         env.pop(key, None)
 
     def run(*args, **overrides):
@@ -486,7 +486,7 @@ else:
                              "--model-id": "mistral-5-nano", "--streams": "1", "--conversation-cache-mib": "2048",
                              "--ablate": "/models/OpenUncensored/NemoChonk-Nano-95B-A7B-Uncensored/abliteration_edit.safetensors",
                              "--ablate-mode": "request", "--lookup": "0", "--memory-reserve-gib": "12",
-                             "--thinking-answer-room": "0"}.items():
+                             "--thinking-answer-room": "0", "--kv-cold-max-idle-seconds": "0"}.items():
         assert launch[launch.index(option) + 1] == expected, launch
     assert set(launch[i+1] for i, flag in enumerate(launch) if flag == "--env") == {
         "CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]", "CRUCIBLE_NO_UPDATE_CHECK=1", "CRUCIBLE_NEMO_REUSE_REPLY=0"}
@@ -523,6 +523,7 @@ else:
     for invalid in ({"CONTEXT": "1048577"}, {"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
                     {"CRUCIBLE_PI_MODEL": "mistral-5-nano-ablit-prime"}, {"CRUCIBLE_TOOL_CALL_RETRY": "yes"},
                     {"CRUCIBLE_THINKING_ANSWER_ROOM": "262145"}, {"CRUCIBLE_THINKING_ANSWER_ROOM": "1.2"},
+                    {"CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS": "-1"},
                     {"CRUCIBLE_PRECISION": "other"}, {"CRUCIBLE_NEMO_REUSE_REPLY": "2"},
                     {"CRUCIBLE_PRECISION": "exl3", "CRUCIBLE_EXACT": "1"},
                     {"CRUCIBLE_PRECISION": "exact", "CRUCIBLE_NEMO_REUSE_REPLY": "1"},
@@ -530,10 +531,13 @@ else:
                     {"CRUCIBLE_CACHE_MIB": "-1"}, {"SPECULATIVE": "off", "CRUCIBLE_LOOKUP": "7"}):
         assert run("crucible", "start", **invalid).returncode == 2
     assert run("crucible", "start", "--weights", "mistral-5-nano", VISION="off", CONTEXT="32768",
+               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="60",
                CRUCIBLE_EXACT="1", CRUCIBLE_REASONING="max", CRUCIBLE_CACHE_MIB="0", SPECULATIVE="off").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert "--no-vision" in launch
     assert launch[launch.index("CRUCIBLE_EXACT=1") - 1] == "--env"
+    assert launch[launch.index("--kv-cold-max-idle-seconds") + 1] == "60"
+    assert any("KV cleanup 1 min" in arg for arg in launch)
     assert launch[launch.index("--mtp-window") + 1] == launch[launch.index("--conversation-cache-mib") + 1] == "0"
     assert json.loads(selection.read_text())["thinking"] == "max"
     models, settings = pi(agents[0])

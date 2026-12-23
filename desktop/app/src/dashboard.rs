@@ -147,6 +147,7 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "CRUCIBLE_NEMO_REUSE_REPLY",
         "CRUCIBLE_CACHE_MIB",
         "CRUCIBLE_SSD_GIB",
+        "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
         "CRUCIBLE_LOOKUP",
         "CRUCIBLE_REASONING",
         "CRUCIBLE_PI_MODEL",
@@ -211,6 +212,7 @@ pub struct CrucibleSettings {
     context: u32,
     cache_mib: u32,
     ssd_gib: u32,
+    kv_cleanup_seconds: u32,
     pi_model: String,
     reasoning: String,
     answer_room: String,
@@ -228,6 +230,7 @@ impl CrucibleSettings {
             32768 | 65536 | 131072 | 262144 | 524288 | 786432 | 1048576
         ) || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
+            || !matches!(self.kv_cleanup_seconds, 0 | 60 | 300 | 900 | 1800)
             || (self.ssd_gib != 0 && self.cache_mib == 0)
             || (self.reuse_reply && matches!(self.precision, Precision::Exact))
             || !matches!(
@@ -250,6 +253,10 @@ impl CrucibleSettings {
         cmd.env("CONTEXT", self.context.to_string())
             .env("CRUCIBLE_CACHE_MIB", self.cache_mib.to_string())
             .env("CRUCIBLE_SSD_GIB", self.ssd_gib.to_string())
+            .env(
+                "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
+                self.kv_cleanup_seconds.to_string(),
+            )
             .env("CRUCIBLE_REASONING", &self.reasoning)
             .env("CRUCIBLE_PI_MODEL", &self.pi_model)
             .env("CRUCIBLE_THINKING_ANSWER_ROOM", &self.answer_room)

@@ -60,6 +60,8 @@ def show_configuration(engine: str, container: dict) -> None:
             precision, reuse = "exact", "automatic"
         print(f"Configured precision: {precision}")
         print(f"Reply reuse: {reuse}")
+        idle = setting(args, "--kv-cold-max-idle-seconds")
+        print(f"Automatic KV cleanup: {idle + ' s' if idle and idle != '0' else 'off'}")
         print(f"Answer room: {setting(args, '--thinking-answer-room') or '0'}")
         print(f"Tool call retry: {'on' if '--tool-call-retry' in args else 'off'}")
         if setting(args, "--ablate-mode") == "request":

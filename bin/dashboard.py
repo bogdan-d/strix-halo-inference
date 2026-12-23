@@ -57,6 +57,7 @@ CRUCIBLE_SETTINGS = {
     "context": ("CONTEXT", {v: v for v in ("32768", "65536", "131072", "262144", "524288", "786432", "1048576")}),
     "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
     "ssd_gib": ("CRUCIBLE_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
+    "kv_cleanup_seconds": ("CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS", {v: v for v in ("0", "60", "300", "900", "1800")}),
     "reasoning": ("CRUCIBLE_REASONING", {v: v for v in ("off", "low", "high", "max")}),
     "pi_model": ("CRUCIBLE_PI_MODEL", {v: v for v in ("mistral-5-nano", "mistral-5-nano-prime",
                                                        "mistral-5-nano-ablit", "mistral-5-nano-prime-ablit")}),
@@ -223,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
         env = os.environ.copy()
         for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT", "CRUCIBLE_PRECISION",
                     "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK", "CRUCIBLE_PI_MODEL",
-                    "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY",
+                    "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
                     "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)
         if separator:

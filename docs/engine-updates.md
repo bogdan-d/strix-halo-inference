@@ -1,5 +1,17 @@
 # Engine updates
 
+## December 23 Crucible 0.56.0
+
+Updated the [Crucible pin](../config/pins.env) from 0.55.0 to [0.56.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.56.0). Both the stable and versioned Linux amd64 images matched the tag at `8b86ca65ef25c7033a879a5e95b64713b833b1b0`. [Automatic KV cleanup](crucible.md#release-idle-kv-memory) defaults to Off. Packed, one 256K stream, embedded MTP, vision, 2 GiB RAM-only conversation storage and reply reuse off remain the defaults.
+
+On balanced power, the default launch passed readiness, generation, conversation, forced and streamed tool calls, cancellation and another generation. Stock Nano read the code in a synthetic 1288×728 image correctly. The application and Pi checks used isolated settings and caches.
+
+With **1 minute** selected in the desktop app, Packed retrieved a code from a 136,053-token prompt. The KV pool grew from two segments to three. After 80 seconds idle, it still held 2,126 cold pages. By 100 seconds the engine had evicted 78 pages during idle cleanup, released 402.25 MiB and returned to the two-segment minimum. The pressure eviction counter stayed at zero. Another generation succeeded.
+
+An EXL3 launch with **5 minutes**, a 16 GiB SSD cache and a 96-token answer reserve returned a correct Prime answer after the reserve closed reasoning. The pool reported a 73°C write cutoff and a 300 GiB daily write limit. We did not exercise the thermal trigger, SSD recovery, Exact or the longer timeout periods.
+
+The diagnostic reported 105.47 GiB of GTT against a 130 GB target. It and all three launches reported a non-crun runtime. Each launch logged one ignored `CRUCIBLE_CONTAINER_OPEN_BIND`, one lenient-field notice and one unauthenticated listener warning. Podman published only `127.0.0.1:8790`. Five watchdog notices covered one 3.3-second gap on the image and four 1.8–2.1-second gaps during the long prompt. Both requests completed. Samsung 990 PRO readings peaked at 50.85°C composite and 69.85°C on sensor 2. After stop, no KFD client remained and GTT returned to about 1.1 GiB.
+
 ## December 23 Crucible 0.55.0
 
 Updated only the [Crucible pin](../config/pins.env) from 0.51.5 to [0.55.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.55.0). The Linux amd64 image revision matches tagged commit `b992bf76e81b4c7019b8be38f772b66fa5419176`. The [Nano controls](crucible.md#launch-choices) add the Pi starting model, answer room and one retry for malformed tool calls. The default stays stock Nano with Packed precision, low effort, embedded MTP, 2 GiB RAM-only snapshots and reply reuse explicitly off. Answer room and retry start off. EXL3 now uses `--trunk`.

@@ -51,6 +51,7 @@ h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .nano-limits small { grid-column: 1 / -1; }
 .nano-limits label:has(:disabled) { color: var(--muted); }
 #nano-form select { display: block; width: 100%; margin-top: 6px; background: var(--bg); }
+#nano-form .nano-switch select { width: auto; flex: none; margin: 0; }
 .nano-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .nano-switch input { appearance: none; flex: none; width: 36px; border-radius: 12px; margin: 0; padding: 3px; background: var(--na); cursor: pointer; }
 .nano-switch input::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }

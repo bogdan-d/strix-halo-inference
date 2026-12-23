@@ -141,6 +141,12 @@ if [[ "$ENGINE" == crucible ]]; then
   CRUCIBLE_LOOKUP="${CRUCIBLE_LOOKUP:-0}"
   CRUCIBLE_CACHE_MIB="${CRUCIBLE_CACHE_MIB:-2048}"
   CRUCIBLE_SSD_GIB="${CRUCIBLE_SSD_GIB:-0}"
+  KV_CLEANUP_SECONDS="${CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS:-0}"
+  case "$KV_CLEANUP_SECONDS" in
+    0) KV_CLEANUP=off ;;
+    60|300|900|1800) KV_CLEANUP="$((KV_CLEANUP_SECONDS / 60)) min" ;;
+    *) echo 'CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS must be 0, 60, 300, 900 or 1800.' >&2; exit 2 ;;
+  esac
   CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
   CRUCIBLE_THINKING_ANSWER_ROOM="${CRUCIBLE_THINKING_ANSWER_ROOM:-0}"
   CRUCIBLE_TOOL_CALL_RETRY="${CRUCIBLE_TOOL_CALL_RETRY:-0}"
@@ -297,11 +303,12 @@ elif [[ "$ENGINE" == crucible ]]; then
   fi
   ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
-    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · Pi start $CRUCIBLE_REASONING · Answer room ${CRUCIBLE_THINKING_ANSWER_ROOM} · Tool retry $TOOL_RETRY"
+    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · KV cleanup $KV_CLEANUP · Pi start $CRUCIBLE_REASONING · Answer room ${CRUCIBLE_THINKING_ANSWER_ROOM} · Tool retry $TOOL_RETRY"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
     "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp "${STATE_ARGS[@]}"
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
     --memory-reserve-gib 12 --conversation-cache-mib "$CRUCIBLE_CACHE_MIB" --lookup "$CRUCIBLE_LOOKUP"
+    --kv-cold-max-idle-seconds "$KV_CLEANUP_SECONDS"
     --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request
     --thinking-answer-room "$CRUCIBLE_THINKING_ANSWER_ROOM")
   [[ "$PRECISION" != EXL3 ]] || ARGS+=(--trunk "/models/${WEIGHT_PATHS[9]}")

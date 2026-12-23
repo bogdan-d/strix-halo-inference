@@ -79,12 +79,15 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert "Configured host snapshot budget: 2.00 GiB" in output
     assert "Per-request abliteration: mistral-5-nano-ablit" in output
     assert "Configured precision: packed" in output and "Reply reuse: off" in output
+    assert "Automatic KV cleanup: off" in output
     container["Config"]["Env"] = ["CRUCIBLE_NEMO_REUSE_REPLY=1"]
-    container["Config"]["Cmd"].extend(["--trunk", "/models/exl3", "--thinking-answer-room", "768", "--tool-call-retry"])
+    container["Config"]["Cmd"].extend(["--trunk", "/models/exl3", "--thinking-answer-room", "768", "--tool-call-retry",
+                                      "--kv-cold-max-idle-seconds", "900"])
     result, output = check("crucible", {"status": "ok", "sessions": 1, "context": 262144})
     assert result == 0 and "Configured precision: exl3" in output and "Reply reuse: on" in output
     assert "Answer room: 768" in output and "Tool call retry: on" in output
-    del container["Config"]["Cmd"][-5:]
+    assert "Automatic KV cleanup: 900 s" in output
+    del container["Config"]["Cmd"][-7:]
     container["Config"]["Env"] = ["CRUCIBLE_EXACT=1"]
     container["Config"]["Cmd"].remove("--no-state-dir")
     container["Config"]["Cmd"].extend(["--mtp-window", "0", "--lookup", "0", "--state-dir", "/cache/states",
