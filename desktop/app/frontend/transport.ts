@@ -1,7 +1,7 @@
 // This is the only native/browser boundary; the shared chart and control code stays type-checked.
 (() => {
     const core = window.__TAURI__!.core;
-    type NativeAction = {kind:"start";engine:string;profile:string;npu:boolean;vision?:boolean;crucible?:CrucibleSettings;halogen?:HalogenSettings} | {kind:"stop"|"clear";engine:string} | {kind:"release_kv"} | {kind:"monitoring";start:boolean};
+    type NativeAction = {kind:"start";engine:string;profile:string;npu:boolean;vision?:boolean;crucible?:CrucibleSettings;halogen?:HalogenSettings;gufo?:GufoSettings} | {kind:"stop"|"clear";engine:string} | {kind:"release_kv"} | {kind:"monitoring";start:boolean};
     let serial = 0;
     // Serialize stream replacement so an older async start cannot replace a newer viewer.
     let previous: Promise<void> = Promise.resolve();
@@ -21,6 +21,7 @@
             } else if (parts[0] === 'engine' && ['start','start-npu'].includes(parts[2]) && (parts.length === 4 || (parts.length === 5 && ['off','on'].includes(parts[4])))) {
                 action = {kind:'start',engine:parts[1],profile:parts[3],npu:parts[2] === 'start-npu',vision:parts.length === 5 ? parts[4] === 'on' : undefined};
                 if (settings && "drafter" in settings) action.halogen = settings;
+                else if (settings && "sessions" in settings) action.gufo = settings;
                 else action.crucible = settings;
             } else throw new Error('Unknown dashboard action');
             const result = await core.invoke<{status:number;text:string}>('dashboard_action',{action});

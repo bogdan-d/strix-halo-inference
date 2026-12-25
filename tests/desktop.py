@@ -38,7 +38,10 @@ assert action == 'dashboard'
 profile = 'mistral-5-nano' if engine == 'crucible' else 'default'
 entry = {'id': profile, 'available': True, 'label': 'Fixture', 'vision_available': engine != 'gufo', 'exl3_available': True,
          'vision_download': f'bin/models.sh download {engine} {profile} --projector' if engine == 'gufo' else None}
-print(json.dumps([entry, entry | {'id':'qwen4-35b-a3b', 'label':'Qwen4 35B-A3B · HT5'}] if engine == 'halogen' else [entry]))
+if engine == 'gufo':
+    entry |= {'context': 262144, 'max_context': 262144, 'efforts': ['off', 'low', 'medium', 'xhigh'], 'drafter': 'DFlash2', 'mtp_available': False}
+long = {'max_context': 1048576, 'efforts': ['off', 'low', 'high', 'xhigh'], 'mtp_available': True} if engine == 'gufo' else {}
+print(json.dumps([entry] if engine == 'crucible' else [entry, entry | long | {'id':'qwen4-35b-a3b', 'label':'Qwen4 35B-A3B'}]))
 """)
         (root/'commands/podman').write_text('#!/usr/bin/env python3\nimport json,sys\nfrom pathlib import Path\ntext=Path("containers.json").read_text()\nif "{{.Names}} {{.ID}}" in sys.argv:\n    text="\\n".join(f"{c[\'Names\'][0]} {c[\'Id\']}" for c in json.loads(text) if c.get("State")=="running")\n    print("WARN[0000] stub warning",file=sys.stderr)\nprint(text)\n')
         # Record the scope instead of creating a real user unit that could collide with a live engine's.
@@ -60,6 +63,8 @@ assert not any(n in os.environ for n in ('WEIGHTS','GUFO_MODEL'))
 action={'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}
 if a[:2]==['halogen','start']:
     action['halogen']=[os.environ[k] for k in ('CONTEXT','HALOGEN_KV_SLOTS','KV8','HALOGEN_PROMPT_CACHE','HALOGEN_SSD_GIB','HALOGEN_DRAFTER','SPECULATIVE','HALOGEN_REASONING')]
+if a[:2]==['gufo','start']:
+    action['gufo']=[os.environ[k] for k in ('CONTEXT','GUFO_SESSIONS','GUFO_RAM_GIB','GUFO_SSD_GIB','SPECULATIVE','GUFO_REASONING')]
 if a[:2]==['crucible','start']:
     action['nano']=[os.environ[k] for k in ('CONTEXT','CRUCIBLE_CACHE_MIB','CRUCIBLE_SSD_GIB','CRUCIBLE_REASONING','CRUCIBLE_PRECISION','CRUCIBLE_NEMO_REUSE_REPLY','SPECULATIVE','CRUCIBLE_LOOKUP',
                                           'CRUCIBLE_PI_MODEL','CRUCIBLE_THINKING_ANSWER_ROOM','CRUCIBLE_TOOL_CALL_RETRY','CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS')]
@@ -114,11 +119,15 @@ print(a[0], 'fixture refused');sys.exit(1)
                                pi_model='mistral-5-nano',answer_room='0',tool_retry=False,kv_cleanup_seconds=0)
                 halogen = dict(context=65536,slots=2,kv8=False,prompt_cache=0,ssd_gib=0,drafter='block',reasoning='low')
                 start = dict(kind='start',engine='halogen',profile='qwen4-35b-a3b',npu=False,halogen=halogen)
+                gufo = dict(context=262144,sessions=1,ram_gib=2,ssd_gib=16,speculative='on',reasoning='xhigh')
+                gufo_start = dict(kind='start',engine='gufo',profile='default',npu=False,gufo=gufo)
                 for action in ({'kind':'start','engine':'other','profile':'default','npu':False},
                                start|{'engine':'gufo'}, start|{'profile':'default'},
                                start|{'halogen':halogen|{'ssd_gib':16}}, start|{'halogen':halogen|{'context':1048577}},
                                start|{'profile':'default','halogen':halogen|{'drafter':'auto','context':524288}},
                                {'kind':'start','engine':'gufo','profile':'default','npu':False,'crucible':options},
+                               gufo_start|{'engine':'halogen'}, gufo_start|{'gufo':gufo|{'sessions':3}}, gufo_start|{'gufo':gufo|{'context':1}},
+                               gufo_start|{'gufo':gufo|{'speculative':'dflash2'}}, gufo_start|{'gufo':gufo|{'ssd_gib':1}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'context':1048577}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'lookup':True}},
                                {'kind':'start','engine':'crucible','profile':'mistral-5-nano','npu':False,'crucible':options|{'ssd_gib':16}},
@@ -136,9 +145,26 @@ print(a[0], 'fixture refused');sys.exit(1)
                 assert view.evaluate('document.querySelector("#vision-gufo").disabled && !document.querySelector("#vision-gufo").checked')
                 assert view.evaluate('!document.querySelector("#vision-hint-gufo").hidden && document.querySelector("#vision-hint-gufo").textContent.includes("download gufo default --projector")')
                 assert view.evaluate('!document.querySelector(".engine-start[data-id=gufo]").disabled')
+                assert view.evaluate('byId("gufo-summary").textContent')=='256K · DFlash2 · Pi xhigh · RAM 2 GiB · SSD 16 GiB'
+                assert view.evaluate('''const gf = byId("gufo-form").elements;
+                    const weigh = id => { const sel = byId("weights-gufo"); sel.value=id; sel.dispatchEvent(new Event("change")); };
+                    byId("gufo-open").click();
+                    gf.speculative.value==="on" && gf.speculative[1].disabled && gf.reasoning[3].disabled && !gf.reasoning[2].disabled &&
+                    gf.context.value==="262144" && [...gf.context.options].every(o=>Number(o.value)<=262144)''')
+                assert view.evaluate('''byId("gufo-cancel").click(); weigh("qwen4-35b-a3b"); byId("gufo-open").click();
+                    gf.speculative[1].click(); gf.reasoning.value="high"; gf.context.value="1048576"; gf.sessions.value="2";
+                    gf.ram_gib.value="0"; gf.ssd_gib.value="4"; byId("gufo-form").requestSubmit();
+                    byId("gufo-summary").textContent==="1M · MTP · Pi high · 2 sessions · RAM off · SSD 4 GiB"''')
+                assert view.evaluate('''weigh("default"); byId("gufo-open").click();
+                    gf.context.value==="262144" && gf.sessions.value==="1" && gf.reasoning.value==="xhigh"''')
+                assert view.evaluate('''byId("gufo-cancel").click(); weigh("qwen4-35b-a3b"); byId("gufo-open").click();
+                    const kept = gf.context.value==="1048576" && gf.speculative.value==="mtp"; byId("gufo-defaults").click(); gf.sessions.value="8";
+                    gufo?.select({...state.weights.gufo[1], vision_available: true});
+                    const reset = gf.context.value==="262144" && gf.speculative.value==="on"; const edited = gf.sessions.value==="8"; byId("gufo-cancel").click(); kept && reset && edited''')
                 view.evaluate('document.querySelector(".engine-start[data-id=gufo]").click();true')
                 wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("fixture refused")'))
-                assert json.loads((root/'action.json').read_text())=={'argv':['gufo','start','--weights','default'],'npu':None,'vision':'off'}
+                assert json.loads((root/'action.json').read_text())=={'argv':['gufo','start','--weights','qwen4-35b-a3b'],'npu':None,'vision':'off',
+                    'gufo':['1048576','2','0','4','mtp','high']}
                 assert ' --unit=strix-halo-gufo-' in (root/'scope.txt').read_text()
                 (root/'action.json').unlink()
                 assert view.evaluate('document.querySelector("#weights-crucible").value')=='mistral-5-nano'

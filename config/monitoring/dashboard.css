@@ -26,7 +26,7 @@ h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .vision-hint { color: var(--muted); overflow-wrap: anywhere; }
 .engine-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .engine-start { border-color: var(--accent); }
-#nano-summary, #halogen-summary { align-self: center; color: var(--muted); font-size: 12px; }
+#nano-summary, #halogen-summary, #gufo-summary { align-self: center; color: var(--muted); font-size: 12px; }
 .launch-settings { width: min(796px, 94vw); max-height: 94vh; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; }
 .launch-settings::backdrop { background: rgb(0 3 9 / 65%); }
 .launch-settings form { padding: clamp(14px, 4vw, 22px); }
@@ -48,7 +48,7 @@ h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .settings-options label:has(:focus-visible) { outline: 2px solid var(--accent); }
 .settings-options label:hover { color: var(--text); }
 .settings-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); column-gap: 12px; margin: 18px 0; }
-#halogen-form .settings-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#halogen-form .settings-limits, #gufo-form .settings-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-limits small { grid-column: 1 / -1; }
 .settings-limits label:has(:disabled) { color: var(--muted); }
 .launch-settings form select { display: block; width: 100%; margin-top: 6px; background: var(--bg); }

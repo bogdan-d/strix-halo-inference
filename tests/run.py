@@ -97,7 +97,8 @@ else:
                MEMLOCK_KIB="unlimited", PI_AGENT_DIRS=f"{temp}/pi/agent:{temp}/pi-bolt-trial/agent")
     env.pop("NPU_MODELS", None)
     for key in ("CRUCIBLE_EXACT", "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING",
-                "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS"):
+                "CRUCIBLE_LOOKUP", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
+                "GUFO_REASONING", "GUFO_SESSIONS", "GUFO_RAM_GIB", "GUFO_SSD_GIB"):
         env.pop(key, None)
 
     def run(*args, **overrides):
@@ -369,6 +370,29 @@ else:
         assert launch[launch.index("--mtp-model") + 1] == "/models/unsloth/Qwen4-35B-A3B-GGUF/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf"
         assert "--mmproj" in launch and f"check gufo {profile} --mtp" in (temp / "models-calls").read_text().splitlines()
         calls.unlink()
+    # Gufo settings reach the engine, the container label and Pi.
+    assert run("gufo", "start").returncode == 0
+    launch = next(call for call in recorded() if call[0] == "run")
+    assert launch[launch.index("--sessions") + 1] == "1" and f"{env['CACHE_ROOT']}/gufo/default:/cache:rw" in launch
+    assert launch[launch.index("--cache-ram-bytes") + 1] == str(2 * 2**30) and launch[launch.index("--cache-disk-bytes") + 1] == str(16 * 2**30)
+    assert "io.strix-halo-inference.gufo=262144 tokens · Sessions 1 · DFlash2 · RAM cache 2 GiB · SSD 16 GiB · Pi xhigh" in launch
+    calls.unlink()
+    result = run("gufo", "start", "--weights", "qwen4-35b-a3b", CONTEXT="1048576", SPECULATIVE="mtp", GUFO_SESSIONS="2",
+                 GUFO_RAM_GIB="0", GUFO_SSD_GIB="0", GUFO_REASONING="high", HALOGEN_SSD_GIB="16")
+    assert result.returncode == 0, result
+    launch = next(call for call in recorded() if call[0] == "run")
+    assert launch[launch.index("--sessions") + 1] == "2" and launch[launch.index("--context") + 1] == "1048576"
+    assert launch[launch.index("--cache-ram-bytes") + 1] == "off"
+    assert not any(arg.startswith("--cache-disk") or arg.endswith(":/cache:rw") for arg in launch), launch
+    assert "io.strix-halo-inference.gufo=1048576 tokens · Sessions 2 · MTP · RAM cache off · SSD off · Pi high" in launch
+    calls.unlink()
+    for profile, invalid, message in (("default", {"GUFO_REASONING": "high"}, "off, low, medium, xhigh"), ("qwen4-35b-a3b", {"GUFO_REASONING": "medium"}, "off, low, high, xhigh"),
+                                      ("default", {"CONTEXT": "524288"}, "1024..262144"), ("default", {"GUFO_SESSIONS": "3"}, "GUFO_SESSIONS"),
+                                      ("default", {"GUFO_RAM_GIB": "3"}, "GUFO_RAM_GIB"), ("default", {"GUFO_SSD_GIB": "1"}, "GUFO_SSD_GIB")):
+        result = run("gufo", "start", "--weights", profile, **invalid)
+        assert result.returncode and message in result.stderr, result
+        assert not any(call[0] == "run" for call in recorded())
+    calls.unlink(missing_ok=True)
     for engine in ("halogen", "gufo"):
         result = run(engine, "start", SPECULATIVE="mtp")
         assert result.returncode and "SPECULATIVE=mtp requires" in result.stderr, result
@@ -593,6 +617,10 @@ else:
     assert run("gufo", "start", VISION="on").returncode == 0
     entry, = pi(agents[0])[0]["providers"]["gufo"]["models"]
     assert (entry["id"], entry["input"], entry["contextWindow"]) == ("qwen3.8-flash-next-vision", ["text", "image"], 262144)
+    assert run("gufo", "start", "--weights", "qwen4-35b-a3b", CONTEXT="1048576", GUFO_REASONING="low").returncode == 0
+    models, settings = pi(agents[0])
+    assert models["providers"]["gufo"]["models"][0]["contextWindow"] == 1048576
+    assert settings["modelThinkingLevels"]["gufo/qwen4-35b-a3b"] == "low"
     settings = pi(agents[0])[1] | {"defaultProvider": "anthropic", "defaultModel": "claude"}
     (agents[0] / "settings.json").write_text(json.dumps(settings))
     selection.write_text('{"provider":"anthropic","model":"claude","thinking":"high"}')

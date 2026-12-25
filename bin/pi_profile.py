@@ -150,10 +150,7 @@ def activate(engine: str, weights: str, pi_model: str, context: int, vision: str
     provider = dict(catalog, models=entries)
     key, base_key = f"{engine}/{model_id}", f"{engine}/{base_id}"
     thinking = defaults.get("modelThinkingLevels", {}).get(base_key)
-    if engine == "crucible":
-        thinking = os.environ.get("CRUCIBLE_REASONING") or thinking
-    elif engine == "halogen":
-        thinking = os.environ.get("HALOGEN_REASONING") or thinking
+    thinking = os.environ.get(f"{engine.upper()}_REASONING") or thinking
     compaction = defaults.get("compaction", {}).get("modelOverrides", {}).get(base_key)
     if compaction:
         compaction = {name: min(value, cap) for name, value in compaction.items()}

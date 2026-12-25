@@ -22,7 +22,7 @@ container = {
         "Labels": {"org.opencontainers.image.version": "old-running-version", "io.strix-halo-inference.weights": "abliterated"},
         "Env": ["HALOGEN_CTX=65536", "HALOGEN_DRAFTER_DEFAULT=0", "HALOGEN_CACHE_DISK_GIB=8"],
         "Cmd": ["gufo", "serve", "--model", "/models/trial.gguf", "--context", "65536", "--speculative", "off",
-                "--cache-ram-bytes", "1073741824", "--cache-disk-bytes", "8589934592"],
+                "--cache-ram-bytes", "1073741824", "--cache-disk", "/cache", "--cache-disk-bytes", "8589934592"],
     },
     "Mounts": [],
 }
@@ -71,6 +71,9 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
     assert result == 1 and "not ready" in output
     result, output = check("gufo", error=URLError("unreachable"))
     assert result == 1 and "Readiness: unavailable" in output
+    container["Config"]["Cmd"] = ["gufo", "serve", "--sessions", "2", "--cache-ram-bytes", "off"]
+    result, output = check("gufo", {"status": "ready"})
+    assert "Configured sessions: 2" in output and "Cache RAM limit: disabled" in output and "Cache disk limit: disabled" in output
     os.environ["CONTEXT"] = "131072"  # The running container determines readiness, even with an override.
     container["Config"]["Cmd"] = ["/models/nano", "--ctx", "262144", "--conversation-cache-mib", "2048", "--no-state-dir",
                                   "--model-id", "mistral-5-nano", "--ablate", "/models/edit", "--ablate-mode", "request"]

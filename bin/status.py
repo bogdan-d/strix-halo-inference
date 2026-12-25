@@ -86,13 +86,14 @@ def show_configuration(engine: str, container: dict) -> None:
     else:
         context = setting(args, "--context")
         mtp = setting(args, "--speculative") or "unavailable"
-        disk_limit = gib(setting(args, "--cache-disk-bytes"))
+        print(f"Configured sessions: {setting(args, '--sessions') or 'engine default'}")
+        disk_limit = gib(setting(args, "--cache-disk-bytes")) if "--cache-disk" in args else "disabled"
         ram_limit = setting(args, "--cache-ram-bytes")
     print(f"Configured context: {context or 'unavailable'} tokens")
     print(f"Configured speculation: {mtp}")
     print(f"Cache disk limit: {disk_limit}")
     ram_label = "Configured host snapshot budget" if engine == "crucible" else "Cache RAM limit"
-    print(f"{ram_label}: {gib(ram_limit)}")
+    print(f"{ram_label}: {'disabled' if ram_limit == 'off' else gib(ram_limit)}")
     print("Cache RAM usage: unavailable")
     mount = next((m for m in container.get("Mounts", []) if m.get("Destination") == "/cache"), None)
     if mount:

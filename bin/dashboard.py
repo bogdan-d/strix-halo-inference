@@ -81,6 +81,24 @@ def halogen_env(query: str, profile: str) -> dict[str, str]:
     return env
 
 
+GUFO_SETTINGS = {
+    "context": ("CONTEXT", CONTEXT_CHOICES),
+    "sessions": ("GUFO_SESSIONS", {v: v for v in ("1", "2", "4", "8")}),
+    "ram_gib": ("GUFO_RAM_GIB", {v: v for v in ("0", "1", "2", "4", "8")}),
+    "ssd_gib": ("GUFO_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
+    "speculative": ("SPECULATIVE", {v: v for v in ("on", "mtp", "off")}),
+    "reasoning": ("GUFO_REASONING", {v: v for v in ("off", "low", "medium", "high", "xhigh")}),
+}
+
+
+def gufo_env(query: str) -> dict[str, str]:
+    """Check the fixed choices. The launcher refuses a combination the selected weights do not support."""
+    fields = parse_qs(query, strict_parsing=True, max_num_fields=len(GUFO_SETTINGS))
+    if fields.keys() != GUFO_SETTINGS.keys():
+        raise ValueError
+    return {name: choices[fields[key][0]] for key, (name, choices) in GUFO_SETTINGS.items()}
+
+
 CRUCIBLE_SETTINGS = {
     "context": ("CONTEXT", CONTEXT_CHOICES),
     "cache_mib": ("CRUCIBLE_CACHE_MIB", {v: v for v in ("0", "1024", "2048", "4096", "8192")}),
@@ -162,6 +180,7 @@ def state() -> dict[str, object]:
         engines[engine] = {"state": current, "since": container["StartedAt"] if container else 0,
                            "vision": labels.get("io.strix-halo-inference.vision"),
                            "halogen": labels.get("io.strix-halo-inference.halogen"),
+                           "gufo": labels.get("io.strix-halo-inference.gufo"),
                            "crucible": labels.get("io.strix-halo-inference.crucible"),
                            "pi_model": labels.get("io.strix-halo-inference.pi-model"),
                            "weights": labels.get("io.strix-halo-inference.weights", "unknown") if container else None}
@@ -253,17 +272,20 @@ class Handler(BaseHTTPRequestHandler):
         env = os.environ.copy()
         for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT", "CRUCIBLE_PRECISION",
                     "HALOGEN_DRAFTER", "HALOGEN_REASONING", "HALOGEN_KV_SLOTS", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB",
+                    "GUFO_SESSIONS", "GUFO_RAM_GIB", "GUFO_SSD_GIB", "GUFO_REASONING",
                     "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK", "CRUCIBLE_PI_MODEL",
                     "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
                     "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)
         if separator:
-            if verb != "start" or target not in ("crucible", "halogen"):
+            if verb != "start" or target not in ENGINES:
                 return self.reply(404, "Not found\n")
             try:
                 if target == "halogen":
                     profile = command[-1] if "--weights" in command else "default"
                     env.update(halogen_env(query, profile))
+                elif target == "gufo":
+                    env.update(gufo_env(query))
                 else:
                     env.update(crucible_env(query))
             except (KeyError, ValueError):

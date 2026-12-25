@@ -1,5 +1,37 @@
 # Engine updates
 
+## December 25 Halogen 0.24.2, Gufo 0.45.0 and Crucible 0.58.0
+
+Updated all three [pins](../config/pins.env): Halogen from 0.24.1, Gufo from 0.44.0 and Crucible from 0.56.0. Every launch used balanced power with isolated caches and Pi directories, and no launcher flag had to change.
+
+- **[Halogen 0.24.2](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/CHANGELOG.md)** starts Qwen4 replies sooner on prompts of about 650 to 1,300 tokens and resumes some Flash-Next and Qwen4 follow-ups from the end of the last reply. The remaining changes concern Loom packages, which we do not serve. Upstream changed no NPU files.
+- **[Gufo 0.45.0](https://github.com/gufo-org/gufo/releases/tag/v0.45.0)** reports faster Flash-Next and Qwen4 processing and decoding, and keeps tool calls whose values do not fit their type. Its breaking changes concern Loom packages and Qwen3-TTS. We did not measure the speedups.
+- **[Crucible 0.58.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.58.0)**, with [0.57.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.57.0), enables a [loop guard](crucible.md#answer-room-and-tool-retries) by default and applies the SSD limit to all cache identities together. Upstream now reserves answer room by default. The launcher still passes 0, so ours stays off. The EXL3 pack is unchanged. Crucible’s kernel advisory covers 7.3.0–7.3.10 and 7.4 release candidates, not this host’s 7.4.0-4.
+
+**Gufo.** The [IQ module](gufo-extensions.md#iq4_xs-profiles-on-this-host) was rebuilt offline from unchanged revision `6fdea089` in 273 s with 266 compiler warnings, the same count as on 0.44.0. All 12 text profiles passed readiness, smoke and `tests/live.py` for conversation, forced and streamed tools, cancellation and another generation. All six adapters registered. Scale 0 matched the separate stock launch on both Flash-Next quants and both Qwen4 quants. Scale 1 changed the reply on all five Qwen adapter profiles. The Inkling replies ended inside reasoning at the 400-token limit, so its adapter was not compared. At startup `default` allocated 85.8 GiB, `mtp` 88.0, `iq4-xs` 74.1, Qwen4 Q4 31.8 and Q8 47.0, Inkling 27.7 and `27b-heretic` 26.7.
+
+**[Gufo settings](weight-profiles.md#gufo-settings)** are new in the app. These launches used combinations it can send. Each passed the live suite, and every session decoded at the same time with correct answers.
+
+| Weights | Settings | GPU allocation at startup |
+| --- | --- | ---: |
+| Inkling 2 Mini | 1M, speculation off | 27.0 GiB |
+| Qwen4 Q4 | 1M | 31.8 GiB |
+| Qwen4 Q4 | 1M, 4 sessions | 35.1 GiB |
+| Qwen4 Q4 with SC117 | MTP, 2 sessions, RAM cache off, 4 GiB SSD | 30.2 GiB |
+| Qwen4 Q8 | 4 sessions, 4 GiB RAM cache, SSD off | 49.4 GiB |
+| QFN Q4_K_XL | 2 sessions | 86.9 GiB |
+| QFN Q4_K_XL | 8 sessions | 90.6 GiB |
+
+With Qwen4 at 1M, an uncached 348,020-token prompt returned both shipping codes in order. Gufo processed it at 3,318 tokens/s in 105 s. Session memory grows with the conversation, so these figures do not show the cost of full windows. Full 1M prompts and several long conversations at once remain untested.
+
+**Halogen.** Flash-Next, Qwen4 HT5 with vision and 27B with its three Heretic adapters passed health, smoke and the live suite. HT5 reported DFlash2 and 35.7 GiB, as on 0.24.1, and identified red on the left and blue on the right. The `:heretic` ID answered. No NPU model ran.
+
+**Crucible.** Packed and EXL3 passed health, smoke, the live suite and the same image check with vision on. **Release idle KV** answered with nothing to free. Both launches repeated the lenient-field notice and the unauthenticated listener warning. Podman published only `127.0.0.1:8790`. The loop guard did not fire. Exact, SSD storage and 1M were not retested.
+
+**Dashboard.** Every metric the panels use is still exported by all three engines, checked against native `/metrics` output without running the monitoring stack. Gufo’s filter kept 95 samples, as on 0.44.0.
+
+All starts reported a non-crun runtime and obtained GPU access. Host GTT returned to about 0.8 GiB after every stop. Swap peaked below 1 GiB. Samsung 990 PRO readings before launches peaked at 55.85°C composite and 72.85°C on sensor 2. Host settings stayed unchanged.
+
 ## December 23 Halogen 0.24.1
 
 Updated [Halogen](../config/pins.env) from 0.23.10 to 0.24.1. GHCR’s numbered image and `latest` matched. The [changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.1/CHANGELOG.md) covers Qwen4 processing and drafting changes in 0.23.13, HT5 and its block drafter in 0.24.0, and Loom changes in 0.23.11, 0.23.12 and 0.24.1. We do not serve Loom packages. The NPU manifest was unchanged and all 166 files verified. No NPU model ran.
@@ -1058,7 +1090,7 @@ The images advertise revisions Halogen `109f0b78e221`, Gufo `0260e1162f8713caee4
 
 - **Halogen 0.20.5** decodes faster with several requests at once and stores saved conversations in less memory; at temperature 0 a reply can occasionally differ from 0.20.4 (`HALOGEN_DN_STATE=fp32` restores the old state precision). Prompt caches saved by an earlier version are rebuilt. Hindi, Thai and other Indic-script prompts now tokenize as the model was trained. The image's NPU runtime moves to XRT 2.27, LFM3 on the NPU reads long prompts about twice as fast, and `HALOGEN_AGENT_GUARD=watch` no longer loads the hold model. Fixes cover `#### 18`-style final answer lines (#259), negative numbers in pretty-printed JSON arrays under structured output (#258), a 404 for unloaded Halogen model names (#257), Claude Code's `tool_addition`/`tool_removal` blocks (#261), `anyOf` schemas of up to 32 tool branches (#263), a kept-state wait (#265) and a stalled NPU engine, which now restarts after `HALOGEN_NPU_KILL_S`. [Tagged changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.20.5/CHANGELOG.md).
 - **Halogen 0.20.6** adds the draft head above (publisher: about 4% faster single-request decode, answers unchanged), reads images about four times faster, processes ht43 prompts 1 to 2% faster, adds a `:qad` LFM3-1.7B NPU format and an opt-in `HALOGEN_CONC_MODE` for 4 to 16 concurrent requests, which makes a single request 7 to 9% slower and is not used here. It fixes recomputation of shared long prompts ending just past a 32,768-token boundary, and a rare reply computed from another conversation's context when several conversations ran at once and context memory was full; this launcher's single slot makes the latter unlikely to apply. [Tagged changelog](https://github.com/peonist-ai/halogen-flash-server/blob/v0.20.6/CHANGELOG.md).
-- **Gufo 0.35.0** parses multipart form bodies per RFC 7578, marked breaking, and requires a text scheduling profile inside each model runner, removing the legacy prefill budget; neither affects this launcher's flags. It runs EmbeddingGemma 2, Qwen3-ASR and Qwen3-TTS on the XDNA NPU with `--npu` (catalogued in [engine models](engine-models.md#gufo-0430)), adds an A1111 image API and Qwen-Image guidance features, drafts Flash-Next MTP proposals from a Q4_K copy of the head prefix, fixes compacted MTP rows reaching the norm buffer, and improves cache retention and disk recovery. The extension API is now 0.3.20, still series 0.3. The Flash-Next `weights.cpp` loader is byte-identical to 0.34.0's, so its quantization limits are unchanged. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.35.0).
+- **Gufo 0.35.0** parses multipart form bodies per RFC 7578, marked breaking, and requires a text scheduling profile inside each model runner, removing the legacy prefill budget; neither affects this launcher's flags. It runs EmbeddingGemma 2, Qwen3-ASR and Qwen3-TTS on the XDNA NPU with `--npu` (catalogued in [engine models](engine-models.md)), adds an A1111 image API and Qwen-Image guidance features, drafts Flash-Next MTP proposals from a Q4_K copy of the head prefix, fixes compacted MTP rows reaching the norm buffer, and improves cache retention and disk recovery. The extension API is now 0.3.20, still series 0.3. The Flash-Next `weights.cpp` loader is byte-identical to 0.34.0's, so its quantization limits are unchanged. [Release notes](https://github.com/gufo-org/gufo/releases/tag/v0.35.0).
 - **Strixite 0.7.1** is a stability release with unchanged weights. Several long slots no longer get refused K/V room the cache could free (#42); a stream that fails after starting now ends with an `event: error` frame and `finish_reason: "error"` instead of `[DONE]` (#43); a hang at the end of very long prefills is avoided at under 0.5% long-context decode cost (#31); MTP rollback with `mtp-draft` 11 or higher is exact (#37). The default `thinking-cap` is now 32,768 tokens (#47); the launcher does not override it. [Release notes](https://github.com/shawnshekari/strixite/releases/tag/v0.7.1).
 
 ### November 17 local checks

@@ -161,6 +161,14 @@ if [[ "$ENGINE" == halogen ]]; then
   esac
   case "$HALOGEN_SSD_GIB" in 0|4|8|16|32|64) ;; *) echo 'HALOGEN_SSD_GIB must be 0, 4, 8, 16, 32 or 64.' >&2; exit 2 ;; esac
   [[ "$HALOGEN_SSD_GIB" == 0 || "$HALOGEN_PROMPT_CACHE" != 0 ]] || { echo 'SSD cache requires prompt caching.' >&2; exit 2; }
+elif [[ "$ENGINE" == gufo ]]; then
+  export GUFO_REASONING="${GUFO_REASONING:-xhigh}"
+  GUFO_SESSIONS="${GUFO_SESSIONS:-1}"
+  GUFO_RAM_GIB="${GUFO_RAM_GIB:-2}"
+  GUFO_SSD_GIB="${GUFO_SSD_GIB:-16}"
+  case "$GUFO_SESSIONS" in 1|2|4|8) ;; *) echo 'GUFO_SESSIONS must be 1, 2, 4 or 8.' >&2; exit 2 ;; esac
+  case "$GUFO_RAM_GIB" in 0|1|2|4|8) ;; *) echo 'GUFO_RAM_GIB must be 0, 1, 2, 4 or 8.' >&2; exit 2 ;; esac
+  case "$GUFO_SSD_GIB" in 0|4|8|16|32|64) ;; *) echo 'GUFO_SSD_GIB must be 0, 4, 8, 16, 32 or 64.' >&2; exit 2 ;; esac
 elif [[ "$ENGINE" == crucible ]]; then
   CRUCIBLE_NEMO_REUSE_REPLY="${CRUCIBLE_NEMO_REUSE_REPLY:-0}"
   CRUCIBLE_LOOKUP="${CRUCIBLE_LOOKUP:-0}"
@@ -212,12 +220,12 @@ elif [[ "$ENGINE" == crucible ]]; then
   [[ "$CRUCIBLE_LOOKUP" =~ ^[0-7]$ ]] || { echo 'CRUCIBLE_LOOKUP must be 0..7.' >&2; exit 2; }
   [[ "$SPECULATIVE" == on || "$CRUCIBLE_LOOKUP" == 0 ]] || { echo 'Prompt lookup requires SPECULATIVE=on.' >&2; exit 2; }
 fi
-SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION" "$SPECULATIVE")"
+SELECTION="$(python "$ROOT/bin/weights.py" "$ENGINE" launch "$PROFILE" "$VISION" "$SPECULATIVE" "${GUFO_REASONING:-}")"
 mapfile -t WEIGHT_PATHS <<<"$SELECTION"
 ADAPTER="${WEIGHT_PATHS[3]:-}"
 DFLASH_MODEL="${WEIGHT_PATHS[4]}"
 SERVED_MODEL="${WEIGHT_PATHS[5]}"
-DEFAULT_CONTEXT="${WEIGHT_PATHS[6]}"
+read -r DEFAULT_CONTEXT MAX_CONTEXT <<<"${WEIGHT_PATHS[6]}"
 if [[ "$ENGINE" == gufo && -n "${GUFO_MODEL:-}" && "$PROFILE" != default ]]; then
   echo 'Choose either --weights/WEIGHTS or GUFO_MODEL, not both.' >&2; exit 2
 fi
@@ -261,10 +269,6 @@ COMFY="$(podman ps --filter name=^strix-halo-den-comfyui$ --format '{{.Names}}')
 [[ -z "$COMFY" ]] || { echo "Stop ComfyUI in Den before starting inference: $COMFY" >&2; exit 1; }
 CONTEXT="${CONTEXT:-$DEFAULT_CONTEXT}"
 MIN_CONTEXT=1024
-MAX_CONTEXT="$DEFAULT_CONTEXT"
-case "$ENGINE/$PROFILE" in
-  crucible/mistral-5-nano|halogen/qwen4-35b-a3b) MAX_CONTEXT=1048576 ;;
-esac
 [[ "$CONTEXT" =~ ^[1-9][0-9]{0,6}$ && "$CONTEXT" -ge "$MIN_CONTEXT" && "$CONTEXT" -le "$MAX_CONTEXT" ]] || { echo "CONTEXT must be $MIN_CONTEXT..$MAX_CONTEXT." >&2; exit 2; }
 # 8-bit attention cache on Halogen: about 0.6 of the 16-bit cache's memory. Gufo has no such setting.
 KV8="${KV8:-on}"
@@ -306,9 +310,6 @@ ARGS=(podman run --detach --rm --name "$NAME" --label io.strix-halo-inference.ma
   --label "io.strix-halo-inference.weights=$WEIGHT_LABEL" --label "io.strix-halo-inference.vision=$VISION"
   "${GPU[@]}" --publish "127.0.0.1:$PORT:$PORT"
   --volume "$MODELS_DIR:/models:ro")
-if [[ "$ENGINE" != halogen || "$HALOGEN_SSD_GIB" != 0 ]]; then
-  ARGS+=(--volume "$ENGINE_CACHE:/cache:rw")
-fi
 if [[ "$ENGINE" == halogen ]]; then
   ARGS+=(--ipc=host "${NPU[@]}"
     --env "HALOGEN_CHECKPOINT=/models/${WEIGHT_PATHS[0]}"
@@ -318,7 +319,7 @@ if [[ "$ENGINE" == halogen ]]; then
   SSD_LIMIT=off
   if [[ "$HALOGEN_SSD_GIB" != 0 ]]; then
     # Upstream treats a disk limit of zero as unlimited. Omit the directory for RAM only.
-    ARGS+=(--env HALOGEN_CACHE_DIR=/cache --env "HALOGEN_CACHE_DISK_GIB=$HALOGEN_SSD_GIB")
+    ARGS+=(--volume "$ENGINE_CACHE:/cache:rw" --env HALOGEN_CACHE_DIR=/cache --env "HALOGEN_CACHE_DISK_GIB=$HALOGEN_SSD_GIB")
     SSD_LIMIT="$HALOGEN_SSD_GIB GiB"
   fi
   case "$HALOGEN_DRAFTER" in
@@ -348,7 +349,7 @@ elif [[ "$ENGINE" == crucible ]]; then
     STATE_ARGS=(--state-dir /cache/states --state-disk-gib "$CRUCIBLE_SSD_GIB" --state-disk-max-temp-c "$SSD_MAX_TEMP_C")
     SSD_LIMIT="$CRUCIBLE_SSD_GIB GiB ($SSD_MAX_TEMP_C°C write cutoff)"
   fi
-  ARGS+=(--ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
+  ARGS+=(--volume "$ENGINE_CACHE:/cache:rw" --ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
     --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · KV cleanup $KV_CLEANUP · Pi start $CRUCIBLE_REASONING · Answer room ${CRUCIBLE_THINKING_ANSWER_ROOM} · Tool retry $TOOL_RETRY"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
@@ -370,22 +371,37 @@ else
   if [[ -n "${WEIGHT_PATHS[2]:-}" ]]; then
     ARGS+=(--volume "${WEIGHT_PATHS[2]}:/extensions:ro" --env GUFO_EXTENSIONS_DIR=/extensions)
   fi
-  ARGS+=("--userns=keep-id:uid=1000,gid=1000" "$IMAGE" gufo serve --host 0.0.0.0 --port "$PORT" --sessions 1 llm
+  if [[ "$SPECULATIVE" == off ]]; then
+    DRAFT_LABEL="Draft off"
+    DRAFT=(--speculative off)
+  elif [[ -n "$DFLASH_MODEL" ]]; then
+    DRAFT_LABEL=DFlash2
+    DRAFT=(--speculative dflash2 --dflash-model "/models/$DFLASH_MODEL")
+  else
+    [[ -n "${WEIGHT_PATHS[1]}" ]] || { echo "Gufo profile $PROFILE needs a draft model or SPECULATIVE=off." >&2; exit 2; }
+    DRAFT_LABEL=MTP
+    DRAFT=(--speculative mtp --mtp-model "/models/${WEIGHT_PATHS[1]}")
+  fi
+  # Gufo sizes the RAM cache itself when given zero, and refuses a zero SSD budget.
+  RAM_LIMIT=off
+  CACHE=(--cache-ram-bytes off)
+  if [[ "$GUFO_RAM_GIB" != 0 ]]; then
+    RAM_LIMIT="$GUFO_RAM_GIB GiB"
+    CACHE=(--cache-ram-bytes "$((GUFO_RAM_GIB * 1024 ** 3))")
+  fi
+  SSD_LIMIT=off
+  if [[ "$GUFO_SSD_GIB" != 0 ]]; then
+    SSD_LIMIT="$GUFO_SSD_GIB GiB"
+    ARGS+=(--volume "$ENGINE_CACHE:/cache:rw")
+    CACHE+=(--cache-disk /cache --cache-disk-bytes "$((GUFO_SSD_GIB * 1024 ** 3))")
+  fi
+  ARGS+=(--label "io.strix-halo-inference.gufo=$CONTEXT tokens · Sessions $GUFO_SESSIONS · $DRAFT_LABEL · RAM cache $RAM_LIMIT · SSD $SSD_LIMIT · Pi $GUFO_REASONING"
+    "--userns=keep-id:uid=1000,gid=1000" "$IMAGE" gufo serve --host 0.0.0.0 --port "$PORT" --sessions "$GUFO_SESSIONS" llm
     --model "/models/$GUFO_MODEL"
-    --served-model-name "$SERVED_MODEL" --context "$CONTEXT"
-    --cache-ram-bytes 2147483648 --cache-disk /cache
-    --cache-disk-bytes 17179869184)
+    --served-model-name "$SERVED_MODEL" --context "$CONTEXT" "${CACHE[@]}" "${DRAFT[@]}")
   if [[ "$VISION" == on ]]; then
     # Keep the existing 64 MiB screenshot budget under Gufo’s 128 MiB default.
     ARGS+=(--mmproj "/models/${WEIGHT_PATHS[7]}" --served-model-name "$PI_MODEL" --max-request-bytes 67108864)
-  fi
-  if [[ "$SPECULATIVE" == off ]]; then
-    ARGS+=(--speculative off)
-  elif [[ -n "$DFLASH_MODEL" ]]; then
-    ARGS+=(--speculative dflash2 --dflash-model "/models/$DFLASH_MODEL")
-  else
-    [[ -n "${WEIGHT_PATHS[1]}" ]] || { echo "Gufo profile $PROFILE needs a draft model or SPECULATIVE=off." >&2; exit 2; }
-    ARGS+=(--speculative mtp --mtp-model "/models/${WEIGHT_PATHS[1]}")
   fi
   [[ -z "$ADAPTER" ]] || ARGS+=(--lora "/models/$ADAPTER")
 fi

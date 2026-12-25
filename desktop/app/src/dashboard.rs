@@ -147,6 +147,10 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "HALOGEN_PROMPT_CACHE",
         "HALOGEN_SSD_GIB",
         "HALOGEN_REASONING",
+        "GUFO_SESSIONS",
+        "GUFO_RAM_GIB",
+        "GUFO_SSD_GIB",
+        "GUFO_REASONING",
         "CRUCIBLE_EXACT",
         "CRUCIBLE_PRECISION",
         "CRUCIBLE_NEMO_TRUNK",
@@ -257,6 +261,42 @@ impl HalogenSettings {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct GufoSettings {
+    context: u32,
+    sessions: u8,
+    ram_gib: u64,
+    ssd_gib: u64,
+    speculative: String,
+    reasoning: String,
+}
+
+impl GufoSettings {
+    // Checks the fixed choices. The launcher refuses a combination the selected weights do not support.
+    fn apply(&self, cmd: &mut Command) -> Result<(), String> {
+        if !CONTEXT_CHOICES.contains(&self.context)
+            || !matches!(self.sessions, 1 | 2 | 4 | 8)
+            || !matches!(self.ram_gib, 0 | 1 | 2 | 4 | 8)
+            || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
+            || !matches!(self.speculative.as_str(), "on" | "mtp" | "off")
+            || !matches!(
+                self.reasoning.as_str(),
+                "off" | "low" | "medium" | "high" | "xhigh"
+            )
+        {
+            return Err("Invalid Gufo settings".into());
+        }
+        cmd.env("CONTEXT", self.context.to_string())
+            .env("GUFO_SESSIONS", self.sessions.to_string())
+            .env("GUFO_RAM_GIB", self.ram_gib.to_string())
+            .env("GUFO_SSD_GIB", self.ssd_gib.to_string())
+            .env("SPECULATIVE", &self.speculative)
+            .env("GUFO_REASONING", &self.reasoning);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CrucibleSettings {
     context: u32,
     cache_mib: u32,
@@ -338,6 +378,7 @@ pub enum Action {
         npu: bool,
         vision: Option<bool>,
         halogen: Option<HalogenSettings>,
+        gufo: Option<GufoSettings>,
         crucible: Option<CrucibleSettings>,
     },
     Stop {
@@ -358,6 +399,7 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             profile,
             npu,
             halogen,
+            gufo,
             crucible,
             ..
         } => {
@@ -373,6 +415,9 @@ fn action_args(action: &Action) -> Result<(&str, &str, Vec<String>), String> {
             }
             if halogen.is_some() && !matches!(engine, Engine::Halogen) {
                 return Err("Only Halogen accepts Halogen settings".into());
+            }
+            if gufo.is_some() && !matches!(engine, Engine::Gufo) {
+                return Err("Only Gufo accepts Gufo settings".into());
             }
             if crucible.is_some() && !matches!(engine, Engine::Crucible) {
                 return Err("Only Crucible accepts Nano settings".into());
@@ -483,6 +528,7 @@ pub async fn dashboard_action(
         vision,
         npu,
         halogen,
+        gufo,
         crucible,
     } = &action
     {
@@ -501,6 +547,9 @@ pub async fn dashboard_action(
         cmd.env("VISION", if enabled { "on" } else { "off" });
         if let Some(settings) = halogen {
             settings.apply(&mut cmd, profile)?;
+        }
+        if let Some(settings) = gufo {
+            settings.apply(&mut cmd)?;
         }
         if let Some(settings) = crucible {
             settings.apply(&mut cmd)?;
@@ -603,6 +652,7 @@ fn state_from(
             "weights":c.map(|c|c["Labels"]["io.strix-halo-inference.weights"].as_str().unwrap_or("unknown")),
             "vision":c.and_then(|c|c["Labels"]["io.strix-halo-inference.vision"].as_str()),
             "halogen":c.and_then(|c|c["Labels"]["io.strix-halo-inference.halogen"].as_str()),
+            "gufo":c.and_then(|c|c["Labels"]["io.strix-halo-inference.gufo"].as_str()),
             "crucible":c.and_then(|c|c["Labels"]["io.strix-halo-inference.crucible"].as_str()),
             "pi_model":c.and_then(|c|c["Labels"]["io.strix-halo-inference.pi-model"].as_str())});
         if c.is_some() {
@@ -788,6 +838,7 @@ mod tests {
             npu: false,
             vision: Some(false),
             halogen: None,
+            gufo: None,
             crucible: None,
         })
         .is_err());
@@ -797,6 +848,7 @@ mod tests {
             npu: true,
             vision: Some(true),
             halogen: None,
+            gufo: None,
             crucible: None,
         })
         .is_err());
@@ -807,6 +859,7 @@ mod tests {
                 npu: true,
                 vision: Some(true),
                 halogen: None,
+                gufo: None,
                 crucible: None,
             })
             .unwrap()

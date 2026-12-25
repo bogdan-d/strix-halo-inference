@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix="strix-dashboard-") as directory:
     shutil.copy(ROOT / "bin/dashboard.py", temp / "bin/dashboard.py")
     shutil.copy(ROOT / "bin/weights.py", temp / "bin/weights.py")
     shutil.copy(ROOT / "config/weights.json", temp / "config/weights.json")
+    shutil.copytree(ROOT / "config/pi", temp / "config/pi")
     (temp / "config/monitoring/dashboard.html").write_text("fixture page")
     stub = '''#!/usr/bin/env python3
 import json, os, sys, time
@@ -32,6 +33,7 @@ if a[-1] != "--follow":
 with open(os.environ["CALLS"], "a") as output:
     keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_NEMO_TRUNK",
             "KV8", "HALOGEN_KV_SLOTS", "HALOGEN_DRAFTER", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB", "HALOGEN_REASONING",
+            "GUFO_SESSIONS", "GUFO_RAM_GIB", "GUFO_SSD_GIB", "GUFO_REASONING",
             "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP",
             "CRUCIBLE_PI_MODEL", "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS")
     settings = [f"{key}={os.environ[key]}" for key in keys if key in os.environ and a[-1] != "--follow"]
@@ -63,7 +65,7 @@ else:
                CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1", CRUCIBLE_SSD_GIB="64",
                CRUCIBLE_NEMO_TRUNK="/untrusted", CRUCIBLE_PRECISION="exact", CRUCIBLE_NEMO_REUSE_REPLY="1",
                CRUCIBLE_PI_MODEL="wrong", CRUCIBLE_THINKING_ANSWER_ROOM="wrong", CRUCIBLE_TOOL_CALL_RETRY="1",
-               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800", HALOGEN_DRAFTER="wrong", HALOGEN_SSD_GIB="64",
+               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800", HALOGEN_DRAFTER="wrong", HALOGEN_SSD_GIB="64", GUFO_SESSIONS="8", GUFO_REASONING="wrong",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
     for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE", "KV8"):
         env.pop(key, None)
@@ -95,15 +97,20 @@ else:
         assert caches["halogen"] >= 8192 and caches["gufo"] == 0, caches
         assert status == 200 and current == {
             "monitoring": "off", "logs": [], "npu_models": "decider-0.8b",
-            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None, "halogen": None, "crucible": None} for engine in ("halogen", "gufo", "crucible")}}, body
+            "engines": {engine: {"state": "stopped", "since": 0, "weights": None, "vision": None, "pi_model": None, "halogen": None, "gufo": None, "crucible": None} for engine in ("halogen", "gufo", "crucible")}}, body
         assert [entry["id"] for entry in weights["crucible"]] == ["mistral-5-nano"]
+        settings = {entry["id"]: (entry["max_context"], entry["efforts"], entry["drafter"], entry["mtp_available"]) for entry in weights["gufo"]}
+        assert settings["default"] == (262144, ["off", "low", "medium", "xhigh"], "DFlash2", False)
+        assert settings["27b-heretic"][0] == 131072 and settings["iq4-xs"][2] == "MTP"
+        assert settings["qwen4-35b-a3b"][:2] == (1048576, ["off", "low", "high", "xhigh"])
         projector = next(entry for entry in weights["gufo"] if entry["id"] == "inkling-2-mini")
         assert not projector["vision_available"] and projector["vision_download"] == "bin/models.sh download gufo inkling-2-mini --projector"
         (temp / "containers").write_text(json.dumps([{"Names": ["strix-halo-gufo"], "State": "exited", "StartedAt": 42,
             "Labels": {"io.strix-halo-inference.weights": "27b-heretic", "io.strix-halo-inference.vision": "on",
+                       "io.strix-halo-inference.gufo": "131072 tokens",
                        "io.strix-halo-inference.pi-model": "qwen3.8-27b-vision"}}]))
         engine = json.loads(request("GET", "/state")[1])["engines"]["gufo"]
-        assert engine["vision"] == "on" and engine["pi_model"] == "qwen3.8-27b-vision"
+        assert engine["vision"] == "on" and engine["pi_model"] == "qwen3.8-27b-vision" and engine["gufo"] == "131072 tokens"
         # Other sites' pages, rebound host names and requests without this page's origin never reach a command.
         for method, path, headers in (
                 ("GET", "/state", {"Host": "evil.example"}),
@@ -151,6 +158,16 @@ else:
         assert request("POST", "/engine/halogen/start/default/off?" + query.replace("high", "low"), Origin=origin)[0] == 400
         too_long = query.replace("high", "low").replace("block", "auto").replace("65536", "524288")
         assert request("POST", "/engine/halogen/start/27b/off?" + too_long, Origin=origin)[0] == 400
+        path = "/engine/gufo/start/qwen4-35b-a3b/on?"
+        query = "context=1048576&sessions=2&ram_gib=4&ssd_gib=0&speculative=mtp&reasoning=high"
+        status, _, recorded = request("POST", path + query, Origin=origin)
+        assert status == 200 and recorded == [["run.sh", "gufo", "start", "--weights", "qwen4-35b-a3b", "VISION=on", "CONTEXT=1048576",
+            "SPECULATIVE=mtp", "GUFO_SESSIONS=2", "GUFO_RAM_GIB=4", "GUFO_SSD_GIB=0", "GUFO_REASONING=high"]], recorded
+        for invalid in (query + "&sessions=1", query.replace("1048576", "1048577"), query.replace("sessions=2", "sessions=3"),
+                        query.replace("ram_gib=4", "ram_gib=off"), query.replace("mtp", "dflash2"), query.replace("high", "max"),
+                        query.replace("ssd_gib", "PATH")):
+            status, _, recorded = request("POST", path + invalid, Origin=origin)
+            assert status == 400 and not recorded
         path = "/engine/crucible/start/mistral-5-nano/on?"
         query = "context=131072&cache_mib=4096&ssd_gib=16&reasoning=max&precision=exl3&reuse_reply=true&mtp=true&lookup=true"
         query += "&pi_model=mistral-5-nano-prime&answer_room=auto&tool_retry=true&kv_cleanup_seconds=300"
@@ -173,7 +190,8 @@ else:
                         query.replace("context", "PATH")):
             status, _, recorded = request("POST", path + invalid, Origin=origin)
             assert status == 400 and not recorded
-        assert request("POST", "/engine/gufo/start?" + query, Origin=origin)[0] == 404
+        assert request("POST", "/engine/gufo/start?" + query, Origin=origin)[0] == 400
+        assert request("POST", "/monitoring/start?" + query, Origin=origin)[0] == 404
         status, body, _ = request("POST", "/engine/gufo/start", Origin=origin)
         assert status == 409 and "Stop the active engine first" in body, (status, body)
         # Closing the page's connection ends the log viewer it started.

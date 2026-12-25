@@ -17,6 +17,25 @@ def relative(value: str) -> str:
     return value
 
 
+def contexts(entry: dict) -> tuple[int, int]:
+    """Default and maximum context window in tokens."""
+    context = entry.get('context', 262144)
+    return context, entry.get('max_context', context)
+
+
+def gufo_model(entry: dict) -> str:
+    return entry.get('served_model', 'qwen3.8-flash-next')
+
+
+def gufo_efforts(entry: dict) -> list[str]:
+    """Pi effort levels that the profile's model distinguishes, from the Pi catalog."""
+    models = json.loads((ROOT / 'config/pi/models.json').read_text())['providers']['gufo']['models']
+    levels = next((model['thinkingLevelMap'] for model in models if model['id'] == gufo_model(entry)), None)
+    if levels is None:
+        raise ValueError(f'config/pi/models.json has no gufo/{gufo_model(entry)} entry.')
+    return [level for level in ('off', 'low', 'medium', 'high', 'xhigh') if levels.get(level)]
+
+
 def profiles(engine: str) -> dict:
     catalog = json.loads((ROOT / 'config/weights.json').read_text())
     entries = catalog[engine]
@@ -48,7 +67,8 @@ def profiles(engine: str) -> dict:
         if 'pi_model' in entry and (engine != 'halogen' or not isinstance(entry['pi_model'], str)
                                     or not entry['pi_model'].startswith(entry.get('served_model', '') + ':')):
             raise ValueError(f'Invalid Pi model ID for {engine}/{name}')
-        if 'context' in entry and not (type(entry['context']) is int and 1024 <= entry['context'] <= 262144):
+        context, maximum = contexts(entry)
+        if not (type(context) is type(maximum) is int and 1024 <= context <= maximum <= 1048576):
             raise ValueError(f'Invalid context window for {engine}/{name}')
     return entries
 
@@ -115,6 +135,12 @@ def dashboard_profiles(engine: str, entries: dict) -> list[dict]:
                        'vision_download': f'bin/models.sh download {engine} {name} --projector' if manifest else None})
         if entry.get('exl3_manifest'):
             result[-1]['exl3_available'] = manifest_available(entry['exl3_manifest'])
+        if engine == 'gufo':
+            context, maximum = contexts(entry)
+            mtp = entry.get('mtp_manifest')
+            result[-1] |= {'context': context, 'max_context': maximum, 'efforts': gufo_efforts(entry),
+                           'drafter': 'DFlash2' if entry.get('dflash') else 'MTP',
+                           'mtp_available': bool(mtp and manifest_available(mtp))}
     return result
 
 
@@ -137,11 +163,13 @@ if __name__ == '__main__':
                     projector = single_file(entry['projector_manifest'])
                 mtp = entry.get('mtp', '')
                 dflash = entry.get('dflash', '')
-                if args[2:] == ['mtp']:
+                if args[2] == 'mtp':
                     if not entry.get('mtp_manifest'):
                         raise ValueError(f'SPECULATIVE=mtp requires a Gufo profile with an optional MTP head: {engine}/{args[0]}')
                     mtp = single_file(entry['mtp_manifest'])
                     dflash = ''
+                if engine == 'gufo' and args[3] not in gufo_efforts(entry):
+                    raise ValueError(f'GUFO_REASONING for {args[0]} must be one of: {", ".join(gufo_efforts(entry))}.')
                 if not extension_ready(entry):
                     raise ValueError('Gufo IQ extension missing for the pinned image. See docs/gufo-extensions.md before installing.')
                 print(entry['model'])
@@ -149,8 +177,8 @@ if __name__ == '__main__':
                 print(extension_store(entry) or '')
                 print(entry.get('adapter', ''))
                 print(dflash)
-                print(entry.get('served_model', 'halogen-qwen3.8-flash-next' if engine == 'halogen' else 'qwen3.8-flash-next'))
-                print(entry.get('context', 262144))
+                print(gufo_model(entry) if engine == 'gufo' else entry.get('served_model', 'halogen-qwen3.8-flash-next'))
+                print(*contexts(entry))
                 print(projector)
                 if engine == 'crucible':
                     print(entry['ablate'])

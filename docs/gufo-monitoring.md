@@ -1,6 +1,6 @@
 # Gufo inference dashboard
 
-On [Gufo 0.44.0](engine-updates.md#december-21-gufo-0440), the dashboard filters retained 95 samples in 25 families on all 12 text profiles. The aggregate allowlist excludes the new `gufo_decode_submission_rows` histogram and the per-slot counters. The [December 4 end-to-end check](engine-updates.md#december-3-gufo-0390) used Gufo 0.39.0 with stock Inkling, stored 95 series in Prometheus and verified the browser panels.
+On [Gufo 0.45.0](engine-updates.md#december-25-halogen-0242-gufo-0450-and-crucible-0580), the dashboard filters retained 95 samples on the default profile. On [0.44.0](engine-updates.md#december-21-gufo-0440) they retained the same number in 25 families on all 12 text profiles. The aggregate allowlist excludes the new `gufo_decode_submission_rows` histogram and the per-slot counters. The [December 4 end-to-end check](engine-updates.md#december-3-gufo-0390) used Gufo 0.39.0 with stock Inkling, stored 95 series in Prometheus and verified the browser panels.
 
 Open [the dashboard page](../config/monitoring/dashboard.html) after starting monitoring and Gufo. Its Gufo section appears while the engine's metrics scrape is up:
 

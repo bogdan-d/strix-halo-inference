@@ -112,6 +112,87 @@
     </footer>
   </form>
 </dialog>
+<dialog class="launch-settings" id="gufo-settings" aria-labelledby="gufo-title" aria-describedby="gufo-help">
+  <form id="gufo-form">
+    <h2 id="gufo-title">Gufo settings</h2>
+    <p id="gufo-help">Applies next time you start <strong id="gufo-profile"></strong>.</p>
+    <div class="settings-columns">
+      <div>
+        <fieldset aria-describedby="gufo-drafter-hint">
+          <legend>Speculative decoding</legend>
+          <div class="settings-options">
+            <label><input type="radio" name="speculative" value="on" checked>Auto</label>
+            <label><input type="radio" name="speculative" value="mtp">MTP</label>
+            <label><input type="radio" name="speculative" value="off">Off</label>
+          </div>
+          <small id="gufo-drafter-hint"></small>
+        </fieldset>
+        <fieldset aria-describedby="gufo-effort-hint">
+          <legend>Pi starting effort</legend>
+          <div class="settings-options">
+            <label><input type="radio" name="reasoning" value="off">Off</label>
+            <label><input type="radio" name="reasoning" value="low">Low</label>
+            <label><input type="radio" name="reasoning" value="medium">Medium</label>
+            <label><input type="radio" name="reasoning" value="high">High</label>
+            <label><input type="radio" name="reasoning" value="xhigh" checked>XHigh</label>
+          </div>
+          <small id="gufo-effort-hint">Change effort during a session with <code>/thinking</code> in Pi.</small>
+        </fieldset>
+      </div>
+      <div>
+        <div class="settings-limits">
+          <label>Context
+            <select id="gufo-context" name="context">
+              <option value="32768">32K</option>
+              <option value="65536">64K</option>
+              <option value="131072">128K</option>
+              <option value="262144">256K</option>
+              <option value="524288">512K</option>
+              <option value="786432">768K</option>
+              <option value="1048576">1M</option>
+            </select>
+          </label>
+          <label>Sessions
+            <select name="sessions">
+              <option selected>1</option>
+              <option>2</option>
+              <option>4</option>
+              <option>8</option>
+            </select>
+          </label>
+          <small>Sessions run requests at the same time. Each can fill the whole context, and GPU memory grows as they do.</small>
+        </div>
+        <div class="settings-limits">
+          <label>RAM cache
+            <select name="ram_gib">
+              <option value="0">Off</option>
+              <option value="1">1 GiB</option>
+              <option value="2" selected>2 GiB</option>
+              <option value="4">4 GiB</option>
+              <option value="8">8 GiB</option>
+            </select>
+          </label>
+          <label>SSD cache
+            <select name="ssd_gib">
+              <option value="0">Off</option>
+              <option value="4">4 GiB</option>
+              <option value="8">8 GiB</option>
+              <option value="16" selected>16 GiB</option>
+              <option value="32">32 GiB</option>
+              <option value="64">64 GiB</option>
+            </select>
+          </label>
+          <small>Saved prompts let conversations resume faster. The SSD cache survives restarts.</small>
+        </div>
+      </div>
+    </div>
+    <footer>
+      <button type="button" class="defaults" id="gufo-defaults">Use defaults</button>
+      <button type="button" id="gufo-cancel">Cancel</button>
+      <button type="submit">Save settings</button>
+    </footer>
+  </form>
+</dialog>
 <dialog class="launch-settings" id="nano-settings" aria-labelledby="nano-title" aria-describedby="nano-help">
   <form id="nano-form">
     <h2 id="nano-title">Mistral 5 Nano</h2>

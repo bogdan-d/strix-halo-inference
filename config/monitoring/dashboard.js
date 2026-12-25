@@ -8,8 +8,11 @@
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
 /** @typedef {{context: number, cache_mib: number, ssd_gib: number, kv_cleanup_seconds: number, pi_model: string, reasoning: string, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
 /** @typedef {{context: number, slots: number, kv8: boolean, prompt_cache: number, ssd_gib: number, drafter: string, reasoning: string}} HalogenSettings */
-/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, halogen: string|null, crucible: string|null}} Engine */
-/** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: Record<string, {id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}[]>}} State */
+/** @typedef {{context: number, sessions: number, ram_gib: number, ssd_gib: number, speculative: string, reasoning: string}} GufoSettings */
+/** @typedef {{id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}} Weights */
+/** @typedef {Weights & {context: number, max_context: number, efforts: string[], drafter: string, mtp_available: boolean}} GufoWeights */
+/** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, halogen: string|null, gufo: string|null, crucible: string|null}} Engine */
+/** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: {halogen: Weights[], gufo: GufoWeights[], crucible: Weights[], [engine: string]: Weights[]}}} State */
 
 // True when bin/dashboard.py serves this page. It also runs the commands behind the buttons; opened as a file, the page only reads.
 const HELPER = location.protocol !== "file:";
@@ -353,6 +356,7 @@ function render() {
     profile.textContent = `Running weights: ${engine?.weights} · Vision: ${engine?.vision ?? "unknown"}`
       + (el.dataset.id !== "halogen" ? ` · Pi model: ${engine?.pi_model ?? "unknown"}` : "")
       + (engine?.halogen ? ` · ${engine.halogen}` : "")
+      + (engine?.gufo ? ` · ${engine.gufo}` : "")
       + (engine?.crucible ? ` · ${engine.crucible}` : "");
     el.textContent = "Start";
     el.setAttribute("aria-label", `Start ${name}`);
@@ -387,6 +391,12 @@ function render() {
       halogen?.select(select.value, chosen?.label ?? "");
       byId("halogen-summary").hidden = !!state?.engines.halogen.weights;
       const open = /** @type {HTMLButtonElement} */ (byId("halogen-open"));
+      open.disabled = !chosen || !!running;
+    }
+    if (engine.job === "gufo") {
+      gufo?.select(state?.weights.gufo.find(entry => entry.id === select.value));
+      byId("gufo-summary").hidden = !!state?.engines.gufo.weights;
+      const open = /** @type {HTMLButtonElement} */ (byId("gufo-open"));
       open.disabled = !chosen || !!running;
     }
     if (engine.job === "crucible") {
@@ -465,7 +475,7 @@ async function watch() {
 /**
  * Run one of the helper's fixed commands. Resolves once it has finished.
  * @param {string} path
- * @param {CrucibleSettings | HalogenSettings} [settings]
+ * @param {CrucibleSettings | HalogenSettings | GufoSettings} [settings]
  */
 async function act(path, settings) {
   failure = "";
@@ -559,18 +569,51 @@ function saveForm(form, key) {
   localStorage.setItem(key, values.toString());
 }
 
+/**
+ * Add an engine's settings button and launch summary to its card and wire its dialog.
+ * @param {string} name @param {string} text @param {HTMLElement} actions
+ * @param {{restore: () => void, sync: () => void, save: () => void}} handlers
+ */
+function settingsDialog(name, text, actions, {restore, sync, save}) {
+  const dialog = /** @type {HTMLDialogElement} */ (byId(`${name}-settings`));
+  const form = /** @type {HTMLFormElement} */ (byId(`${name}-form`));
+  const open = button(`${name}-settings`, text, () => { restore(); dialog.showModal(); });
+  open.id = `${name}-open`;
+  open.setAttribute("aria-haspopup", "dialog");
+  const summary = h("small", "");
+  summary.id = `${name}-summary`;
+  actions.append(open, summary);
+  form.addEventListener("change", sync);
+  byId(`${name}-defaults`).addEventListener("click", () => { form.reset(); sync(); });
+  byId(`${name}-cancel`).addEventListener("click", () => dialog.close());
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    save();
+    dialog.close();
+    render();
+  });
+  return summary;
+}
+
+/** @param {HTMLFormElement} form @param {(radio: HTMLInputElement) => boolean} offered */
+function offerRadios(form, offered) {
+  for (const radio of /** @type {NodeListOf<HTMLInputElement>} */ (form.querySelectorAll('input[type="radio"]'))) {
+    radio.disabled = !offered(radio);
+    if (radio.labels) radio.labels[0].hidden = radio.disabled;
+  }
+}
+
 /** @type {ReturnType<typeof halogenSettings> | undefined} */
 let halogen;
+/** @type {ReturnType<typeof gufoSettings> | undefined} */
+let gufo;
 
 /** @param {HTMLElement} actions */
 function halogenSettings(actions) {
-  const dialog = /** @type {HTMLDialogElement} */ (byId("halogen-settings"));
   const form = /** @type {HTMLFormElement} */ (byId("halogen-form"));
   const context = /** @type {HTMLSelectElement} */ (byId("halogen-context"));
   const extended = [...context.options].filter(option => Number(option.value) > 262144);
   const ssd = /** @type {HTMLSelectElement} */ (byId("halogen-ssd"));
-  const summary = h("small", "");
-  summary.id = "halogen-summary";
   let key = "";
   /** @type {HalogenSettings} */
   let saved;
@@ -610,38 +653,66 @@ function halogenSettings(actions) {
     byId("drafter-hint").textContent = qwen4
       ? "Auto uses DFlash2 on HT5. MTP uses the v2 draft head."
       : "Auto uses the model’s draft head. Off also disables prompt lookup.";
-    for (const radio of /** @type {NodeListOf<HTMLInputElement>} */ (form.querySelectorAll('input[type="radio"]'))) {
-      const hide = radio.value === (qwen4 ? "medium" : "high") || (!qwen4 && ["mtp", "block"].includes(radio.value));
-      radio.disabled = hide;
-      if (radio.labels) radio.labels[0].hidden = hide;
-    }
-    restoreForm(form, key);
-    sync();
+    offerRadios(form, radio => radio.value !== (qwen4 ? "medium" : "high") && (qwen4 || !["mtp", "block"].includes(radio.value)));
+    restore();
     read();
   }
-  const open = button("halogen-settings", "Halogen settings", () => {
+  function restore() {
     restoreForm(form, key);
     sync();
-    dialog.showModal();
-  });
-  open.id = "halogen-open";
-  open.setAttribute("aria-haspopup", "dialog");
-  actions.append(open, summary);
-  form.addEventListener("change", sync);
-  byId("halogen-defaults").addEventListener("click", () => { form.reset(); sync(); });
-  byId("halogen-cancel").addEventListener("click", () => dialog.close());
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    saveForm(form, key);
+  }
+  const summary = settingsDialog("halogen", "Halogen settings", actions, {restore, sync, save: () => { saveForm(form, key); read(); }});
+  return {select, saved: () => saved};
+}
+
+/** @param {HTMLElement} actions */
+function gufoSettings(actions) {
+  const dialog = /** @type {HTMLDialogElement} */ (byId("gufo-settings"));
+  const form = /** @type {HTMLFormElement} */ (byId("gufo-form"));
+  const context = /** @type {HTMLSelectElement} */ (byId("gufo-context"));
+  const windows = [...context.options];
+  /** @type {GufoWeights} */
+  let weights;
+  /** @type {GufoSettings} */
+  let saved;
+  let shown = "";
+  const key = () => `strix.gufo.settings.${weights.id}`;
+  const restore = () => restoreForm(form, key());
+  function read() {
+    const data = new FormData(form);
+    saved = {
+      context: Number(data.get("context")), sessions: Number(data.get("sessions")),
+      ram_gib: Number(data.get("ram_gib")), ssd_gib: Number(data.get("ssd_gib")),
+      speculative: String(data.get("speculative")), reasoning: String(data.get("reasoning")),
+    };
+    const draft = {on: weights.drafter, mtp: "MTP", off: "Draft off"}[saved.speculative];
+    summary.textContent = `${context.selectedOptions[0].text} · ${draft} · Pi ${saved.reasoning}`
+      + (saved.sessions > 1 ? ` · ${saved.sessions} sessions` : "")
+      + (saved.ram_gib ? ` · RAM ${saved.ram_gib} GiB` : " · RAM off")
+      + (saved.ssd_gib ? ` · SSD ${saved.ssd_gib} GiB` : " · SSD off");
+  }
+  /** Offer what the selected weights support. @param {GufoWeights} [entry] */
+  function select(entry) {
+    const signature = JSON.stringify(entry);
+    // A finished download changes the entry; refreshing the form then would drop unsaved choices.
+    if (!entry || signature === shown || dialog.open) return;
+    shown = signature;
+    weights = entry;
+    context.replaceChildren(...windows.filter(option => Number(option.value) <= entry.max_context));
+    // Use defaults resets to this profile's own window.
+    for (const option of windows) option.defaultSelected = Number(option.value) === entry.context;
+    byId("gufo-profile").textContent = entry.label;
+    byId("gufo-drafter-hint").textContent = `Auto uses this profile’s ${entry.drafter} drafter.`;
+    offerRadios(form, radio => radio.name === "reasoning" ? entry.efforts.includes(radio.value) : radio.value !== "mtp" || entry.mtp_available);
+    restore();
     read();
-    dialog.close();
-  });
+  }
+  const summary = settingsDialog("gufo", "Gufo settings", actions, {restore, sync: () => {}, save: () => { saveForm(form, key()); read(); }});
   return {select, saved: () => saved};
 }
 
 /** @param {HTMLElement} actions */
 function nanoSettings(actions) {
-  const dialog = /** @type {HTMLDialogElement} */ (byId("nano-settings"));
   const form = /** @type {HTMLFormElement} */ (byId("nano-form"));
   const model = /** @type {HTMLSelectElement} */ (byId("nano-model"));
   const custom = /** @type {HTMLInputElement} */ (byId("nano-custom"));
@@ -655,8 +726,6 @@ function nanoSettings(actions) {
   const reuse = /** @type {HTMLInputElement} */ (byId("nano-reuse"));
   const mtp = /** @type {HTMLInputElement} */ (byId("nano-mtp"));
   const lookup = /** @type {HTMLInputElement} */ (byId("nano-lookup"));
-  const summary = h("small", "");
-  summary.id = "nano-summary";
   const key = "strix.crucible.settings";
   const lookupHint = byId("lookup-hint").textContent;
   const ssdHint = byId("ssd-hint").textContent;
@@ -702,15 +771,11 @@ function nanoSettings(actions) {
       + (settings.ssd_gib ? ` · SSD ${settings.ssd_gib} GiB` : " · SSD off");
     return settings;
   }
+  /** @type {CrucibleSettings} */
+  let saved;
+  const summary = settingsDialog("nano", "Nano settings", actions, {restore, sync, save: () => { saveForm(form, key); saved = read(); }});
   restore();
-  let saved = read();
-  const open = button("nano", "Nano settings", () => {
-    restore();
-    dialog.showModal();
-    model.focus();
-  });
-  open.id = "nano-open";
-  open.setAttribute("aria-haspopup", "dialog");
+  saved = read();
   const missing = h("small", "vision-hint", byId("exl3-install").textContent ?? "");
   missing.id = "exl3-missing";
   missing.hidden = true;
@@ -721,17 +786,8 @@ function nanoSettings(actions) {
   const result = h("small", "");
   result.id = "kv-result";
   result.setAttribute("role", "status");
-  actions.append(open, release, summary, missing, result);
-  form.addEventListener("change", sync);
-  byId("nano-defaults").addEventListener("click", () => { form.reset(); sync(); });
-  byId("nano-cancel").addEventListener("click", () => dialog.close());
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    saveForm(form, key);
-    saved = read();
-    dialog.close();
-    render();
-  });
+  summary.before(release);
+  actions.append(missing, result);
   return () => saved;
 }
 
@@ -758,20 +814,27 @@ if (HELPER) {
     const profile = h("p", "running-profile");
     profile.id = `profile-${engine.job}`;
     profile.hidden = true;
+    /** @type {(() => CrucibleSettings | HalogenSettings | GufoSettings) | undefined} */
+    let saved;
     const start = button(engine.job, "Start", async () => {
       // Open the log at once, so a failed start is visible.
-      if (await act(`/engine/${engine.job}/start/${selection()}`, engine.job === "halogen" ? halogen?.saved() : nano?.())) tail(engine.job);
+      if (await act(`/engine/${engine.job}/start/${selection()}`, saved?.())) tail(engine.job);
     });
     start.className = "engine-start";
     const actions = h("div", "engine-actions", start);
-    const nano = engine.job === "crucible" ? nanoSettings(actions) : undefined;
+    if (engine.job === "crucible") saved = nanoSettings(actions);
+    if (engine.job === "gufo") {
+      gufo = gufoSettings(actions);
+      saved = gufo.saved;
+    }
     if (engine.job === "halogen") {
       const npu = button("halogen-npu", "Start with NPU", async () => {
-        if (await act(`/engine/halogen/start-npu/${selection()}`, halogen?.saved())) tail("halogen");
+        if (await act(`/engine/halogen/start-npu/${selection()}`, saved?.())) tail("halogen");
       });
       npu.id = "npu";
       actions.append(npu);
       halogen = halogenSettings(actions);
+      saved = halogen.saved;
     }
     byId("engines").append(h("div", "engine-control",
       h("div", "engine-heading", h("h3", "", engine.name), status), label, visionLabel, hint, actions, profile));
