@@ -38,6 +38,15 @@
       "manifest": "weights/halogen-27b-heretic.tsv",
       "projector_manifest": "weights/halogen-27b-projector.tsv"
     },
+    "27b-heretic-v2": {
+      "label": "Qwen3.8 27B Heretic v2 adapter \u00b7 HT4",
+      "served_model": "halogen-qwen3.8-27b",
+      "pi_model": "halogen-qwen3.8-27b:heretic-v2",
+      "model": "peonist-ai/halogen-qwen3.8-27b-ht4-heretic-v2/qwen38-27b-ht4.hgn",
+      "directory": "peonist-ai/halogen-qwen3.8-27b-ht4-heretic-v2",
+      "manifest": "weights/halogen-27b-heretic-v2.tsv",
+      "projector_manifest": "weights/halogen-27b-projector.tsv"
+    },
     "qwen4-35b-a3b": {
       "label": "Qwen4 35B-A3B \u00b7 HT5",
       "served_model": "halogen-qwen4-35b-a3b",
@@ -96,6 +105,16 @@
       "dflash": "z-lab/Qwen3.8-27B-DFlash2-GGUF/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
       "adapter": "nchapman/Qwen3.8-27B-Heretic-LoRA/Qwen3.8-27B-Heretic-LoRA.gguf",
       "manifest": "weights/gufo-27b-heretic.tsv",
+      "projector_manifest": "weights/gufo-27b-projector.tsv"
+    },
+    "27b-heretic-v2": {
+      "label": "Qwen3.8 27B Heretic v2 LoRA \u00b7 UD-Q4_K_XL",
+      "served_model": "qwen3.8-27b",
+      "context": 131072,
+      "model": "unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+      "dflash": "z-lab/Qwen3.8-27B-DFlash2-GGUF/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+      "adapter": "nchapman/Qwen3.8-27B-Heretic-LoRA/Qwen3.8-27B-Heretic-LoRA-v2.gguf",
+      "manifest": "weights/gufo-27b-heretic-v2.tsv",
       "projector_manifest": "weights/gufo-27b-projector.tsv"
     },
     "inkling-2-mini": {

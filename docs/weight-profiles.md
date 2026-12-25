@@ -54,6 +54,8 @@ Select weights on the Gufo card, open **Gufo settings** and click **Save setting
 
 **Context** applies to each session, unlike Halogen’s shared pool. Gufo maps session memory as conversations grow, so startup figures understate what long conversations need. [Measurements](engine-updates.md#december-25-halogen-0242-gufo-0450-and-crucible-0580). If the full windows of all sessions do not fit, upstream documents that Flash-Next and 27B sessions share the available memory and a request waits until it fits. [Upstream guide](https://github.com/gufo-org/gufo/blob/v0.45.0/docs/cli/text.md)
 
+At 2 GiB, Gufo warns that the RAM cache covers less than the full context. This is expected. Raise it if long conversations are reprocessed.
+
 The RAM and SSD caches are independent. With SSD cache off, Gufo receives no cache directory and existing files stay on disk. `max_context` in [config/weights.json](../config/weights.json) sets the largest window for each profile. Flash-Next needs YaRN above its native 256K, which the launcher does not enable.
 
 ## Halogen stock Qwen3.8 27B
@@ -73,7 +75,7 @@ bin/models.sh download halogen 27b --projector
 VISION=on bin/run.sh halogen start --weights 27b --wait
 ```
 
-The launcher [sets Pi's default](pi.md#how-the-launcher-sets-up-pi) to `halogen/halogen-qwen3.8-27b` for `27b` and to `halogen/halogen-qwen3.8-27b:heretic` for `27b-heretic`, at the launch context with the Flash-Next thinking levels, since both use the same chat template. Run `pi`.
+The launcher [sets Pi's default](pi.md#how-the-launcher-sets-up-pi) to `halogen/halogen-qwen3.8-27b` for `27b` to `halogen/halogen-qwen3.8-27b:heretic` for `27b-heretic` and to `halogen/halogen-qwen3.8-27b:heretic-v2` for `27b-heretic-v2`, at the launch context with the Flash-Next thinking levels, since they use the same chat template. Run `pi`.
 
 ### Heretic adapters
 
@@ -101,6 +103,28 @@ The four PEFT directories live under `/home/bogdan/models/nchapman/Qwen3.8-27B-H
 | `trial-007` | 007 | 8 | 0.1253 |
 
 The publisher measured 99 refusals out of 100 on the base model. Lower KL means the first-token distribution stayed closer to stock on its separate harmless evaluation set. The PEFT config and tensors for `heretic` and `trial-007` have identical hashes. [Adapter evaluation and Pareto trials](https://huggingface.co/nchapman/Qwen3.8-27B-Heretic-LoRA/blob/dbbad6028a589c99a5316cc4c565c991c6f585c7/README.md)
+
+### Heretic v2
+
+`27b-heretic-v2` on both engines serves the publisher’s December 8 re-extraction beside v1. The publisher says v1 kept refusing with thinking on, because it targeted only the non-thinking direction. v2 targets both.
+
+| Publisher’s v2 results | Stock | v2 |
+| --- | ---: | ---: |
+| Refusals, thinking off | 100 of 100 | 23 of 100 |
+| Refusals, thinking on | 24 of 24 | 4 of 24 |
+| KL from stock (nats) | — | 0.2654 |
+
+Do not compare these counts directly with the v1 table above. v2 adds a refusal classifier to the keyword matcher. By keywords alone it scored 12 of 100 with thinking off and 0 of 24 with it on. Its KL combines both modes: 0.1905 with thinking off and 0.0749 with it on. We checked that v2 loads and changes replies, not its refusal rates or quality. [Publisher results](https://huggingface.co/nchapman/Qwen3.8-27B-Heretic-LoRA/blob/b6eb9fb69d511c5fd874c45772a418bf5a20f001/README.md) · [Local checks](engine-updates.md#december-25-heretic-v2-for-qwen38-27b)
+
+```bash
+bin/models.sh download halogen 27b-heretic-v2
+bin/run.sh halogen start --weights 27b-heretic-v2 --wait
+bin/run.sh halogen stop
+bin/models.sh download gufo 27b-heretic-v2
+bin/run.sh gufo start --weights 27b-heretic-v2 --wait
+```
+
+On Halogen, select `halogen-qwen3.8-27b:heretic-v2` in the request’s `model` field. The plain ID stays stock. Gufo applies v2 by default, and scale 0 serves stock for one request. Both [Halogen](../config/weights/halogen-27b-heretic-v2.tsv) and [Gufo](../config/weights/gufo-27b-heretic-v2.tsv) manifests pin the rank-4 adapter at `b6eb9fb6`. Halogen’s profile has its own directory, laid out like v1’s, with the checkpoint as a reflink on this host. The publisher removed the v1 GGUF and two v1 trials from its main branch, so keep the local v1 files.
 
 ## Halogen Qwen4 35B-A3B
 
@@ -144,6 +168,7 @@ env VISION=on bin/run.sh gufo start --weights 27b-heretic --wait
 | `inkling-2-mini` | Stock 0.45.0, AR or DFlash2, BF16 projector | [0.40.0 DFlash2 and image checks](engine-updates.md#december-5-gufo-0400) |
 | `inkling-2-mini-lora` | Stock 0.45.0, AtomicChat adapter, AR or DFlash2 | [December 25 text checks](engine-updates.md#december-25-halogen-0242-gufo-0450-and-crucible-0580) |
 | `27b-heretic` | Stock 0.45.0, Heretic adapter, AR or DFlash2 | [December 25 text checks](engine-updates.md#december-25-halogen-0242-gufo-0450-and-crucible-0580) |
+| `27b-heretic-v2` | Stock 0.45.0, Heretic v2 adapter, AR or DFlash2; images untested | [December 25 text checks](engine-updates.md#december-25-heretic-v2-for-qwen38-27b) |
 | `qwen4-35b-a3b` | Stock 0.45.0, AR, DFlash2 or MTP, BF16 projector | [December 9 DFlash2 image check](engine-updates.md#december-9-gufo-qwen4-dflash2) |
 | `qwen4-35b-a3b-lora` | Stock 0.45.0, SC117 adapter, AR, DFlash2 or MTP; images untested with the adapter | [December 25 text checks](engine-updates.md#december-25-halogen-0242-gufo-0450-and-crucible-0580); [December 10 MTP checks](engine-updates.md#december-10-gufo-lora-fork-and-qwen4-mtp) |
 | `qwen4-35b-a3b-q8` | Stock 0.45.0, AR, DFlash2 or MTP, BF16 projector | [December 9 Q8 image check](engine-updates.md#december-9-gufo-qwen4-ud-q8_k_xl) |
@@ -251,7 +276,7 @@ SPECULATIVE=mtp bin/run.sh gufo start --weights qwen4-35b-a3b --wait
 
 ## Gufo Qwen3.8 27B
 
-Select `27b-heretic` in the dashboard or start it from the CLI. It serves `qwen3.8-27b` with one session and 131,072 tokens of context. Its [manifest](../config/weights/gufo-27b-heretic.tsv) pins the UD-Q4_K_XL target, Q4_K_M DFlash2 drafter and Heretic GGUF adapter (17.52 GiB total). Gufo registers Heretic at default scale 1. Supply scale 0 to serve the stock target for one request. Use `SPECULATIVE=off` for autoregressive decoding or `CONTEXT=32768` for a smaller window. For image input, install the 27B projector and start with `VISION=on`.
+Select `27b-heretic` in the dashboard or start it from the CLI. For the newer adapter, use [`27b-heretic-v2`](#heretic-v2) the same way. It serves `qwen3.8-27b` with one session and 131,072 tokens of context. Its [manifest](../config/weights/gufo-27b-heretic.tsv) pins the UD-Q4_K_XL target, Q4_K_M DFlash2 drafter and Heretic GGUF adapter (17.52 GiB total). Gufo registers Heretic at default scale 1. Supply scale 0 to serve the stock target for one request. Use `SPECULATIVE=off` for autoregressive decoding or `CONTEXT=32768` for a smaller window. For image input, install the 27B projector and start with `VISION=on`.
 
 ```bash
 bin/models.sh download gufo 27b-heretic
@@ -265,7 +290,7 @@ The `lora` (UD-Q4_K_XL) and `iq4-xs-lora` profiles apply the [2.3 MB Huihui v2 a
 
 ### Per-request text LoRA
 
-The `lora`, `iq4-xs-lora`, `27b-heretic`, `inkling-2-mini-lora`, `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` profiles start Gufo 0.45.0 with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. The launcher wires the projector for the adapter profiles too; image input with an adapter was not checked on the Qwen4 LoRA profiles.
+The `lora`, `iq4-xs-lora`, `27b-heretic`, `27b-heretic-v2`, `inkling-2-mini-lora`, `qwen4-35b-a3b-lora` and `qwen4-35b-a3b-q8-lora` profiles start Gufo 0.45.0 with `--lora /models/ADAPTER`. The adapter applies at scale 1 when a client omits the `lora` field, including Pi. Add `"lora":[{"id":0,"scale":0}]` to a completion request to use the stock weights for that request. The base weights and draft head stay immutable. The launcher wires the projector for the adapter profiles too; image input with an adapter was not checked on the Qwen4 LoRA profiles.
 
 Look for `event=adapter_registered` in the startup log to check the file, ID, ranks and scale. Inspect the active server with `curl -fsS http://127.0.0.1:8080/lora-adapters`. It lists adapter IDs, paths and default scales. Posting an array such as `[{"id":0,"scale":0.5}]` to the same endpoint changes the running server’s defaults for subsequent requests.
 

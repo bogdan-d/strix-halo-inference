@@ -1,5 +1,14 @@
 # Engine updates
 
+## December 25 Heretic v2 for Qwen3.8 27B
+
+Added [`27b-heretic-v2`](weight-profiles.md#heretic-v2) on Halogen 0.24.2 and Gufo 0.45.0 beside the unchanged v1 profiles. It pins `nchapman/Qwen3.8-27B-Heretic-LoRA` at `b6eb9fb69d511c5fd874c45772a418bf5a20f001`. All downloaded files matched their hashes.
+
+- **Gufo** registered the rank-4 adapter at scale 1 and allocated 26.8 GiB at startup. With thinking on and off, scale 0 matched the v1 launch’s stock reply and scale 1 differed from both stock and v1.
+- **Halogen** loaded `:heretic-v2` with 100 updated layers, refused none and allocated 36.0 GiB, as with v1. Its replies differed from the plain ID in both thinking modes.
+
+Both passed smoke and `tests/live.py`. The launcher registered `gufo/qwen3.8-27b` and `halogen/halogen-qwen3.8-27b:heretic-v2` in an isolated Pi directory. On Halogen, the smoke and live checks use the plain ID. We did not test images or measure refusals, quality or speed.
+
 ## December 25 Halogen 0.24.2, Gufo 0.45.0 and Crucible 0.58.0
 
 Updated all three [pins](../config/pins.env): Halogen from 0.24.1, Gufo from 0.44.0 and Crucible from 0.56.0. Every launch used balanced power with isolated caches and Pi directories, and no launcher flag had to change.
@@ -29,6 +38,8 @@ With Qwen4 at 1M, an uncached 348,020-token prompt returned both shipping codes 
 **Crucible.** Packed and EXL3 passed health, smoke, the live suite and the same image check with vision on. **Release idle KV** answered with nothing to free. Both launches repeated the lenient-field notice and the unauthenticated listener warning. Podman published only `127.0.0.1:8790`. The loop guard did not fire. Exact, SSD storage and 1M were not retested.
 
 **Dashboard.** Every metric the panels use is still exported by all three engines, checked against native `/metrics` output without running the monitoring stack. Gufo’s filter kept 95 samples, as on 0.44.0.
+
+The Gufo log check for these launches searched for the wrong warning format, so its result is not recorded. A later 27B launch on 0.45.0 logged the RAM cache coverage warning seen on 0.44.0.
 
 All starts reported a non-crun runtime and obtained GPU access. Host GTT returned to about 0.8 GiB after every stop. Swap peaked below 1 GiB. Samsung 990 PRO readings before launches peaked at 55.85°C composite and 72.85°C on sensor 2. Host settings stayed unchanged.
 
