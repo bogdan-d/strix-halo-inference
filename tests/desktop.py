@@ -90,12 +90,18 @@ print(a[0], 'fixture refused');sys.exit(1)
                  CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS='60',DASHBOARD_NPU_MODELS='decider-0.8b')
         os.environ['INFERENCE_INSPECTOR']=address
         with (SCRATCH/'desktop-fixture.log').open('w') as log:
-            app=subprocess.Popen([str(ROOT/'cache/desktop/target/release/inference-desktop')],env=env,stdout=log,stderr=log)
-            try:
+            def launch():
+                (root/'cache/desktop/inspector').unlink(missing_ok=True)
+                return subprocess.Popen([str(ROOT/'cache/desktop/target/release/inference-desktop')],env=env,stdout=log,stderr=log)
+            def connect():
                 wait_for(lambda:(root/'cache/desktop/inspector').exists())
                 time.sleep(.7)
                 view=browser.view('@main')
                 wait_for(lambda:view.evaluate('!!state'))
+                return view
+            app=launch()
+            try:
+                view=connect()
                 assert view.evaluate('state.engines.halogen.state')=='stopped'
                 health.settimeout(8)
                 (root/'containers.json').write_text(json.dumps([{'Names':['strix-halo-halogen'],'State':'running','StartedAt':1}]))
@@ -196,6 +202,7 @@ print(a[0], 'fixture refused');sys.exit(1)
                 assert json.loads((root/'action.json').read_text())=={'argv':['crucible','start','--weights','mistral-5-nano'],
                     'npu':None,'vision':'on','nano':['1048576','4096','16','max','exl3','1','off','0','mistral-5-nano-prime-ablit','768','1','1800']}
                 (root/'action.json').unlink()
+                view.evaluate('byId("vision-crucible").click();true')
                 assert view.evaluate('!document.querySelector("#vision-halogen").checked')
                 assert view.evaluate('''const hf = byId("halogen-form").elements;
                     const choose = id => { const sel = byId("weights-halogen"); sel.value=id; sel.dispatchEvent(new Event("change")); };
@@ -252,13 +259,28 @@ print(a[0], 'fixture refused');sys.exit(1)
                 view.evaluate('failure="";document.querySelector("#notice").textContent="";window.__TAURI__.window.getCurrentWindow().close(); true')
                 wait_for(warned)
                 assert app.poll() is None
+                # Changed right before closing, so the restart below also covers a late write.
+                view.evaluate('document.querySelector("#metrics").click();true')
                 browser.close_view(view)
                 app.wait(timeout=5)
                 wait_for(lambda:not Path(f'/proc/{pid}').exists())
                 saved=json.loads((root/'cache/desktop/window-state.json').read_text())
                 assert saved['width']==1200 and saved['height']==800,saved
                 assert app.returncode==0
-                print('Native IPC policy, environment, refused actions, busy-close guard, running-engine close warning, logs/reload cleanup, single-instance and state-save checks passed.')
+                (root/'containers.json').write_text('[]')
+                app=launch()
+                view=connect()
+                kept=view.evaluate('''({weights: ["halogen", "gufo"].map(selectedWeights),
+                    vision: ["halogen", "crucible"].map(id => byId(`vision-${id}`).checked),
+                    settings: ["halogen", "gufo", "nano"].map(id => byId(`${id}-summary`).textContent.split(" · ")[0]),
+                    metrics: localStorage.getItem("metrics-view")})''')
+                assert kept=={'weights':['qwen4-35b-a3b']*2,'vision':[True,False],'settings':['1M','1M','EXL3'],'metrics':'numbers'},kept
+                # Image input belongs to its profile: another one keeps its own default.
+                assert view.evaluate('''{ const sel = byId("weights-halogen"); sel.value="default"; sel.dispatchEvent(new Event("change"));
+                    !byId("vision-halogen").checked && !byId("vision-halogen").disabled }''')
+                browser.close_view(view)
+                app.wait(timeout=5)
+                print('Native IPC policy, environment, refused actions, busy-close guard, running-engine close warning, logs/reload cleanup, single-instance, state-save and restart checks passed.')
             finally:
                 if app.poll() is None:
                     app.terminate();app.wait(timeout=5)

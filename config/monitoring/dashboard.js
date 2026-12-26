@@ -327,8 +327,8 @@ const follow = /** @type {HTMLInputElement} */ (byId("follow"));
 
 // Monitoring is known to be down, so its absence is a state to show rather than a query error.
 const offline = () => state !== undefined && state.monitoring !== "on" && state.monitoring !== "partial";
-/** @type {Map<string, boolean>} Image input selections for this page session. */
-const visionChoices = new Map();
+/** Each weight profile keeps its own image input choice. @param {string} engine @param {string} profile */
+const visionKey = (engine, profile) => `strix.vision.${engine}.${profile}`;
 const active = () => Object.entries(state?.engines ?? {}).find(([, engine]) => engine.state !== "stopped");
 
 /** @param {string} id @param {string} text @param {() => void} clicked */
@@ -381,7 +381,8 @@ function render() {
     const chosen = entries.find(entry => entry.id === select.value);
     const vision = /** @type {HTMLInputElement} */ (byId(`vision-${engine.job}`));
     const hint = byId(`vision-hint-${engine.job}`);
-    vision.checked = !!chosen?.vision_available && (visionChoices.get(`${engine.job}/${chosen.id}`) ?? engine.job === "crucible");
+    const choice = localStorage.getItem(visionKey(engine.job, select.value));
+    vision.checked = !!chosen?.vision_available && (choice ? choice === "on" : engine.job === "crucible");
     vision.disabled = !!running || !chosen?.available || !chosen.vision_available;
     hint.hidden = !chosen || chosen.vision_available;
     hint.textContent = chosen?.vision_download ? `Install vision files: ${chosen.vision_download}` : "Vision unavailable for this profile.";
@@ -803,7 +804,7 @@ if (HELPER) {
     vision.type = "checkbox";
     vision.id = `vision-${engine.job}`;
     vision.setAttribute("aria-label", `${engine.name} image input`);
-    vision.addEventListener("change", () => visionChoices.set(`${engine.job}/${select.value}`, vision.checked));
+    vision.addEventListener("change", () => localStorage.setItem(visionKey(engine.job, select.value), vision.checked ? "on" : "off"));
     const hint = h("small", "vision-hint");
     hint.id = `vision-hint-${engine.job}`;
     vision.setAttribute("aria-describedby", hint.id);

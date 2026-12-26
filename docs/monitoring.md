@@ -57,7 +57,7 @@ The helper adds the first loopback endpoint here that acts instead of only readi
 
 ### Weights and image input
 
-Stop the active engine, select a weight profile and set **Image input** before clicking **Start**. Halogen’s **Start with NPU** uses both selections. The browser remembers the weight profile for each engine. Image input choices stay with their profiles until the page reloads. Image input defaults on for Crucible and off for Gufo and Halogen. A missing or wrong-sized projector file disables image input for that profile and shows the matching download command. Text-only starts need just the base profile and any required extension. The [profile catalog](../config/weights.json) lists the manifests for each engine.
+Stop the active engine, select a weight profile and set **Image input** before clicking **Start**. Halogen’s **Start with NPU** uses both selections. The browser remembers the weight profile for each engine and the image input choice for each profile. Image input defaults on for Crucible and off for Gufo and Halogen. A missing or wrong-sized projector file disables image input for that profile and shows the matching download command. Text-only starts need just the base profile and any required extension. The [profile catalog](../config/weights.json) lists the manifests for each engine.
 
 [Halogen settings](weight-profiles.md#halogen-settings) persist per profile in this browser. Both start buttons apply the selected profile’s context, slots, KV precision, speculation, prompt cache, SSD limit and Pi effort. The running card shows the settings recorded at launch. Check `bin/run.sh halogen status` to see which drafter Auto selected.
 
