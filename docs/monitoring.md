@@ -75,9 +75,9 @@ A missing manifest, size-mismatched file or missing required extension marks a p
 
 | Component | Pinned version | Loopback interface | Persistent data |
 |---|---|---|---|
-| Prometheus | 3.15.0 | `127.0.0.1:9090` | Volume `strix-halo-monitor-prometheus` |
-| node-exporter | 1.12.1 | `127.0.0.1:9100` | None |
-| blackbox-exporter | 0.29.0 | `127.0.0.1:9115` | None |
+| Prometheus | 3.17.0 | `127.0.0.1:9090` | Volume `strix-halo-monitor-prometheus` |
+| node-exporter | 1.13.1 | `127.0.0.1:9100` | None |
+| blackbox-exporter | 0.30.0 | `127.0.0.1:9115` | None |
 
 Images come from Prometheus's official registry. Exact digests are in [monitoring pins](../config/monitoring/pins.env). The launcher uses installed images only. Run `pull` before the first start, or after deliberately changing those pins. `bin/update.py` still updates engine images only, not this monitoring stack. Image changes require an explicit monitoring stop and restart. Back up monitoring data before version changes because older images may not understand migrated databases.
 
@@ -196,7 +196,7 @@ This deletion is irreversible without a backup. A `strix-halo-monitor-grafana` v
 
 `PYTHONDONTWRITEBYTECODE=1 python tests/monitor.py` checks argument rejection, ownership guards, detached launch, partial-start rollback and preservation of volumes. Its CLI stubs test project policy, not compatibility with Podman. `PYTHONDONTWRITEBYTECODE=1 python tests/gpu_metrics.py` checks fdinfo parsing, client attribution and the KFD occupancy reading against fixture `/proc` and `/sys` trees. `PYTHONDONTWRITEBYTECODE=1 python tests/dashboard.py` runs the helper against script stubs and checks that foreign hosts, other sites' requests and commands without its origin are refused before any command runs, that only the listed paths map to commands, and that closing a log connection ends its viewer. Real-service validation of the page ran every panel query against real Prometheus, compared readings with each engine's raw `/metrics` after real generations, and rendered the page in headless Firefox. Engine generation checks and validation details are recorded in [local validation](validation.md).
 
-- [node-exporter container and collector documentation](https://github.com/prometheus/node_exporter/blob/v1.12.1/README.md).
-- [Pinned DRM collector and metric definitions](https://github.com/prometheus/node_exporter/blob/v1.12.1/collector/drm_linux.go).
+- [node-exporter container and collector documentation](https://github.com/prometheus/node_exporter/blob/v1.13.1/README.md).
+- [Pinned DRM collector and metric definitions](https://github.com/prometheus/node_exporter/blob/v1.13.1/collector/drm_linux.go).
 - [Prometheus HTTP API](https://prometheus.io/docs/prometheus/latest/querying/api/).
 - [Prometheus retention behavior](https://prometheus.io/docs/prometheus/latest/storage/).

@@ -35,7 +35,7 @@ Select weights on the Halogen card, open **Halogen settings** and click **Save s
 
 **Context** sets both the per-request ceiling and the shared KV pool size. [Qwen4 supports 1,048,576 tokens natively](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/config.json). Use `CONTEXT=1048576 bin/run.sh halogen start --weights qwen4-35b-a3b --wait` for 1M. Larger windows reserve more GPU memory, even for short requests. The [1M text check](engine-updates.md#december-23-halogen-0241) used 14.1 GiB for 8-bit KV. Slots let requests run together. They share that pool, including space for replies. Keep one slot for a single large conversation. A smaller context limits Pi’s window too. Turning off 8-bit KV increases memory use.
 
-**Fast** reuses conversation prefixes and reply state. **Repeatable** saves complete prefill chunks for more consistent results on repeated prompts. Short chats may get no reuse in this mode. **Off** disables prompt reuse and SSD storage. For RAM-only reuse, leave prompt caching on and turn **SSD cache** off. Halogen then receives no cache directory. Existing files stay on disk. The launcher uses its own `HALOGEN_SSD_GIB=0` for Off because upstream treats a zero disk budget as unlimited. [Upstream cache and pool guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/configuration.md)
+**Fast** reuses conversation prefixes and reply state. **Repeatable** saves complete prefill chunks for more consistent results on repeated prompts. Short chats may get no reuse in this mode. **Off** disables prompt reuse and SSD storage. For RAM-only reuse, leave prompt caching on and turn **SSD cache** off. Halogen then receives no cache directory. Existing files stay on disk. The launcher uses its own `HALOGEN_SSD_GIB=0` for Off because upstream treats a zero disk budget as unlimited. [Upstream cache and pool guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.25.0/docs/configuration.md)
 
 ## Gufo settings
 
@@ -60,7 +60,7 @@ The RAM and SSD caches are independent. With SSD cache off, Gufo receives no cac
 
 ## Halogen stock Qwen3.8 27B
 
-The `27b` profile serves `halogen-qwen3.8-27b` with one slot at 262,144 tokens by default. Its text manifest provisions the 12.84 GiB HT4 checkpoint with its built-in draft head and six Flash-Next tokenizer companions (21.85 MiB), kept as reflink copies on this host. The entrypoint budgets 10.1 GiB for the default 8-bit KV cache at this context. [Halogen 0.24.2 model guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/qwen3.8-27b.md)
+The `27b` profile serves `halogen-qwen3.8-27b` with one slot at 262,144 tokens by default. Its text manifest provisions the 12.84 GiB HT4 checkpoint with its built-in draft head and six Flash-Next tokenizer companions (21.85 MiB), kept as reflink copies on this host. The entrypoint budgets 10.1 GiB for the default 8-bit KV cache at this context. [Halogen 0.25.0 model guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.25.0/docs/qwen3.8-27b.md)
 
 ```bash
 bin/models.sh download halogen 27b
@@ -79,7 +79,7 @@ The launcher [sets Pi's default](pi.md#how-the-launcher-sets-up-pi) to `halogen/
 
 ### Heretic adapters
 
-Halogen 0.24.2 serves PEFT LoRA adapters from the `adapters/` directory beside the checkpoint, one subdirectory per adapter. The `27b-heretic` profile serves three: `halogen-qwen3.8-27b:heretic` (the publisher default), `:trial-003` and `:trial-006`. A request picks one through its `model` field. Halogen stays healthy even when it refuses every adapter, so the check below asserts the three loaded IDs and an empty refusal list, then sends one short request to `:heretic`. The plain `halogen-qwen3.8-27b` stays the stock model, which the launcher's smoke and live checks use because it is listed first. Pi selects `:heretic` for this profile through `pi_model` in [config/weights.json](../config/weights.json). `/v1/models` lists each loaded adapter, and `/health` lists `adapters.loaded` and `adapters.refused`. An adapter Halogen cannot use is named there and in the log, and the server still starts. [Halogen 0.24.2 adapters](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/qwen3.8-27b.md#lora-adapters)
+Halogen 0.25.0 serves PEFT LoRA adapters from the `adapters/` directory beside the checkpoint, one subdirectory per adapter. The `27b-heretic` profile serves three: `halogen-qwen3.8-27b:heretic` (the publisher default), `:trial-003` and `:trial-006`. A request picks one through its `model` field. Halogen stays healthy even when it refuses every adapter, so the check below asserts the three loaded IDs and an empty refusal list, then sends one short request to `:heretic`. The plain `halogen-qwen3.8-27b` stays the stock model, which the launcher's smoke and live checks use because it is listed first. Pi selects `:heretic` for this profile through `pi_model` in [config/weights.json](../config/weights.json). `/v1/models` lists each loaded adapter, and `/health` lists `adapters.loaded` and `adapters.refused`. An adapter Halogen cannot use is named there and in the log, and the server still starts. [Halogen 0.24.2 adapters](https://github.com/peonist-ai/halogen-flash-server/blob/v0.25.0/docs/qwen3.8-27b.md#lora-adapters)
 
 ```bash
 bin/models.sh download halogen 27b-heretic
@@ -128,7 +128,7 @@ On Halogen, select `halogen-qwen3.8-27b:heretic-v2` in the request’s `model` f
 
 ## Halogen Qwen4 35B-A3B
 
-The `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B as `halogen-qwen4-35b-a3b`. The [manifest](../config/weights/halogen-qwen4-35b-a3b.tsv) pins the [HT5 release](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht5/tree/e4a17ae6fe07f51a71143ddc01eb9eead0f9392f) with both drafters and the six Qwen4 tokenizer files. The text profile takes 41.66 GiB. Use Halogen 0.24.0 or later. [Upstream Qwen4 guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/qwen4-35b-a3b.md)
+The `qwen4-35b-a3b` profile serves stock Qwen4 35B-A3B as `halogen-qwen4-35b-a3b`. The [manifest](../config/weights/halogen-qwen4-35b-a3b.tsv) pins the [HT5 release](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht5/tree/e4a17ae6fe07f51a71143ddc01eb9eead0f9392f) with both drafters and the six Qwen4 tokenizer files. The text profile takes 41.66 GiB. Use Halogen 0.24.0 or later. [Upstream Qwen4 guide](https://github.com/peonist-ai/halogen-flash-server/blob/v0.25.0/docs/qwen4-35b-a3b.md)
 
 **Moving from HT4.** Both Halogen quantizations use `qwen4-35b-a3b-ht4-ngram.hgn`. Keep that filename. Before downloading, you can hard-link the existing file into the new `peonist-ai/halogen-qwen4-35b-a3b-ht5/` directory on the same filesystem. The v2 draft head, tokenizer and optional vision tower are also identical. The downloader verifies existing files and fetches missing ones. Gufo’s Qwen4 profiles use separate GGUF files.
 

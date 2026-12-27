@@ -90,4 +90,4 @@ It runs real pinned `promtool` in a temporary network-disabled container against
 
 - [Gufo 0.41.0 native metric fixture](https://github.com/gufo-org/gufo/blob/v0.41.0/tests/fixtures/metrics/text_server.golden) and [family definitions](https://github.com/gufo-org/gufo/blob/v0.41.0/src/serving/text/generation_metrics.hpp), unchanged since 0.39.0 (checked through 0.41.0).
 - [Upstream GPUStack panel semantics](https://github.com/gufo-org/gufo/blob/v0.41.0/examples/gpustack/README.md).
-- [Official blackbox-exporter 0.29.0](https://github.com/prometheus/blackbox_exporter/releases/tag/v0.29.0) and [probe configuration](https://github.com/prometheus/blackbox_exporter/blob/v0.29.0/CONFIGURATION.md).
+- [Official blackbox-exporter 0.30.0](https://github.com/prometheus/blackbox_exporter/releases/tag/v0.30.0) and [probe configuration](https://github.com/prometheus/blackbox_exporter/blob/v0.30.0/CONFIGURATION.md).

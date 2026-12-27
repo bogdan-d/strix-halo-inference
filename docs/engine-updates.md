@@ -1,5 +1,30 @@
 # Engine updates
 
+## December 27 Halogen 0.25.0, Crucible 0.59.1 and monitoring
+
+Updated the [engine pins](../config/pins.env) for Halogen from 0.24.2 and Crucible from 0.58.0, and the [monitoring pins](../config/monitoring/pins.env) for Prometheus from 3.15.0 to 3.17.0, node-exporter from 1.12.1 to 1.13.1 and blackbox-exporter from 0.29.0 to 0.30.0. Gufo 0.45.0 is still the latest. Every launch used balanced power with isolated caches and Pi directories, and no launcher flag had to change.
+
+- **[Halogen 0.25.0](https://github.com/peonist-ai/halogen-flash-server/blob/v0.25.0/CHANGELOG.md)** refuses a prompt over the context with the same words on both routes, [so Pi can compact and retry](https://github.com/peonist-ai/halogen-flash-server/issues/344). The rest concerns Loom packages, which we do not serve. The image shrank from 7.22 to 3.36 GB on disk. File hashes show the same engine binaries for Flash-Next, Qwen4 and 27B, and the same NPU files, as in 0.24.2.
+- **[Crucible 0.59.1](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.59.1)**, with [0.58.2](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.58.2) and [0.59.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.59.0), reads Nano prompts in passes of up to 16,384 rows and loads extra prompt weights by default. It also adds Hy4.1-flash, which we do not provision. The EXL3 pack is unchanged.
+
+**Crucible.** Nano ran back to back on both versions with vision, MTP, one 256K stream and 2 GiB of RAM cache. Prompt times are medians of two or three uncached repeats after a warm-up. Decoding is the median of three 384-token replies to one coding prompt, so treat it as an indication.
+
+| Measurement | Packed 0.58.0 | Packed 0.59.1 | EXL3 0.58.0 | EXL3 0.59.1 |
+| --- | ---: | ---: | ---: | ---: |
+| 11,239-token prompt, tokens/s | 2,265 | 2,901 | 2,183 | 2,893 |
+| 1,859-token prompt, tokens/s | 2,168 | 2,437 | 2,067 | 2,422 |
+| Decode, tokens/s | 74.2 | 87.7 | 73.4 | 98.1 |
+| GTT added at readiness | 55.2 GiB | 57.2 GiB | 54.9 GiB | 57.1 GiB |
+| MemAvailable at readiness | 55.8 GiB | 57.5 GiB | 59.2 GiB | 58.6 GiB |
+
+Packed, EXL3 and Exact passed health, smoke and the live suite, as did EXL3 with tool retry, reply reuse, lookup and an 8 GiB RAM cache, and EXL3 at 1M with 8 GiB of RAM cache and 16 GiB of SSD. Exact added 59.8 GiB. Vision identified red on the left and blue on the right in Packed and EXL3, and all four model IDs answered. At 1M, a 266,047-token prompt returned both codes in 106 s. On both versions a follow-up after a restart reused 5,056 of 5,065 tokens from SSD.
+
+The larger passes have a cost. On that long prompt the watchdog reported gaps of up to 7.2 s. After a client dropped a prompt of about 100,000 tokens, the next short request finished in 1.6 to 5.6 s, against 1.2 to 1.3 s on 0.58.0. The kernel log showed no GPU errors. Upstream fixes the pass size at build time.
+
+**Halogen.** Flash-Next, Qwen4 HT5 with vision and `27b-heretic-v2` passed health, smoke and the live suite. HT5 identified both colors, and the `:heretic-v2` ID answered. A 70,023-token prompt at a 65,536-token context was refused with `prompt is too long` on `/v1/chat/completions` and `/v1/messages`. We did not run Pi itself into the limit. Each launch reported [fragmented host memory](../README.md#host-memory-fragmentation), as before, and was ready within 36 s. No NPU model ran.
+
+**Monitoring.** The stack started on the existing volume and kept its history. All dashboard queries ran without errors, with data for all 44 Halogen series and 19 of 20 Crucible series; the last one needs prompt lookup, which was off. node-exporter returned the same 610 series on both versions. Its new `chip` label appears only on `node_drm_card_info`, which the dashboard does not use. Prometheus changes nothing this configuration relies on. Gufo’s panels were checked for query errors only.
+
 ## December 25 Heretic v2 for Qwen3.8 27B
 
 Added [`27b-heretic-v2`](weight-profiles.md#heretic-v2) on Halogen 0.24.2 and Gufo 0.45.0 beside the unchanged v1 profiles. It pins `nchapman/Qwen3.8-27B-Heretic-LoRA` at `b6eb9fb69d511c5fd874c45772a418bf5a20f001`. All downloaded files matched their hashes.
