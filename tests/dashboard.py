@@ -25,6 +25,10 @@ with tempfile.TemporaryDirectory(prefix="strix-dashboard-") as directory:
     shutil.copy(ROOT / "config/weights.json", temp / "config/weights.json")
     shutil.copytree(ROOT / "config/pi", temp / "config/pi")
     (temp / "config/monitoring/dashboard.html").write_text("fixture page")
+    (temp / "config/monitoring/themes/fonts").mkdir(parents=True)
+    (temp / "config/monitoring/themes/core.js").write_text("fixture theme")
+    (temp / "config/monitoring/themes/fonts/Face.ttf").write_text("fixture font")
+    (temp / "config/monitoring/themes/notes.txt").write_text("not served")
     stub = '''#!/usr/bin/env python3
 import json, os, sys, time
 a = sys.argv[1:]
@@ -88,6 +92,7 @@ else:
             except OSError:
                 time.sleep(0.1)
         assert request("GET", "/")[:2] == (200, "fixture page")
+        assert request("GET", "/themes/core.js")[:2] == (200, "fixture theme") and request("GET", "/themes/fonts/Face.ttf")[0] == 200
         status, body, _ = request("GET", "/state")
         current = json.loads(body)
         weights = current.pop("weights")
@@ -126,7 +131,8 @@ else:
                              ("POST", "/cache/other/clear"), ("GET", "/cache/halogen/clear"),
                              ("POST", "/engine/gufo/release-kv"), ("POST", "/engine/crucible/release-kv?extra=true"),
                              ("POST", "/monitoring/pull"), ("POST", "/logs/halogen"), ("GET", "/logs/grafana"),
-                             ("GET", "/engine/halogen/start"), ("GET", "/../bin/run.sh")):
+                             ("GET", "/engine/halogen/start"), ("GET", "/../bin/run.sh"),
+                             ("GET", "/themes/notes.txt"), ("GET", "/themes/../../../bin/run.sh"), ("GET", "/themes/")):
             status, _, recorded = request(method, path, Origin=origin)
             assert status == 404 and not recorded, (method, path, status, recorded)
         for path, expected in (("/engine/halogen/start", ["run.sh", "halogen", "start", "VISION=off"]),

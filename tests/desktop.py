@@ -25,6 +25,33 @@ def wait_for(test, seconds=10):
     raise AssertionError('Condition timed out')
 
 
+# Controls a theme must show. Losing one would leave an engine action, a setting or a message unreachable.
+CONTROLS = ['#stop', '#npu', '#release-kv', '#kv-result', '#exl3-missing', '#monitor', '#messages', '#offline', '#theme-picker', '#theme-details',
+            '#logs', '#log', '#tabs', '#follow', '#halogen-open', '#gufo-open', '#nano-open'] + [
+    selector.format(engine) for engine in ('halogen', 'gufo', 'crucible')
+    for selector in ('.engine-start[data-id="{}"]', '#weights-{}', '#vision-{}', '#vision-hint-{}')]
+
+
+def check_themes(view):
+    """Every theme holds each control exactly once, and leaving it returns them all to the plain layout."""
+    pick = lambda theme: view.evaluate(f'(() => {{ const el = byId("theme-picker"); el.value = {json.dumps(theme)}; el.dispatchEvent(new Event("change")); return true; }})()')
+    placed = lambda root: view.evaluate(f'{json.dumps(CONTROLS)}.filter(name => document.querySelectorAll(name).length !== 1 || !document.querySelector({json.dumps(root)} + " " + name))')
+    themes = view.evaluate('[...byId("theme-picker").options].map(option => option.value)')
+    assert view.evaluate('document.documentElement.dataset.theme') == themes[0] == 'stargate', themes
+    for theme in [*themes[1:], themes[0]]:
+        pick(theme)
+        wait_for(lambda: view.evaluate('document.documentElement.dataset.theme') == theme)
+        assert placed('#theme-root') == [], theme
+        assert view.evaluate('cacheButtons.every(el => el.closest("#theme-root") && el.textContent === "Clear")'), theme
+        assert not view.evaluate('byId("notice").textContent'), theme
+    view.evaluate('byId("theme-details").click(); true')
+    wait_for(lambda: view.evaluate('document.documentElement.dataset.theme') == 'details')
+    assert view.evaluate('[...byId("theme-root").attributes].map(item => item.name).sort().join()') == 'hidden,id'
+    assert placed('body') == [] and view.evaluate('byId("theme-root").childNodes.length === 0 && byId("caches").children.length === 3')
+    view.evaluate('byId("theme-details").click(); true')
+    wait_for(lambda: view.evaluate('document.documentElement.dataset.theme') == 'stargate')
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='desktop-fixture-', dir=SCRATCH) as directory, socket.create_server(('127.0.0.1', 0)) as health:
         root = Path(directory)
@@ -103,6 +130,7 @@ print(a[0], 'fixture refused');sys.exit(1)
             try:
                 view=connect()
                 assert view.evaluate('state.engines.halogen.state')=='stopped'
+                check_themes(view)
                 health.settimeout(8)
                 (root/'containers.json').write_text(json.dumps([{'Names':['strix-halo-halogen'],'State':'running','StartedAt':1}]))
                 with health.accept()[0] as client:
@@ -280,7 +308,7 @@ print(a[0], 'fixture refused');sys.exit(1)
                     !byId("vision-halogen").checked && !byId("vision-halogen").disabled }''')
                 browser.close_view(view)
                 app.wait(timeout=5)
-                print('Native IPC policy, environment, refused actions, busy-close guard, running-engine close warning, logs/reload cleanup, single-instance, state-save and restart checks passed.')
+                print('Themes, native IPC policy, environment, refused actions, busy-close guard, running-engine close warning, logs/reload cleanup, single-instance, state-save and restart checks passed.')
             finally:
                 if app.poll() is None:
                     app.terminate();app.wait(timeout=5)

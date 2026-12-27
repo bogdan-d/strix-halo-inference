@@ -18,6 +18,7 @@
   },
   "include": [
     "frontend/**/*.ts",
-    "../../config/monitoring/dashboard.js"
+    "../../config/monitoring/dashboard.js",
+    "../../config/monitoring/themes/*.js"
   ]
 }

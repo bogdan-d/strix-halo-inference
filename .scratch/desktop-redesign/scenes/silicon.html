@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silicon: the chip, pre-rendered</title>
+<!--
+The chip of the "silicon" theme as static pictures. The theme shows the dim one and reveals the bright one through a clip path.
+Coordinates are the 1560 x 920 units of the theme's chip; config/monitoring/themes/silicon.js repeats the few it needs (cells, tiles, packages, copper).
+Re-render from the repo root after a change, for each layer (dim, bright):
+  node .scratch/desktop-redesign/render.mjs "file://$PWD/.scratch/desktop-redesign/scenes/silicon.html?layer=dim" dim.png 1560x920 2
+  cwebp -q 90 -m 6 -sharp_yuv dim.png -o config/monitoring/themes/silicon/chip-dim.webp
+and the same at scale 1 to chip-dim-1x.webp, which is pixel-exact where the chip is drawn at its own size.
+Any tool that screenshots a page works in place of render.mjs.
+-->
+<style>html, body { margin: 0; background: #100D1C; } svg { display: block; }</style>
+</head>
+<body>
+<script>
+const bright = new URLSearchParams(location.search).get("layer") === "bright";
+/** Small seeded generator: the same chip on every render. */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const random = rng(23), int = (a, b) => a + Math.floor(random() * (b - a + 1));
+
+// Shapes are collected per layer, so tens of thousands of lines become a few dozen path elements.
+const layers = {}, put = (layer, d) => { (layers[layer] ??= []).push(d); };
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const across = (x, y, w) => `M${x} ${y + .5}h${w}`, down = (x, y, h) => `M${x + .5} ${y}v${h}`;
+
+// Smooth noise, so logic looks placed by a tool rather than ruled.
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const noise = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+};
+
+// --- Block types ---------------------------------------------------------------------------------------------
+/** Memory macro: tight bit lines, mirrored around a bright sense line as in a real array. `shift` picks one of the phase-shifted copies of the die gradient. */
+function array(x, y, w, h, dir = "v", shift = 0) {
+  put("base" + shift, box(x, y, w, h));
+  const n = dir === "v" ? h : w, middle = n >> 1, line = (at, layer) => put(layer, dir === "v" ? across(x, y + at, w) : down(x + at, y, h));
+  if (dir === "v") for (let i = 1; i < w; i += 2) put("cells", down(x + i, y, h)); else for (let i = 1; i < h; i += 2) put("cells", across(x, y + i, w));
+  if (n >= 9) { line(middle, "sense"); line(middle + 1, "gap"); }
+  if (n >= 19) for (const at of [middle >> 1, middle + 1 + (n - middle >> 1)]) line(at, "straps");
+  put("top", across(x, y, w)); put("foot", across(x, y + h - 1, w));
+}
+/** Logic: irregular rows of short segments. */
+function rows(w, h, seed) {
+  const out = [];
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w;) {
+    const n = .34 * noise(x / 16 + seed * 7.3, y / 12 + seed * 3.1) + .3 * noise(x / 4 + seed * 1.7, y / 3 + seed * 9.2) + .36 * random(), run = Math.min(w - x, 1 + int(0, 4));
+    if (n > .38) out.push([x, y, run, n > .68 ? "row3" : n > .54 ? "row2" : "row1"]);
+    x += run + (random() < .3 ? 1 : 0);
+  }
+  return out;
+}
+function logic(x, y, w, h, shift = 1, list = rows(w, h, int(1, 900))) {
+  put("deep" + shift, box(x, y, w, h));
+  for (const [a, b, run, layer] of list) put(layer, across(x + a, y + b, run));
+}
+/** Interface: dense repeating stripes. */
+function stripes(x, y, w, h, dir = "v", shift = 0) {
+  put("deep" + shift, box(x, y, w, h));
+  const n = dir === "v" ? w : h, m = dir === "v" ? h : w;
+  for (let i = 0; i < n; i++) {
+    const k = i % 8, line = (from, length) => dir === "v" ? down(x + i, y + from, length) : across(x + from, y + i, length);
+    if (k === 0 || k === 2) put("row2", line(0, m)); else if (k === 4) put("row3", line(1, Math.round(m * .42))); else if (k === 5) put("row2", line(Math.round(m * .55), Math.round(m * .4)));
+  }
+}
+/** Irregular floorplan made by repeated splitting: a list of macros and logic blocks. */
+function plan(x, y, w, h, depth, least, out = [], share = .5) {
+  const wide = w > h * (.7 + random() * .6), n = wide ? w : h;
+  if (depth > 0 && n >= least * 2 + 1) {
+    const cut = Math.max(least, Math.min(n - least, Math.round(n * (.3 + random() * .4))));
+    if (wide) { plan(x, y, cut - 1, h, depth - 1, least, out, share); plan(x + cut, y, w - cut, h, depth - 1, least, out, share); }
+    else { plan(x, y, w, cut - 1, depth - 1, least, out, share); plan(x, y + cut, w, h - cut, depth - 1, least, out, share); }
+    return out;
+  }
+  const macro = random() < share && w * h < 1700;
+  out.push(macro ? [x, y, w, h, w > h ? "h" : "v", [0, 2, 3][int(0, 2)]] : [x, y, w, h, "logic", int(0, 1), rows(w, h, int(1, 900))]);
+  return out;
+}
+/** Draw a list of parts at X, Y, mirrored as real layouts mirror their repeated cells. */
+function stamp(parts, X = 0, Y = 0, W = 0, H = 0, flipX = false, flipY = false) {
+  for (const [x, y, w, h, kind, shift, extra] of parts) {
+    const left = X + (flipX ? W - x - w : x), top = Y + (flipY ? H - y - h : y);
+    if (kind === "logic") logic(left, top, w, h, shift, extra.map(([a, b, run, layer]) => [flipX ? w - a - run : a, flipY ? h - 1 - b : b, run, layer]));
+    else array(left, top, w, h, kind, shift);
+  }
+}
+
+// --- Floorplan, in stage pixels ------------------------------------------------------------------------------
+const W = 1560, H = 920, LEFT = 300, RIGHT = 1260, TOP = 16, BOTTOM = H - 16;
+const CPUS = [[LEFT, TOP, 384, 284], [RIGHT - 384, TOP, 384, 284]], SYSTEM = [LEFT, 324, RIGHT - LEFT, BOTTOM - 324], DIES = [...CPUS, SYSTEM];
+const CORE = {w: 112, h: 64, x: (die, column) => CPUS[die][0] + 8 + column * 256, y: row => TOP + 8 + row * 68};
+const UNIT = {w: 64, h: 98, x: column => column < 5 ? 362 + column * 68 : 862 + (column - 5) * 68, y: row => 366 + row * 102};
+const PACKAGES = Array.from({length: 8}, (_, index) => ({x: index < 4 ? 20 : 1376, y: 324 + index % 4 * 148, w: 164, h: 136}));
+const BANKS = 128, INSET = 4;
+
+// One compute unit and one core, stamped everywhere like the repeated cells they are.
+const unit = [];
+for (const [x, w] of [[3, 13], [17, 29], [47, 14]]) unit.push([x, 3, w, 11, "h", 2]);
+for (const [x, w, shift] of [[3, 10, 2], [14, 17, 0], [33, 17, 0], [51, 10, 2]]) for (const y of [16, 39]) unit.push([x, y, w, 21, "v", shift]);
+plan(3, 62, 58, 33, 4, 8, unit, .55);
+const core = [];
+for (const x of [82, 97]) for (const y of [2, 33]) core.push([x, y, 13, 29, "v", x === 82 ? 0 : 2]);
+plan(2, 2, 78, 60, 6, 8, core, .56);
+
+CPUS.forEach(([x, y], die) => {
+  for (let column = 0; column < 2; column++) for (let row = 0; row < 4; row++) {
+    put("deep0", box(CORE.x(die, column), CORE.y(row), CORE.w, CORE.h));
+    stamp(core, CORE.x(die, column), CORE.y(row), CORE.w, CORE.h, column === 1, row % 2 === 1);
+  }
+  logic(x + 183, y + 8, 18, 268, 1);
+  for (let row = 0; row < 16; row++) for (let column = 0; column < 8; column++)
+    array(x + 126 + column * 14 + (column > 3 ? 20 : 0), y + 8 + Math.round(row * 16.8), 13, 15, "v", (row >> 1) % 2 ? 0 : 2);
+});
+for (const x of [308, 1222]) for (let i = 0; i < 16; i++) stripes(x, 334 + i * 35, 30, 33, "h", i % 4 === 3 ? 1 : 0);
+for (const x of [342, 1202]) for (let i = 0; i < 16; i++) array(x, 366 + Math.round(i * 25.25), 16, 23, "v", 2);
+stripes(342, 334, 342, 26); stripes(876, 334, 342, 26); logic(688, 334, 184, 26, 1);
+for (let column = 0; column < 10; column++) for (let row = 0; row < 4; row++) {
+  put("deep0", box(UNIT.x(column), UNIT.y(row), UNIT.w, UNIT.h));
+  stamp(unit, UNIT.x(column), UNIT.y(row), UNIT.w, UNIT.h, column >= 5, row % 2 === 1);
+}
+for (const y of [366, 724]) for (let column = 0; column < 8; column++) for (let row = 0; row < 3; row++)
+  array(702 + column * 19 + (column > 3 ? 5 : 0), y + row * 16, 18, 14, "v", column % 4 < 2 ? 2 : 0);
+stamp(plan(702, 416, 156, 38, 5, 11)); stamp(plan(702, 682, 156, 38, 5, 11));
+for (let column = 0; column < 8; column++) for (let row = 0; row < 4; row++) {
+  const x = 342 + column * 34, y = 805 + row * 23;
+  put("deep1", box(x, y, 32, 21)); array(x + 2, y + 2, 12, 17, "v", 2); logic(x + 16, y + 2, 14, 17, 1);
+}
+{ let x = 620; for (const w of [104, 64, 132, 88, 72, 138]) { stamp(plan(x, 778, w - 4, 90, 6, 12)); stripes(x, 872, w - 4, 24); x += w; } }
+// Memory packages: 128px of banks stand for one eighth of the installed memory.
+for (const {x, y} of PACKAGES) for (let row = 0; row < 8; row++) {
+  [7, 42, 88, 123].forEach((dx, column) => {
+    const left = x + dx, top = y + INSET + row * 16;
+    put("bank" + ((row >> 1) + column) % 2, box(left, top, 34, 15));
+    put("bankSub", box(left, top + 4, 34, 3) + box(left, top + 11, 34, 3));
+    for (let i = 1; i < 34; i += 2) put("bankCells", down(left + i, top, 15));
+    put("bankLines", across(left, top, 34)); put("bankEdge", box(left + 16, top + 1, 2, 14));
+  });
+  for (const dy of [2, 6, 10, 14]) put("pads", box(x + 79, y + INSET + row * 16 + dy, 2, 2) + box(x + 83, y + INSET + row * 16 + dy, 2, 2));
+}
+
+// --- Colour: one diagonal gradient in four tones, each in four slightly shifted copies -----------------------
+const TONES = {
+  deep: ["#0B4C4E", "#1C3192", "#421E90", "#7C1D58", "#8C4714"], mid: ["#138E86", "#2B4FC4", "#6433C0", "#AC3478", "#B87A27"],
+  base: ["#17C3B2", "#3A6BFF", "#8A4BF2", "#E2489B", "#F2A93B"], light: ["#A2F5EA", "#B4C9FF", "#DAC2FF", "#FFBCDD", "#FFE5B4"],
+};
+const STOPS = [.19, .37, .54, .71, .87], SHIFTS = [0, -.09, .07, .14], SPAN = [RIGHT - LEFT, BOTTOM - TOP];
+const gradients = Object.entries(TONES).flatMap(([tone, colours]) => SHIFTS.map((shift, index) =>
+  `<linearGradient id="${tone}${index}" gradientUnits="userSpaceOnUse" x1="${LEFT - shift * SPAN[0]}" y1="${TOP - shift * SPAN[1]}" x2="${RIGHT - shift * SPAN[0]}" y2="${BOTTOM - shift * SPAN[1]}">${colours.map((colour, i) => `<stop offset="${STOPS[i]}" stop-color="${colour}"/>`).join("")}</linearGradient>`)).join("");
+const fill = (layer, paint, opacity = 1) => layers[layer] ? `<path d="${layers[layer].join("")}" fill="${paint}" fill-opacity="${opacity}"/>` : "";
+const stroke = (layer, paint, opacity) => layers[layer] ? `<path d="${layers[layer].join("")}" fill="none" stroke="${paint}" stroke-opacity="${opacity}"/>` : "";
+const each = (count, draw) => Array.from({length: count}, (_, index) => draw(index)).join("");
+/** Closed outline with corners cut at 45 degrees. */
+const ring = ([x, y, w, h], inset, cut) => `M${x + inset + cut} ${y + inset}H${x + w - inset - cut}L${x + w - inset} ${y + inset + cut}V${y + h - inset - cut}L${x + w - inset - cut} ${y + h - inset}H${x + inset + cut}L${x + inset} ${y + h - inset - cut}V${y + inset + cut}Z`;
+
+// --- Idle or working -----------------------------------------------------------------------------------------
+// Everything is drawn at full brightness; the dim picture lays a dark veil over it. Cells keep their outline in both.
+const veil = (x, y, w, h, opacity = .75) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#night)" fill-opacity="${opacity}"/>`;
+let veils = "", outlines = "";
+const cell = (x, y, {w, h}) => { veils += veil(x, y, w, h); outlines += box(x - .5, y - .5, w + 1, h + 1); };
+CPUS.forEach(([x, y, , h], die) => {
+  veils += veil(x + 124, y + 6, 136, h - 12);
+  for (let column = 0; column < 2; column++) for (let row = 0; row < 4; row++) cell(CORE.x(die, column), CORE.y(row), CORE);
+});
+for (let column = 0; column < 10; column++) for (let row = 0; row < 4; row++) cell(UNIT.x(column), UNIT.y(row), UNIT);
+veils += veil(306, 330, 948, 33) + veil(306, 363, 54, 535) + veil(1200, 363, 54, 535) + veil(700, 364, 160, 408) + veil(360, 773, 840, 125);
+if (bright) for (let column = 0; column < 8; column++) for (let row = 0; row < 4; row++) outlines += box(342.5 + column * 34, 805.5 + row * 23, 31, 20);
+// Free memory loses most of its colour, so an empty package never reads as a warm, used one.
+const free = PACKAGES.map(({x, y}) => `<rect x="${x + 5}" y="${y + INSET - 1}" width="154" height="${BANKS + 1}" fill="#100D1F" fill-opacity=".84"/>`).join("");
+
+// --- Copper: 26 lines per package, routed at 45 degrees with even spacing and no crossings --------------------
+let copper = "", links = "";
+PACKAGES.forEach(({y, h}, index) => {
+  const slot = index % 4, pins = 614 + (slot - 1.5) * 97, x = u => index < 4 ? LEFT - u : RIGHT + u;
+  for (let k = 0; k < 26; k++) {
+    const at = Math.round(y + h / 2 + (k - 12.5) * 4) + .5, from = Math.round(pins + (k - 12.5) * 3) + .5;
+    const order = slot < 2 ? slot * 26 + k : (3 - slot) * 26 + 25 - k, bend = 12 + order * 1.24;
+    copper += `M${x(0)} ${from}H${x(bend)}L${x(bend + Math.abs(at - from))} ${at}H${x(116)}`;
+  }
+});
+for (const start of [344, 878]) for (let x = start; x <= start + 338; x += 3) links += `M${x + .5} ${TOP + 284}V324`;
+
+const dies = `<g shape-rendering="crispEdges">
+${each(4, i => fill("deep" + i, `url(#deep${i})`))}${stroke("row1", "url(#mid1)", .8)}${stroke("row2", "url(#base0)", .95)}${stroke("row3", "url(#light0)", .8)}
+${each(4, i => fill("base" + i, `url(#base${i})`))}${stroke("cells", "url(#deep0)", .4)}${stroke("straps", "url(#deep0)", .55)}${stroke("gap", "url(#deep0)", .8)}${stroke("sense", "url(#light0)", .85)}${stroke("top", "url(#light0)", 1)}${stroke("foot", "#0A0716", .5)}
+</g>`, banks = `<g shape-rendering="crispEdges">
+${fill("bank0", "url(#base0)")}${fill("bank1", "url(#base3)")}${fill("bankSub", "url(#mid0)", .7)}${stroke("bankCells", "url(#deep0)", .42)}${fill("bankEdge", "url(#deep0)", .85)}${stroke("bankLines", "url(#light0)", .85)}${fill("pads", "#D9985A", .75)}
+</g>`;
+const sheen = `<g clip-path="url(#banks)"><rect x="20" y="${TOP}" width="1520" height="${BOTTOM - TOP}" fill="url(#light0)" filter="url(#sheen)" opacity=".2"/></g>`;
+
+document.body.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+<defs>${gradients}
+<clipPath id="banks">${[...DIES, ...PACKAGES.map(({x, y}) => [x + 7, y + INSET, 150, 127])].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")}</clipPath>
+<linearGradient id="night" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="${H}"><stop offset=".2" stop-color="#0D0D2B"/><stop offset=".55" stop-color="#150B2B"/><stop offset=".9" stop-color="#2C0A3A"/></linearGradient>
+<filter id="sheen" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".004 .007" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3 0 0 0 -1.2"/><feComposite in="SourceGraphic" operator="in"/></filter></defs>
+<path d="${ring([0, 0, W, H], .5, 15)}" fill="#141026" stroke="#3A3354"/>
+<path d="${links}" fill="none" stroke="#D9985A" stroke-opacity=".3"/><path d="${copper}" fill="none" stroke="#D9985A" stroke-opacity="${bright ? .66 : .26}"/>
+${DIES.map(([x, y, w, h]) => `<rect x="${x - 5}" y="${y - 5}" width="${w + 10}" height="${h + 10}" rx="3" fill="#0B0816" fill-opacity=".6"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#090613"/>`).join("")}
+${PACKAGES.map(({x, y, w, h}) => `<rect x="${x + .5}" y="${y + .5}" width="${w - 1}" height="${h - 1}" rx="2" fill="#0B0816" stroke="#3A3354"/>`).join("")}
+${bright ? dies + banks + sheen : dies + `<g style="filter:saturate(.45)">${banks}</g>` + sheen + `<g shape-rendering="crispEdges">${veils}</g><g shape-rendering="crispEdges">${free}</g>`}
+<path shape-rendering="crispEdges" d="${outlines}" fill="none" stroke="url(#${bright ? "light0" : "base0"})" stroke-opacity="${bright ? .72 : .36}"/>
+${DIES.map(die => `<path d="${ring(die, 3.5, 6)}" fill="none" stroke="url(#base0)" stroke-opacity=".62"/><rect x="${die[0] + .5}" y="${die[1] + .5}" width="${die[2] - 1}" height="${die[3] - 1}" fill="none" stroke="url(#light0)" stroke-opacity=".4"/>`).join("")}
+</svg>`;
+</script>
+</body>
+</html>

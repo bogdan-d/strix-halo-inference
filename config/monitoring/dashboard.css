@@ -149,3 +149,6 @@ body.logs { padding-bottom: 34vh; }
   #cache-tools { margin-left: 0; }
   .utilities { align-items: flex-start; }
 }
+/* A theme replaces everything but the dialogs, which it recolours through the variables at the top. */
+html[data-theme]:not([data-theme="details"]) body > :not(#theme-root, dialog) { display: none !important; }
+.segments { display: inline-flex; }

@@ -18,7 +18,7 @@ The `crucible` job scrapes [Crucible](crucible.md) at `http://127.0.0.1:8790/met
 
 Request load and KV page counts update live. Token totals and timings update on completed engine jobs, which can include a second job for a tool retry. A reply can span multiple jobs. Prompt tokens include cached input and generated tokens include reasoning. Decode speed divides generated tokens by decode time. Gaps in the acceptance chart mean there were no proposals for that method. Totals reset on restart. KV pages describe the GPU pool, **Prompt caches** counts files on disk and neither measures RAM snapshots. CPU, GPU and memory readings remain host-wide.
 
-Use the header controls to choose the chart range (15 minutes, 1 hour or 6 hours) and the refresh interval (1, 2, 5, 10, 15 or 30 seconds, default 2). Both choices are remembered by the browser. Polling pauses while the tab is hidden.
+The page opens in a [theme](desktop.md#themes) that shows the main readings. **All readings** opens the full page described here. Use the header controls to choose the chart range (15 minutes, 1 hour or 6 hours) and the refresh interval (1, 2, 5, 10, 15 or 30 seconds, default 2). Both choices are remembered by the browser. Polling pauses while the tab is hidden.
 
 ```bash
 bin/monitor.sh prometheus logs --follow

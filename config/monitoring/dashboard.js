@@ -14,6 +14,9 @@
 /** @typedef {{state: "stopped"|"starting"|"ready"|"stopping"|"clearing"|"releasing", since: number, weights: string|null, vision: string|null, pi_model: string|null, halogen: string|null, gufo: string|null, crucible: string|null}} Engine */
 /** @typedef {{monitoring: "off"|"on"|"partial"|"starting"|"stopping", engines: Record<string, Engine>, logs: string[], npu_models: string, caches: Record<string, number>, weights: {halogen: Weights[], gufo: GufoWeights[], crucible: Weights[], [engine: string]: Weights[]}}} State */
 
+/** Themes load after this file; until then the page shows every reading in the plain layout. */
+const themed = () => typeof strixThemes !== "undefined" && strixThemes.themed();
+
 // True when bin/dashboard.py serves this page. It also runs the commands behind the buttons; opened as a file, the page only reads.
 const HELPER = location.protocol !== "file:";
 const native = window.inferenceTransport;
@@ -264,6 +267,7 @@ async function refresh() {
   const end = Math.floor(Date.now() / 1000 / step) * step;
   /** @type {Context} */
   const context = {start: end - span, end, step, instantWindow: `${4 * SCRAPE}s`, rangeWindow: `${Math.max(4 * SCRAPE, step + SCRAPE)}s`};
+  if (themed()) return strixThemes.refresh(context);
   // The NPU section follows the engines; its scrape is up only while Halogen serves NPU models.
   const sections = [...config.engines, config.npu];
   const jobs = sections.map(section => section.job);
@@ -295,7 +299,7 @@ async function poll() {
     try {
       await refresh();
       byId("error").textContent = "";
-      byId("updated").textContent = new Date().toLocaleTimeString();
+      byId("updated").textContent = new Date().toLocaleTimeString("en-GB");
     } catch (error) {
       byId("error").textContent = `Prometheus query failed: ${error instanceof Error ? error.message : error}. Is bin/monitor.sh started?`;
     }
@@ -317,6 +321,8 @@ let failure = "";
 let tab;
 /** @type {AbortController|undefined} */
 let stream;
+/** One per engine. A theme may move them, so they are not looked up by container. @type {HTMLButtonElement[]} */
+const cacheButtons = [];
 /** The cache button waiting for its confirming click, if any. @type {string|undefined} */
 let confirming;
 /** @type {number|undefined} */
@@ -346,7 +352,7 @@ function render() {
   const monitor = /** @type {HTMLButtonElement} */ (byId("monitor"));
   monitor.textContent = monitoring === "off" ? "Start monitoring" : "Stop monitoring";
   monitor.disabled = !state || monitoring === "starting" || monitoring === "stopping";
-  for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("engines").querySelectorAll(".engine-start"))) {
+  for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(".engine-start"))) {
     const engine = state?.engines[el.dataset.id ?? ""], name = SOURCES.find(source => source.id === el.dataset.id)?.name;
     const shown = engine?.state === "starting" && engine.since ? `loading ${Math.max(0, Math.round(Date.now() / 1000 - engine.since))} s` : engine?.state;
     const status = byId(`status-${el.dataset.id}`), profile = byId(`profile-${el.dataset.id}`);
@@ -379,6 +385,7 @@ function render() {
     }
     select.disabled = !state || !!running;
     const chosen = entries.find(entry => entry.id === select.value);
+    select.title = chosen?.label ?? "";
     const vision = /** @type {HTMLInputElement} */ (byId(`vision-${engine.job}`));
     const hint = byId(`vision-hint-${engine.job}`);
     const choice = localStorage.getItem(visionKey(engine.job, select.value));
@@ -386,7 +393,7 @@ function render() {
     vision.disabled = !!running || !chosen?.available || !chosen.vision_available;
     hint.hidden = !chosen || chosen.vision_available;
     hint.textContent = chosen?.vision_download ? `Install vision files: ${chosen.vision_download}` : "Vision unavailable for this profile.";
-    const start = /** @type {HTMLButtonElement} */ (byId("engines").querySelector(`.engine-start[data-id="${engine.job}"]`));
+    const start = /** @type {HTMLButtonElement} */ (document.querySelector(`.engine-start[data-id="${engine.job}"]`));
     start.disabled ||= !chosen?.available;
     if (engine.job === "halogen") {
       halogen?.select(select.value, chosen?.label ?? "");
@@ -419,10 +426,11 @@ function render() {
   const npu = /** @type {HTMLButtonElement} */ (byId("npu"));
   npu.disabled = !state || !!running || !state.weights.halogen.some(entry => entry.id === selectedWeights("halogen") && entry.available);
   npu.title = state ? `Start Halogen with NPU models ${state.npu_models}` : "";
-  for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("caches").childNodes)) {
+  for (const el of cacheButtons) {
     const id = el.dataset.id ?? "", engine = state?.engines[id], size = state ? format(state.caches[id] ?? 0, "bytes").join(" ") : "";
     const name = SOURCES.find(source => source.id === id)?.name;
-    el.textContent = engine?.state === "clearing" ? `${name} · clearing` : confirming === id ? `Clear ${name} ${size}?` : `${name} ${size}`;
+    el.textContent = engine?.state === "clearing" ? `${name} · clearing` : confirming === id ? `Clear ${name} ${size}?` : themed() ? "Clear" : `${name} ${size}`;
+    el.setAttribute("aria-label", confirming === id ? el.textContent : `Clear ${name} prompt cache, ${size}`);
     el.className = confirming === id ? "on" : "";
     // A running engine has its cache open; bin/cache.sh refuses it too.
     el.disabled = !state || engine?.state !== "stopped" || !state.caches[id];
@@ -437,13 +445,14 @@ function render() {
     el.disabled = el.dataset.id !== tab && !state?.logs.includes(el.dataset.id ?? "");
   }
   byId("notice").textContent = state ? failure : native ? "Native controls unavailable. See cache/desktop/app.log." : "Controls unavailable. Is bin/dashboard.py running?";
-  byId("offline").textContent = `Monitoring is ${monitoring}. Historical host and engine charts need it; engines and native header readings run without it.`;
+  byId("offline").textContent = `Monitoring is ${monitoring}. Charts and engine readings need it. Engines run without it.`;
   byId("offline").hidden = !offline();
   byId("main").hidden = offline();
   if (offline()) {
     byId("error").textContent = "";
     document.body.classList.remove("stale");
   }
+  if (themed()) strixThemes.changed();
 }
 
 /** @type {number|undefined} */
@@ -482,7 +491,7 @@ async function act(path, settings) {
   failure = "";
   byId("kv-result").textContent = "";
   byId("notice").title = "";
-  for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (byId("helper").querySelectorAll("button"))) el.disabled = true;
+  for (const el of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll("#helper button, #theme-root button:not(.segments button, #theme-details, #logs)"))) el.disabled = true;
   try {
     const query = new URLSearchParams();
     if (settings) for (const [key, value] of Object.entries(settings)) query.set(key, String(value));
@@ -512,8 +521,10 @@ async function tail(id) {
   const controller = stream = new AbortController(), log = byId("log");
   tab = id;
   log.replaceChildren();
-  byId("drawer").hidden = false;
-  document.body.classList.add("logs");
+  // A theme can hold the log itself; then there is no drawer to open.
+  const drawn = byId("drawer").contains(log);
+  byId("drawer").hidden = !drawn;
+  document.body.classList.toggle("logs", drawn);
   follow.checked = true;
   render();
   /** @param {string} text */
@@ -842,7 +853,7 @@ if (HELPER) {
   }
   byId("helper").hidden = byId("logs").hidden = false;
   // Clearing deletes, so the first click only asks; a second click within five seconds clears.
-  byId("caches").append(...config.engines.map(engine => button(engine.job, engine.name, () => {
+  cacheButtons.push(...config.engines.map(engine => button(engine.job, engine.name, () => {
     clearTimeout(unconfirm);
     if (confirming === engine.job) {
       confirming = undefined;
@@ -853,10 +864,12 @@ if (HELPER) {
       render();
     }
   })));
+  byId("caches").append(...cacheButtons);
   byId("tabs").append(...SOURCES.map(source => button(source.id, source.name, () => tail(source.id))));
   byId("monitor").addEventListener("click", () => act(`/monitoring/${state?.monitoring === "off" ? "start" : "stop"}`));
   byId("stop").addEventListener("click", () => { const running = active(); if (running) act(`/engine/${running[0]}/stop`); });
   byId("logs").addEventListener("click", () => {
+    if (!byId("drawer").contains(byId("log"))) { document.documentElement.toggleAttribute("data-log-open"); return; }
     const available = state?.logs ?? [];
     if (byId("drawer").hidden) tail(tab && available.includes(tab) ? tab : available[0] ?? tab ?? "prometheus"); else closeLogs();
   });

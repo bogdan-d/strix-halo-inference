@@ -53,3 +53,13 @@ Rechecked on 2026-12-10 after the close check moved to a Podman query at close t
 - With the window minimized, `bin/run.sh gufo start` from the CLI and an immediate close: the page still showed Gufo as stopped, yet the close was refused with the Gufo warning. WebKitGTK kept `document.hidden` false while minimized, so the page itself kept polling.
 - After stopping that run, a detached `sleep` held a scope under the old fixed name `strix-halo-gufo.scope`, and `systemd-run --unit=strix-halo-gufo` was refused. An app start then succeeded in `strix-halo-gufo-<launch ms>.scope` with Gufo's conmon and pasta, reached `/ready` in about 10 seconds and generated 40 tokens.
 - The first close with this new container warned again; the second exited the app and its unit went inactive while `/ready` stayed 200. After `bin/run.sh gufo stop`, used memory returned from 39 GiB to 6.2 GiB and no `strix-halo-*` unit remained.
+
+## Themes
+
+Checked on 2026-12-27 in the release app on the 2560x1440 monitor, maximized (2560x1352 CSS pixels at scale 1), with temporary cache and Pi directories.
+
+- Halogen (Qwen4 HT5), Gufo (`inkling-2-mini`) and Crucible (EXL3) were each started and stopped with a theme's buttons, one at a time, and answered real requests. Monitoring was also started and stopped from the theme. All six themes were captured with Halogen generating, two each with Gufo and Crucible. **Release idle KV** answered, with nothing idle to release.
+- With Halogen loaded but idle and one window open, DRM fdinfo attributed 0.4% to 1.0% GPU time to the app's processes in Stargate, Flight deck, Silicon, Dark lab and Star Trek, against 0.8% for All readings. CPU was 10% to 13% of one core, against 15%. Each is a single eight-second sample.
+- `desktop-check` switches through every theme, requires each control exactly once, and checks that leaving a theme returns them.
+- Loading, idle, stopping, nothing running, monitoring off, failed queries, refused starts, nearly full memory and NPU models were checked with sample data in Chromium at 2560x1440, and a selection down to 900x800.
+- Not exercised: Start with NPU from a theme, the 1.5x monitor in the real app and long sessions.

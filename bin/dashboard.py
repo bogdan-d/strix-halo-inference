@@ -15,6 +15,10 @@ from weights import profiles, dashboard_profiles
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "config/monitoring/dashboard.html"
+# Files the page may load, fixed at startup so a request can never name another path.
+TYPES = {".js": "text/javascript", ".css": "text/css", ".ttf": "font/ttf", ".webp": "image/webp"}
+ASSETS = {f"/{path.relative_to(PAGE.parent)}": path for path in
+          [PAGE.with_suffix(".js"), PAGE.with_suffix(".css"), *sorted((PAGE.parent / "themes").rglob("*"))] if path.suffix in TYPES}
 RUN, MONITOR, CACHE = str(ROOT / "bin/run.sh"), str(ROOT / "bin/monitor.sh"), str(ROOT / "bin/cache.sh")
 # Prompt caches. Keep equal to bin/run.sh and bin/cache.sh.
 CACHE_ROOT = Path(os.environ.get("CACHE_ROOT") or Path.home() / ".cache/strix-halo-inference")
@@ -238,9 +242,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, "Forbidden\n")
         elif self.path == "/":
             self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
-        elif self.path in ("/dashboard.js", "/dashboard.css"):
-            name = self.path[1:]
-            self.reply(200, (PAGE.parent / name).read_bytes(), "text/javascript" if name.endswith(".js") else "text/css")
+        elif self.path in ASSETS:
+            self.reply(200, ASSETS[self.path].read_bytes(), TYPES[ASSETS[self.path].suffix])
         elif self.path == "/state":
             try:
                 self.reply(200, json.dumps(state()), "application/json")

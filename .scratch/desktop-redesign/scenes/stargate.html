@@ -1,0 +1,364 @@
+<!doctype html>
+<!--
+Artwork for the Stargate theme: config/monitoring/themes/stargate/{open,dim,closed,chevrons}.webp.
+To render again, open this page in Chromium and press "Save pictures", then move the four downloads into that directory.
+?show=open (or dim, closed, chevrons) shows one picture at half size. "Copy symbols" gives the SYMBOLS table in stargate.js.
+
+The three gates share one geometry, so the theme can fade between them. Every chevron in them is dark; chevrons.webp
+holds the seven lit ones, in dialling order, each in a 260 px cell centred 500 px from the ring's centre.
+Lit symbols, callouts and all text are drawn live by the theme. Coordinates are relative to the ring's centre,
+and a picture spans x -720..720 and y -636..804. Taken from the approved mockup.
+-->
+<html lang="en">
+<meta charset="utf-8">
+<title>Stargate artwork</title>
+<style>body{margin:0;background:#0C1318;color:#E3EDF3;font:15px sans-serif}img{display:block;width:1440px}button{position:fixed;left:8px;top:8px}button+button{left:130px}</style>
+<button id="save">Save pictures</button><button id="copy">Copy symbols</button>
+<script src="../shared/data.js"></script>
+<script>
+const GLOW={open:1,dim:.34,closed:0,chevrons:1};
+let gate="open"; // which picture is being drawn
+// ---------------------------------------------------------------- Metal
+// Everything on the gate is flat facets shaded by one light model, so all parts agree about where the light comes from.
+// Positions are relative to the ring's centre: a radius, degrees clockwise from the top, and a sideways offset.
+const clamp=(v,low,high)=>Math.min(high,Math.max(low,v)), ease=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+const turn=degrees=>degrees*Math.PI/180, r1=v=>Math.round(v*10)/10;
+const at=(radius,degrees,side=0)=>{const s=Math.sin(turn(degrees)),c=Math.cos(turn(degrees));return [radius*s+side*c,-radius*c+side*s];};
+const rgb=c=>`rgb(${c.map(v=>clamp(Math.round(v*255),0,255)).join(" ")})`;
+const shape=points=>"M"+points.map(([x,y])=>`${r1(x)} ${r1(y)}`).join("L")+"Z";
+const DARK=[.150,.195,.232], MID=[.225,.288,.338], STEEL=[.30,.375,.43], PALE=[.40,.49,.555];
+const SUN=[0,-.80,.60], POOL=[.30,.70,.95], LAMP=[1,.36,.10];
+/** Colour or number between its value in front of a closed gate and an open one. */
+function mix(open,closed){
+  if(typeof open==="number")return closed+(open-closed)*GLOW[gate];
+  const [a,b]=[open,closed].map(hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)));
+  return "#"+a.map((v,i)=>Math.round(b[i]+(v-b[i])*GLOW[gate]).toString(16).padStart(2,"0")).join("");
+}
+/** Colour of a facet from its normal: a cool light from above, a dim fill, the pool shining outward, and lit glass beside it. */
+function tone(normal,[x,y],metal,{gain=1,lamp=null}={}){
+  const r=Math.hypot(x,y)||1,direct=Math.max(0,normal[1]*SUN[1]+normal[2]*SUN[2])*(.80-.20*y/r);
+  const spill=GLOW[gate]*Math.exp(-Math.max(0,r-372)/46),blue=Math.max(0,(-x*normal[0]-y*normal[1])/r*.94+normal[2]*.16)*spill*.92;
+  let warm=0;
+  if(lamp){const dx=lamp[0]-x,dy=lamp[1]-y,l=Math.hypot(dx,dy)||1;warm=Math.max(0,(dx*normal[0]+dy*normal[1])/l*.9+normal[2]*.03)*Math.exp(-Math.max(0,l-16)/20)*.95;}
+  const c=metal.map((m,i)=>m*(.34+direct*1.16)*gain*mix(1.16,1)*[.93,1,1.06][i]+POOL[i]*blue+LAMP[i]*warm),peak=Math.max(...c);
+  return peak>.94?c.map(v=>v*.94/peak):c;
+}
+const facet=(points,colour)=>`<path d="${shape(points)}" fill="${colour}" stroke="${colour}" stroke-width=".5"/>`;
+/** A raised or sunk plate: a flat face and one bevel per edge. Points run clockwise. */
+function plate(points,bevel,metal,{sunk=false,...light}={}){
+  const count=points.length,tilt=sunk?-.74:.74,up=Math.sqrt(1-tilt*tilt);
+  const normal=points.map((p,i)=>{const q=points[(i+1)%count],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)||1;return [dy/l,-dx/l];});
+  const inner=points.map((p,i)=>{const a=normal[(i+count-1)%count],b=normal[i],k=Math.max(.35,1+a[0]*b[0]+a[1]*b[1]);return [p[0]-(a[0]+b[0])/k*bevel,p[1]-(a[1]+b[1])/k*bevel];});
+  const middle=list=>[0,1].map(k=>list.reduce((sum,p)=>sum+p[k],0)/list.length);
+  return points.map((p,i)=>{const j=(i+1)%count;return facet([p,points[j],inner[j],inner[i]],rgb(tone([normal[i][0]*tilt,normal[i][1]*tilt,up],middle([p,points[j]]),metal,light)));}).join("")
+    +facet(inner,rgb(tone([0,0,1],middle(inner),metal,light)));
+}
+/** Outline of a ring sector, clockwise, with enough points to stay round. */
+function sector(inner,outer,from,to,step=1.5){
+  const count=Math.max(1,Math.ceil((to-from)/step)),angle=i=>from+(to-from)*i/count,steps=Array.from({length:count+1},(_,i)=>angle(i));
+  return [...steps.map(a=>at(outer,a)),...steps.reverse().map(a=>at(inner,a))];
+}
+/** Turned metal shines in lobes: bright where its grain faces the light, dark at the flanks. */
+const lobe=(degrees,centre,width)=>Math.pow(Math.max(0,Math.cos(turn(degrees-centre))),width);
+const sheen=a=>.80+.26*lobe(a,0,3)+.16*lobe(a,180,3)+.34*(lobe(a,31,44)+lobe(a,-31,44))+.20*(lobe(a,64,60)+lobe(a,-64,60))+.24*(lobe(a,140,40)+lobe(a,-140,40))-.10*(lobe(a,96,14)+lobe(a,-96,14));
+/** A band running all the way round. lean 0 is flat, +1 faces away from the centre, -1 faces the pool. */
+function band(inner,outer,metal,lean=0,gain=1){
+  let out="";const up=Math.sqrt(1-lean*lean);
+  for(let a=0;a<360;a+=2){const [x,y]=at(1,a+1),c=rgb(tone([x*lean,y*lean,up],at((inner+outer)/2,a+1),metal,{gain:gain*(lean?.6+.4*sheen(a+1):sheen(a+1))}));out+=`<path d="${draw.ring(0,0,inner,outer,a,a+2.35)}" fill="${c}"/>`;}
+  return out;
+}
+// ---------------------------------------------------------------- Symbols
+/** Ring symbols in the manner of star charts: a few dots joined by short lines on one triangular lattice. */
+function symbols(seed,quota){
+  const random=draw.rng(seed),pick=list=>list[Math.floor(random()*list.length)],apart=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const lattice=[];for(let c=-2;c<=2;c++)for(let y=-20+(c&1?4.33:0);y<20.5;y+=8.66)lattice.push([c*7.5,y]);
+  const side=(a,b,c)=>Math.sign((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])),crosses=(a,b,c,d)=>side(a,b,c)!==side(a,b,d)&&side(c,d,a)!==side(c,d,b);
+  const clearance=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy),0,1);return apart(p,[a[0]+t*dx,a[1]+t*dy]);};
+  const attempt=kind=>{
+    const dots=[pick(lattice)],lines=[],any=()=>Math.floor(random()*dots.length),links=i=>lines.filter(l=>l.includes(i)).map(([a,b])=>dots[a===i?b:a]);
+    const sharp=(from,p,q)=>{const a=[q[0]-from[0],q[1]-from[1]],b=[p[0]-from[0],p[1]-from[1]];return (a[0]*b[0]+a[1]*b[1])/(Math.hypot(...a)*Math.hypot(...b))>=.55;};
+    const grow=from=>{
+      for(let t=0;t<40;t++){const p=pick(lattice),f=dots[from];
+        if(apart(p,f)>27||dots.some(q=>apart(p,q)<12)||lines.some(([a,b])=>a!==from&&b!==from&&crosses(dots[a],dots[b],f,p))||lines.some(([a,b])=>clearance(p,dots[a],dots[b])<7)||dots.some((q,i)=>i!==from&&clearance(q,f,p)<7)||links(from).some(q=>sharp(f,p,q)))continue;
+        dots.push(p);lines.push([from,dots.length-1]);return true;}
+      return false;};
+    const close=(a,b)=>{const p=dots[a],q=dots[b],l=apart(p,q);
+      if(l>27||l<12||lines.some(([c,d])=>![c,d].some(k=>k===a||k===b)&&crosses(p,q,dots[c],dots[d]))||dots.some((o,i)=>i!==a&&i!==b&&clearance(o,p,q)<7))return false;
+      lines.push([a,b]);return true;};
+    const run=count=>{for(let i=1;i<count;i++)if(!grow(dots.length-1))return false;return true;};
+    const drawn={path4:()=>run(4),path5:()=>run(5),path6:()=>run(6),fork:()=>run(3)&&grow(1)&&grow(pick([2,3])),star:()=>run(3)&&grow(1)&&grow(0),
+      triangle:()=>run(3)&&close(2,0)&&grow(any())&&grow(3),kite:()=>run(3)&&close(2,0)&&grow(0)&&grow(1),square:()=>run(4)&&close(3,0)&&grow(any())}[kind]();
+    if(!drawn)return null;
+    const [xs,ys]=[0,1].map(k=>dots.map(p=>p[k])),span=v=>Math.max(...v)-Math.min(...v),centre=v=>(Math.max(...v)+Math.min(...v))/2,mean=v=>v.reduce((a,b)=>a+b)/v.length;
+    if(span(xs)<22||span(ys)<28||Math.abs(mean(xs)-centre(xs))>4||Math.abs(mean(ys)-centre(ys))>5)return null;
+    const mark={dots:dots.map(([x,y])=>[x-centre(xs),y-centre(ys)]),lines,kind},links_=dots.map((_,i)=>links(i).length),main=links_.indexOf(Math.max(...links_));
+    mark.sizes=dots.map((_,i)=>i===main?4:2.8);
+    mark.path=lines.flatMap(([a,b])=>[.15,.5,.85].map(t=>[0,1].map(k=>mark.dots[a][k]+(mark.dots[b][k]-mark.dots[a][k])*t)));
+    return mark;
+  };
+  const unlike=(a,b)=>{const far=(p,q)=>p.reduce((sum,x)=>sum+Math.min(...q.map(y=>apart(x,y))),0)/p.length;return far(a.path,b.path)+far(b.path,a.path);};
+  // Take the least alike candidates first, a set number of each kind, then keep neighbours of different kinds.
+  const chosen=[];
+  for(const [kind,count] of Object.entries(quota)){
+    const found=[];for(let t=0;t<6000&&found.length<60;t++){const mark=attempt(kind);if(mark){mark.score=Math.min(1e3,...chosen.map(o=>unlike(mark,o)));found.push(mark);}}
+    for(let c=0;c<count;c++){const best=found.reduce((a,b)=>b.score>a.score?b:a);chosen.push(best);for(const mark of found)mark.score=Math.min(mark.score,unlike(mark,best));}
+  }
+  const order=chosen.map(mark=>[random(),mark]).sort((a,b)=>a[0]-b[0]).map(pair=>pair[1]);
+  for(let i=1;i<order.length;i++)if(order[i].kind===order[i-1].kind){const j=order.findIndex((mark,k)=>k>i&&mark.kind!==order[i].kind);if(j>0)[order[i],order[j]]=[order[j],order[i]];}
+  return order;
+}
+/** The point of origin: an owl's face, for the genus Strix. Also the app's mark. */
+const OWL={dots:[[-20.5,-20],[20.5,-20],[-6.5,-9.5],[6.5,-9.5],[0,13.5],[-11.4,2.5],[11.4,2.5]],lines:[[0,2],[2,4],[4,3],[3,1]],rings:[[-11.4,2.5,7.8],[11.4,2.5,7.8]],sizes:[2.9,2.9,2.2,2.2,2.9,2.9,2.9]};
+/** Path data for one symbol, placed through a function from its own coordinates to the page. */
+function trace(mark,place=p=>p,scale=1){
+  const round=([x,y],r)=>`M${r1(x-r)} ${r1(y)}a${r1(r)} ${r1(r)} 0 1 0 ${r1(2*r)} 0a${r1(r)} ${r1(r)} 0 1 0 ${r1(-2*r)} 0`;
+  return {
+    lines:mark.lines.map(([a,b])=>{const [p,q]=[place(mark.dots[a]),place(mark.dots[b])];return `M${r1(p[0])} ${r1(p[1])}L${r1(q[0])} ${r1(q[1])}`;}).join("")+(mark.rings??[]).map(([x,y,r])=>round(place([x,y]),r*scale)).join(""),
+    dots:mark.dots.map((p,i)=>round(place(p),mark.sizes[i]*scale)).join(""),
+  };
+}
+// ---------------------------------------------------------------- Water
+// The pool is real refraction, computed once: light rays leave a rippled surface, bend with its slope, and pile up where
+// the surface focuses them. The resulting light density is traced into a few stacked outlines, so the page only holds SVG paths.
+/** Sum of random plane waves on an n x n grid, with wavelengths between low and high. */
+function waves(seed,count,low,high,n,step,reach){
+  const random=draw.rng(seed),out=new Float64Array(n*n),size=Math.sqrt(2/count);
+  for(let w=0;w<count;w++){
+    const k=2*Math.PI/(low+(high-low)*random()),a=random()*2*Math.PI,phase=random()*2*Math.PI,kx=k*Math.cos(a),ky=k*Math.sin(a);
+    const cx=new Float64Array(n),sx=new Float64Array(n);
+    for(let i=0;i<n;i++){const x=-reach+i*step;cx[i]=Math.cos(kx*x);sx[i]=Math.sin(kx*x);}
+    for(let j=0;j<n;j++){const y=-reach+j*step,c=Math.cos(ky*y+phase)*size,s=Math.sin(ky*y+phase)*size;for(let i=0,o=j*n;i<n;i++,o++)out[o]+=cx[i]*c-sx[i]*s;}
+  }
+  return out;
+}
+/** Where the light lands after passing the surface: 1 is undisturbed, more is a bright line. */
+function caustic(height,n,step,depth){
+  const light=new Float64Array(n*n),gx=new Float64Array(n*n),gy=new Float64Array(n*n),scale=depth/(2*step*step);
+  for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const k=j*n+i;gx[k]=(height[k+1]-height[k-1])*scale;gy[k]=(height[k+n]-height[k-n])*scale;}
+  for(let j=1;j<n-2;j++)for(let i=1;i<n-2;i++){const k=j*n+i;
+    for(const b of [.25,.75])for(const a of [.25,.75]){
+      const mix=g=>(g[k]*(1-a)+g[k+1]*a)*(1-b)+(g[k+n]*(1-a)+g[k+n+1]*a)*b,x=i+a+mix(gx),y=j+b+mix(gy),X=Math.floor(x),Y=Math.floor(y);
+      if(X<0||Y<0||X>=n-1||Y>=n-1)continue;
+      const p=x-X,q=y-Y,o=Y*n+X;light[o]+=(1-p)*(1-q)/4;light[o+1]+=p*(1-q)/4;light[o+n]+=(1-p)*q/4;light[o+n+1]+=p*q/4;
+    }}
+  const half=new Float64Array(n*n),out=new Float64Array(n*n);
+  for(let k=1;k<n*n-1;k++)half[k]=(light[k-1]+2*light[k]+light[k+1])/4;
+  for(let k=n;k<n*n-n;k++)out[k]=(half[k-n]+2*half[k]+half[k+n])/4;
+  return out;
+}
+/** Outline of everything brighter than a level, as one closed even-odd path (marching squares). */
+function brighter(light,level,n,step,reach){
+  const link=new Int32Array(4*n*n).fill(-1),px=new Float32Array(2*n*n),py=new Float32Array(2*n*n);
+  const cut=(a,b,id)=>{const t=(level-light[a])/(light[b]-light[a]),ax=a%n,ay=(a-ax)/n,bx=b%n,by=(b-bx)/n;px[id]=-reach+(ax+(bx-ax)*t)*step;py[id]=-reach+(ay+(by-ay)*t)*step;return id;};
+  const join=(p,q)=>{link[link[2*p]<0?2*p:2*p+1]=q;link[link[2*q]<0?2*q:2*q+1]=p;};
+  for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){
+    const a=j*n+i,b=a+1,c=a+n+1,d=a+n,A=light[a]>level,B=light[b]>level,C=light[c]>level,D=light[d]>level;
+    if(A===B&&B===C&&C===D)continue;
+    const e=[];if(A!==B)e.push(cut(a,b,2*a));if(B!==C)e.push(cut(b,c,2*b+1));if(C!==D)e.push(cut(d,c,2*d));if(D!==A)e.push(cut(a,d,2*a+1));
+    if(e.length===2)join(e[0],e[1]);
+    else if(A===(light[a]+light[b]+light[c]+light[d]>4*level)){join(e[0],e[1]);join(e[2],e[3]);}
+    else{join(e[0],e[3]);join(e[1],e[2]);}
+  }
+  const seen=new Uint8Array(2*n*n);let path="";
+  for(let start=0;start<2*n*n;start++){
+    if(seen[start]||link[2*start]<0)continue;
+    const loop=[];for(let at=start;at>=0&&!seen[at];){seen[at]=1;loop.push(at);const p=link[2*at],q=link[2*at+1];at=p>=0&&!seen[p]?p:q>=0&&!seen[q]?q:-1;}
+    if(loop.length<8)continue;
+    // Points on a nearly straight run add nothing.
+    let last=loop[0],X=Math.round(px[last]*10),Y=Math.round(py[last]*10);path+=`M${X/10} ${Y/10}`;
+    for(let i=1;i<loop.length;i++){
+      const p=loop[i],next=loop[(i+1)%loop.length],ux=px[p]-px[last],uy=py[p]-py[last],wx=px[next]-px[last],wy=py[next]-py[last];
+      if(Math.abs(ux*wy-uy*wx)/(Math.hypot(wx,wy)||1)<.12&&Math.hypot(ux,uy)<14)continue;
+      const x=Math.round(px[p]*10),y=Math.round(py[p]*10);path+=`l${(x-X)/10} ${(y-Y)/10}`;X=x;Y=y;last=p;
+    }
+    path+="Z";
+  }
+  return path;
+}
+/** Rings spreading from the centre, bent by cross-waves, and calm behind the reading. */
+function pool(){
+  const reach=393,step=1.5,n=2*reach/step+1,at=(seed,count,low,high)=>waves(seed,count,low,high,n,step,reach);
+  const wide=at(44,36,70,130),short=at(9,40,34,70),bend=at(47,24,240,420),twist=at(48,28,110,200),height=new Float64Array(n*n),outside=[];
+  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k++){
+    const r=Math.hypot(-reach+i*step,-reach+j*step),strength=.2+.8*ease(140,290,r);
+    height[k]=strength*(Math.sin(r/6.4-1+bend[k]*1.4+twist[k]*.8)+wide[k]*.7+short[k]*.6);
+    if(r>380)outside.push(k);
+  }
+  const light=caustic(height,n,step,42);for(const k of outside)light[k]=0;
+  const layer=(levels,fill,filter)=>`<g fill="url(#${fill})" fill-rule="evenodd" filter="url(#${filter})">${levels.map(([level,opacity])=>`<path d="${brighter(light,level,n,step,reach)}" fill-opacity="${opacity}"/>`).join("")}</g>`;
+  return `<g clip-path="url(#disc)"><circle r="371" fill="url(#deep)"/>`
+    +layer([[.45,.12],[.62,.12],[.8,.12],[1,.12],[1.25,.12]],"swell","blur4")
+    +layer([[2.05,.5]],"crest","blur7")
+    +layer([[1.55,.16],[2.05,.18]],"crest","blur2")
+    +layer([[2.7,.3],[3.6,.4],[5,.5],[7.5,.7]],"crest","blur05")
+    +`${gate==="dim"?`<circle r="371" fill="url(#veil)" style="mix-blend-mode:multiply"/>`:""}<circle r="371" fill="url(#rim)"/></g><circle r="367.4" fill="none" stroke="${mix("#DDF7FF","#1F4B66")}" stroke-opacity=".8" stroke-width="1.5"/>`;
+}
+// ---------------------------------------------------------------- Gate
+const SYMBOLS=39, CELL=360/SYMBOLS, CHEVRONS=9, REACH=520;
+/** Which launch setting each lit chevron stands for, in dialling order: clockwise from the upper right, past the two at the foot, ending at the top. */
+const DIAL=[1,2,3,6,7,8,0];
+function ring(){
+  let out=`<circle r="518" cy="9" fill="none" stroke="#02060a" stroke-width="22" filter="url(#blur9b)" opacity=".62"/><circle r="446" fill="none" stroke="#070c10" stroke-width="150"/>`;
+  // Rim with machined notches.
+  out+=band(496,511,DARK,0,.9);
+  for(let i=0;i<72;i++){const a=i*5+2.5;out+=plate(sector(502,520,a-1.86,a+1.86,1.3),2.6,STEEL,{gain:sheen(a)*1.04});}
+  out+=band(494,500,STEEL,.8)+`<circle r="492" fill="none" stroke="#04080b" stroke-width="5"/>`;
+  // Body: turned metal, one armoured recess and two lugs between each pair of chevrons.
+  out+=band(485,490,STEEL,.8)+band(452,486,MID,0,1.05)+band(446.5,452.5,STEEL,-.8);
+  for(let r=453;r<486;r+=3)out+=`<circle r="${r}" fill="none" stroke="#000" stroke-opacity=".10"/><circle r="${r+1}" fill="none" stroke="#fff" stroke-opacity=".035"/>`;
+  for(let k=0;k<CHEVRONS;k++){const a=k*40+20,gain=sheen(a);
+    out+=plate(sector(456.5,481,a-8.6,a+8.6),2.6,DARK,{sunk:true,gain:gain*.9})+plate(sector(462,475.5,a-7,a+7),2.2,STEEL,{gain});
+    for(const q of [-1,1])out+=plate(sector(455,483,a+q*10.7-.95,a+q*10.7+.95),2.4,PALE,{gain})+`<path d="${draw.ring(0,0,454,486,a+q*12.55-.09,a+q*12.55+.09)}" fill="#05090c"/>`;}
+  out+=`<circle r="444.5" fill="none" stroke="#03070a" stroke-width="5"/>`;
+  // Symbol ring: recessed, 39 cells between raised ribs. The theme lights them as the context pool fills.
+  out+=band(385,442.5,DARK,0,1.06);
+  out+=`<circle r="444" cy="3" fill="none" stroke="#000" stroke-width="9" filter="url(#blur3)" opacity=".75"/>`;
+  for(let i=0;i<SYMBOLS;i++){const a=(i+.5)*CELL;out+=`<path d="${draw.ring(0,0,387,441,a-.62,a+.62)}" fill="#05090c" opacity=".7"/>`+plate(sector(386,442.5,a-.36,a+.36),1.5,STEEL,{gain:sheen(a)*1.15});}
+  out+=`<circle r="384" fill="none" stroke="#03070a" stroke-width="4"/>`;
+  // Lip: a graduated flat, then a rounded edge that turns into the light.
+  out+=band(379.5,383,STEEL,.8)+band(375.5,380,PALE,0,.92);
+  for(let i=0;i<SYMBOLS*6;i++){const a=i*CELL/6+CELL/12;out+=`<path d="M${at(376.2,a).map(r1)}L${at(379.4,a).map(r1)}" stroke="#0a1116" stroke-opacity=".7"/>`;}
+  [.30,.55,.78,.95].forEach((lean,i)=>{out+=band(373.6-i*1.9,375.8-i*1.9,STEEL,-lean);});
+  return out;
+}
+const MARKS=[OWL,...symbols(31,{path4:3,path5:6,path6:5,fork:7,star:5,triangle:5,kite:3,square:4})];
+/** The symbols as raised metal inlay, unlit. */
+function symbolRing(){
+  return MARKS.map((mark,i)=>{
+    const a=i*CELL,size=i?.98:1.06,{lines,dots}=trace(mark,([x,y])=>at(414-y*size,a,x*size),size);
+    const light=sheen(a)*(.92+.12*Math.max(0,Math.cos(turn(a)))),face=rgb([.35*light,.475*light,.57*light]);
+    return `<g transform="translate(0 1.4)" opacity=".85"><path d="${lines}" fill="none" stroke="#04080b" stroke-width="2.6"/><path d="${dots}" fill="#04080b"/></g><path d="${lines}" fill="none" stroke="${face}" stroke-width="2"/><path d="${dots}" fill="${face}"/>`;
+  }).join("");
+}
+/** A clamp over the rim, a ridged V, and a glass wedge held in it. */
+function chevron(degrees,lit){
+  const place=list=>list.map(([side,radius])=>at(radius,degrees,side)),gain=sheen(degrees)*1.06,lamp=lit?at(521,degrees):null,light={gain,lamp};
+  const lean=(side,radius)=>{const [x,y]=[radius*Math.sin(turn(degrees))+side*Math.cos(turn(degrees)),-radius*Math.cos(turn(degrees))+side*Math.sin(turn(degrees))];return [x,y,Math.sqrt(1-side*side-radius*radius)];};
+  const middle=list=>[0,1].map(k=>list.reduce((sum,p)=>sum+p[k],0)/list.length);
+  const shadow=`<path d="${shape(place([[-57,551],[57,551],[68,538],[68,512],[10,444],[-10,444],[-68,512],[-68,538]]))}" transform="translate(0 7)" filter="url(#blur6)" opacity=".7"/>`;
+  let out=plate(place([[-56,547],[56,547],[68,536],[68,510],[53,493],[-53,493],[-68,510],[-68,536]]),4,DARK,{gain:gain*1.25});
+  out+=plate(place([[-60,549],[-35,549],[0,473],[35,549],[60,549],[61.5,541],[9.5,445],[-9.5,445],[-61.5,541]]),4,PALE,light);
+  // Each arm is two planes meeting in a ridge.
+  for(const q of [-1,1]){
+    const outer=place([[q*47,545],[q*57.2,545],[q*57.6,541.6],[q*7.2,449],[0,449],[0,457.5]]),inner=place([[q*47,545],[0,457.5],[0,463.4],[q*37.6,545]]);
+    out+=facet(outer,rgb(tone(lean(q*.88*.34,-.48*.34),middle(outer),PALE,light)))+facet(inner,rgb(tone(lean(-q*.88*.30,.48*.30),middle(inner),PALE,light)));
+    const [a,b]=place([[q*47,545],[0,457.5]]);out+=`<path d="M${a.map(r1)}L${b.map(r1)}" stroke="#D6EAF5" stroke-opacity="${r1(.34*gain)}" stroke-width="1.2"/>`;
+  }
+  const glass=[[-30,546],[30,546],[4,488],[-4,488]],cuts=[[[-30,546],[30,546],[22,538.5],[-22,538.5]],[[-30,546],[-22,538.5],[-2.6,493],[-4,488]],[[30,546],[22,538.5],[2.6,493],[4,488]]];
+  out+=`<path d="${shape(place(glass))}" fill="#06090b" stroke="#06090b" stroke-width="5" stroke-linejoin="round"/><path d="${shape(place(glass))}" fill="${lit?"#F04A12":"#1c1a1b"}"/>`;
+  cuts.forEach((cut,i)=>{out+=`<path d="${shape(place(cut))}" fill="${(lit?["#FFC79B","#FF7A3C","#C93A0C"]:["#4d433f","#2d2727","#141213"])[i]}"/>`;});
+  if(lit){const [x,y]=at(524,degrees);out+=`<ellipse rx="19" ry="15" fill="url(#filament)" transform="translate(${r1(x)} ${r1(y)}) rotate(${degrees})"/>`;}
+  return {shadow,out,metal:shape(place([[-56,547],[-60,549],[-35,549],[0,473],[35,549],[60,549],[68,536],[68,510],[53,493],[9.5,445],[-9.5,445],[-53,493],[-68,510],[-68,536]])),glow:lit?`<path d="${shape(place(glass))}" fill="#FF5A1F"/>`:""};
+}
+/** A steel grating walkway on joists, from the gate to the viewer's feet, in one-point perspective towards the centre of the pool. */
+const RAMP={far:446,near:812,half:y=>150*y/446};
+function ramp(){
+  const {far,near,half}=RAMP,depth=z=>1/(1/far-(1/far-1/near)*z);
+  const strip=(from,to,fill)=>{const a=depth(from),b=depth(to);return `<path d="${shape([[-half(a),a],[half(a),a],[half(b),b],[-half(b),b]])}" fill="${fill}"/>`;};
+  let out=strip(0,1,"#070c10");
+  for(let k=0;k<72;k++)out+=strip(k/72,k/72+.0042,"url(#rod)");
+  for(let k=0;k<=30;k++){const f=-1+k/15;out+=`<path d="${shape([[f*half(far)-1,far],[f*half(far)+1,far],[f*half(near)+1.9,near],[f*half(near)-1.9,near]])}" fill="url(#bar)"/>`;}
+  for(let k=0;k<9;k++){const z=k/8.64;out+=strip(z,z+.020,"url(#joist)")+strip(z,z+.003,"url(#edge)")+strip(z+.020,z+.026,"#03070a");}
+  out+=`<path d="${shape([[-half(far),far],[half(far),far],[half(near),near],[-half(near),near]])}" fill="url(#hush)"/>`;
+  for(const q of [-1,1]){const a=half(far),b=half(near);
+    out+=`<path d="${shape([[q*(a-1),far-4],[q*(a+9),far-4],[q*(b+17),near],[q*(b-1),near]])}" fill="url(#rail)"/><path d="M${q*(a-1)} ${far-4}L${q*(b-1)} ${near}" stroke="url(#edge)" stroke-width="1.6"/><path d="M${q*(a+9)} ${far-4}L${q*(b+17)} ${near}" stroke="#04080b" stroke-width="2"/>`;}
+  return out;
+}
+/** Cast concrete behind the gate: panel joints and the holes left by the form ties. */
+function wall(){
+  const xs=[-770,-550,-330,-110,110,330,550,770],ys=[-636,-472,-236,0,236,404];let out="";
+  xs.forEach(x=>{out+=`<path d="M${x} -636V404" stroke="#000" stroke-opacity=".5" stroke-width="2"/><path d="M${x+1.5} -636V404" stroke="#9CC4D8" stroke-opacity=".10"/>`;});
+  ys.slice(1,-1).forEach(y=>{out+=`<path d="M-920 ${y}H920" stroke="#000" stroke-opacity=".5" stroke-width="2"/><path d="M-920 ${y+1.5}H920" stroke="#9CC4D8" stroke-opacity=".12"/>`;});
+  xs.slice(1,-2).forEach(x=>ys.slice(0,-1).forEach((y,j)=>{for(const u of [44,176])for(const v of ys[j+1]-y>200?[64,ys[j+1]-y-64]:[84])if(j||Math.abs(x+u)>100)out+=`<circle cx="${x+u}" cy="${y+v}" r="4" fill="#000" fill-opacity=".45"/><path d="M${x+u-4} ${y+v+.6}a4 4 0 0 0 8 0" fill="none" stroke="#B9DCEC" stroke-opacity=".16"/>`;}));
+  return out;
+}
+/** Through the closed gate: the far wall of the room, smaller and darker than the one the gate stands in. */
+const hollow=()=>`<g clip-path="url(#disc)"><circle r="371" fill="#101C24"/><g transform="translate(0 -30) scale(.56)">${wall()}</g><circle r="371" fill="url(#depth)"/></g>`;
+/** Where the wall meets the floor, and the joints of the floor slabs running under the gate. */
+const FLOOR=404;
+function floor(){
+  let out="";
+  for(let x=-1560;x<=1560;x+=120)if(Math.abs(x)>180)out+=`<path d="M${x} ${FLOOR}L${r1(x*2)} ${FLOOR*2}" stroke="#000" stroke-opacity=".5" stroke-width="2"/><path d="M${x+1.5} ${FLOOR}L${r1((x+1.5)*2)} ${FLOOR*2}" stroke="#9CC4D8" stroke-opacity=".12"/>`;
+  for(const y of [432,474,540,650])out+=`<path d="M-760 ${y}H760" stroke="#000" stroke-opacity=".5" stroke-width="2"/><path d="M-760 ${y+1.5}H760" stroke="#9CC4D8" stroke-opacity=".12"/>`;
+  return `<g mask="url(#floorFade)">${out}</g><g mask="url(#sideFade)"><path d="M-760 ${FLOOR-9}H760" stroke="#000" stroke-opacity=".35" stroke-width="1.5"/><path d="M-760 ${FLOOR}H760" stroke="#020508" stroke-width="3"/><path d="M-760 ${FLOOR+2.2}H760" stroke="${mix("#79C6E8","#52646F")}" stroke-opacity=".55" stroke-width="1.4"/></g>`;
+}
+/** The whole scene behind the readings. */
+const BOX={x:-720,y:-636,size:1440},SPRITE=260;
+function scene(){
+  const stops=list=>list.map(([offset,colour,opacity=1])=>`<stop offset="${offset}" stop-color="${colour}"${opacity<1?` stop-opacity="${opacity}"`:""}/>`).join("");
+  const blur=(id,amount,size=620)=>`<filter id="${id}" filterUnits="userSpaceOnUse" x="${-size}" y="${-size}" width="${2*size}" height="${2*size}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${amount}"/></filter>`;
+  const round=(id,r,list)=>`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${r}">${stops(list)}</radialGradient>`;
+  const along=(id,list)=>`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${RAMP.far}" x2="0" y2="${RAMP.near}">${stops(list)}</linearGradient>`;
+  const spot=(id,x,y,rx,ry,list)=>`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${x} ${y}) scale(${rx} ${ry})">${stops(list)}</radialGradient>`;
+  const noise=(id,frequency,octaves,seed,matrix)=>`<filter id="${id}" filterUnits="userSpaceOnUse" x="-560" y="-560" width="1120" height="1120" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="${octaves}" seed="${seed}"/><feColorMatrix values="${matrix}" result="n"/><feComposite in="n" in2="SourceAlpha" operator="in"/></filter>`;
+  const defs=`<defs>
+${blur("blur05",.55,390)}${blur("blur2",1.7,390)}${blur("blur3",3)}${blur("blur4",4,390)}${blur("blur6",6)}${blur("blur7",7,390)}${blur("blur7b",7)}${blur("blur9b",10)}${blur("blur22",22)}
+<clipPath id="disc"><circle r="370"/></clipPath>
+${round("deep",370,[[0,"#D2F4FF"],[.3,"#A6E2F9"],[.5,"#5FBDEB"],[.68,"#2A8ACB"],[.86,"#0F4F88"],[1,"#07305A"]])}
+${round("swell",370,[[0,"#FFFFFF"],[.42,"#A4E3FA"],[1,"#3394D2"]])}
+${round("crest",370,[[0,"#FFFFFF"],[.55,"#E6FAFF"],[1,"#98E0FB"]])}
+${round("backlight",442,[[.87,"#2E93CC",.62],[1,"#1B6A9E",.42]])}
+${round("spill",448,[[.82,"#49B4EA",mix(.34,0)],[.9,"#49B4EA",mix(.10,0)],[1,"#49B4EA",0]])}
+${round("rim",371,[[.86,"#083A68",0],[.95,"#07305A",.72],[1,"#062748",.96]])}
+${round("veil",371,[[0,"#285F88"],[.45,"#245A84"],[.75,"#1C4A70"],[1,"#163A5A"]])}
+${round("depth",371,[[0,"#14222B",.30],[.45,"#0B151B",.30],[.82,"#04090D",.62],[1,"#020507",.92]])}
+${round("halo",900,[[0,"#1D5F8C",.6],[.56,"#1F6796",.46],[.68,"#17476A",.26],[.84,"#122F43",.09],[1,"#0C1318",0]])}
+${round("wallLight",740,[[.55,"#fff"],[.8,"#888"],[.95,"#000"]])}
+<radialGradient id="filament">${stops([[0,"#FFF1E2"],[.35,"#FFB27A",.95],[1,"#FF6A28",0]])}</radialGradient>
+${spot("floor",0,440,700,150,[[0,"#3FA0D4",.55],[.5,"#1F6590",.28],[1,"#0C1318",0]])}
+${spot("gleam",0,446,150,150,[[0,"#8FDDFB",.55],[.5,"#3E9FD0",.22],[1,"#3E9FD0",0]])}
+${along("hush",[[0,"#0A1218",0],[.18,"#0A1218",.12],[.34,"#0A1218",.62],[.62,"#0A1218",.74],[1,"#0A1218",.66]])}
+${spot("ceiling",0,-500,900,900,[[0,"#4A6070",.34],[.6,"#2A3A45",.14],[1,"#0C1318",0]])}
+${along("rod",[[0,mix("#4E9CC4","#5C7383"),mix(1,.4)],[.10,mix("#2C6583","#25323b")],[.26,mix("#152F3E","#17232b")],[.5,"#0E1A22"],[1,"#0D161D"]])}
+${along("bar",[[0,mix("#8FD6F6","#5C7383"),mix(1,.5)],[.10,mix("#4F97BC","#33434f")],[.28,mix("#22485C","#202e37")],[.5,"#15242e"],[1,"#121e27"]])}
+${along("joist",[[0,mix("#3E7FA2","#2d3c47")],[.12,mix("#295770","#26343e")],[.3,mix("#182f3c","#1b2831")],[.55,"#121f28"],[1,"#101b23"]])}
+${along("edge",[[0,mix("#D8F6FF","#5C7383")],[.12,mix("#7CC7EA","#4a5d6a")],[.32,mix("#33617a","#33434f")],[.6,"#20323e"],[1,"#1b2a34"]])}
+${along("rail",[[0,mix("#4C7E99","#33444f")],[.15,mix("#33566a","#2b3a44")],[.4,"#22333f"],[1,"#1b2831"]])}
+${noise("grain",".035 .05",4,3,"0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 1.34")}
+${noise("fleck",".55",2,8,"0 0 0 0 .75  0 0 0 0 .85  0 0 0 0 .92  0 0 0 3.2 -1.75")}
+<mask id="wallFade" maskUnits="userSpaceOnUse" x="-1280" y="-636" width="2560" height="1440"><rect x="-1280" y="-636" width="2560" height="1440" fill="url(#wallLight)"/></mask>
+<linearGradient id="floorLight" x1="0" x2="1"><stop offset="0" stop-color="#000"/><stop offset=".12" stop-color="#555"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#fff"/><stop offset=".88" stop-color="#555"/><stop offset="1" stop-color="#000"/></linearGradient>
+<mask id="sideFade" maskUnits="userSpaceOnUse" x="-720" y="-636" width="1440" height="1440"><rect x="-720" y="-636" width="1440" height="1440" fill="url(#floorLight)"/></mask>
+<linearGradient id="rise" gradientUnits="userSpaceOnUse" x1="0" y1="404" x2="0" y2="804">${stops([[0,"#fff"],[.35,"#fff"],[1,"#333"]])}</linearGradient>
+<mask id="floorFade" maskUnits="userSpaceOnUse" x="-720" y="-636" width="1440" height="1440"><g mask="url(#sideFade)"><rect x="-720" y="404" width="1440" height="400" fill="url(#rise)"/></g></mask>
+<linearGradient id="step" gradientUnits="userSpaceOnUse" x1="0" y1="404" x2="0" y2="450">${stops([[0,"#666"],[1,"#fff"]])}</linearGradient>
+<mask id="glowIn" maskUnits="userSpaceOnUse" x="-720" y="-636" width="1440" height="1440"><rect x="-720" y="404" width="1440" height="400" fill="url(#step)"/></mask>
+<linearGradient id="edges" gradientUnits="userSpaceOnUse" x1="-720" y1="0" x2="720" y2="0">${stops([[0,"#0C1318"],[.13,"#0C1318",0],[.87,"#0C1318",0],[1,"#0C1318"]])}</linearGradient>
+</defs>`;
+  const grain=(d,strength)=>["grain","fleck"].map((id,i)=>`<path d="${d}" filter="url(#${id})" opacity="${strength[i]}"/>`).join("");
+  if(gate==="chevrons"){
+    const cells=DIAL.map((k,i)=>{const part=chevron(k*40,true),[x,y]=at(500,k*40),half=SPRITE/2;
+      return `<svg x="${i*SPRITE}" width="${SPRITE}" height="${SPRITE}" viewBox="${r1(x-half)} ${r1(y-half)} ${SPRITE} ${SPRITE}">${part.out}${grain(part.metal,[.42,.12])}<g style="mix-blend-mode:screen"><g filter="url(#blur22)" opacity=".34">${part.glow}</g><g filter="url(#blur7b)" opacity=".5">${part.glow}</g></g></svg>`;}).join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${DIAL.length*SPRITE}" height="${SPRITE}">${defs}${cells}</svg>`;
+  }
+  const parts=Array.from({length:CHEVRONS},(_,k)=>chevron(k*40,false)),{x,y,size}=BOX;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${x} ${y} ${size} ${size}">${defs}
+<rect x="${x}" y="${y}" width="${size}" height="${size}" fill="#0C1318"/>
+<circle r="900" fill="url(#halo)" opacity="${mix(1,.10)}"/><rect x="-900" y="-636" width="1800" height="1440" fill="url(#ceiling)" opacity="${mix(0,1)}"/>
+<g mask="url(#wallFade)">${wall()}</g>
+<g mask="url(#glowIn)"><rect x="${x}" y="${FLOOR}" width="${size}" height="400" fill="url(#floor)" opacity="${mix(1,.12)}"/></g>${floor()}
+<rect x="${x}" y="${y}" width="${size}" height="${size}" fill="url(#edges)"/>
+${gate==="closed"?hollow():pool()}
+${ring()}
+<circle r="445" fill="none" stroke="#000" stroke-width="146" filter="url(#grain)" opacity=".34"/><circle r="445" fill="none" stroke="#000" stroke-width="146" filter="url(#fleck)" opacity=".10"/><circle r="408" fill="none" stroke="url(#spill)" stroke-width="80"/>
+${symbolRing()}
+${parts.map(p=>p.shadow+p.out).join("")}${grain(parts.map(p=>p.metal).join(""),[.42,.12])}
+${ramp()}<path d="${shape([[-150,446],[150,446],[236,700],[-236,700]])}" fill="url(#gleam)" opacity="${mix(1,0)}"/></svg>`;
+}
+/** One picture as a WebP file at twice its size. */
+async function picture(name){
+  gate=name;
+  const image=new Image(),url=URL.createObjectURL(new Blob([scene()],{type:"image/svg+xml"}));
+  image.src=url;await image.decode();
+  const canvas=document.createElement("canvas");canvas.width=image.width*2;canvas.height=image.height*2;
+  canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);URL.revokeObjectURL(url);
+  return await new Promise(done=>canvas.toBlob(done,"image/webp",.9));
+}
+/** The table the theme draws lit symbols from: dots, then pairs of dots joined by a line. The owl comes first. */
+const symbolTable=()=>JSON.stringify(MARKS.slice(1).map(mark=>[mark.dots.flat().map(r1),mark.lines.flat(),mark.sizes.indexOf(4)]));
+const GATES=["open","dim","closed","chevrons"],show=new URLSearchParams(location.search).get("show");
+if(show)picture(show).then(blob=>{const image=new Image();image.src=URL.createObjectURL(blob);document.body.append(image);document.querySelectorAll("button").forEach(b=>b.remove());});
+document.getElementById("save").onclick=async()=>{for(const name of GATES)Object.assign(document.createElement("a"),{href:URL.createObjectURL(await picture(name)),download:`${name}.webp`}).click();};
+document.getElementById("copy").onclick=()=>navigator.clipboard.writeText(symbolTable());
+</script>
+</html>

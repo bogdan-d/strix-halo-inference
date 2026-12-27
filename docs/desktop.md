@@ -20,6 +20,22 @@ Closing the window leaves engines and monitoring running. The app does not own t
 
 Engine and monitoring starts run their launcher under `systemd-run --user --scope --collect` as `strix-halo-<engine>-<launch ms>.scope` or `strix-halo-monitoring-<launch ms>.scope`. These units hold the long-lived conmon, pasta and `npu-exporter.py` processes the launchers leave behind, so they stay out of the app's own unit, which KDE stops with its control group at logout or on `systemctl --user stop`. A scope ends once its processes exit, after the engine or monitoring stops, whichever way it was stopped. Each start gets a new name, so a scope left behind by a timed-out start cannot block the retry. `systemctl --user status 'strix-halo-*'` lists them. The scopes still belong to the user manager: without lingering (`loginctl show-user $USER -p Linger`), it stops about ten seconds after the last session ends, taking engines and monitoring with it. If `systemctl --user` cannot reach a user manager, starts run directly as before. CLI launches are unchanged; stops and cache clears need no scope.
 
+## Themes
+
+Pick a look from **Theme** in the header. The app opens in **Stargate** and remembers your choice; the browser dashboard keeps its own.
+
+| Theme | What it shows |
+| --- | --- |
+| Stargate | The running engine as an open gate. The lit chevrons are its launch settings, locking one by one while it loads. The lit symbols show how full the context is. |
+| Flight deck | Round gauges for Decode and Prefill, a run lever per engine and memory drawn as a tank. |
+| Silicon | The chip from above. Lit GPU, CPU and NPU cells show load, and the memory packages fill with RAM used. |
+| Dark lab, Light lab | Every reading on one shared timeline. Hover over it to read all lanes at that moment. |
+| Star Trek | An engineering console. Prefill and Decode drive the two halves of the reactor. |
+
+Every theme has the same controls: engines, settings, prompt caches, monitoring, range, refresh and logs. **Logs** enlarges the log and closes it again. The log follows the running engine until you choose another source. **All readings** switches to the plain page with every chart and counter, including those the themes leave out, such as cache evictions and latency percentiles.
+
+Once an engine has loaded with the page open, themes show its usual load time for those weights. Shading for "RAM left, estimate" follows the same rule as the Halogen section: available memory minus mapped file pages while Halogen runs.
+
 Choose **Image input** on the engine card before clicking **Start** or Halogen’s **Start with NPU**. It defaults off for Halogen and Gufo and on for [Crucible](crucible.md), and the app remembers your choice for each weight profile. The single Crucible choice, Mistral 5 Nano, includes the vision encoder. Stop the active engine before switching. A disabled checkbox with a download command means that the selected profile needs vision files. You can start it with text input while those files are missing. Once running, the card shows the configured vision mode and, for Gufo and Crucible, the Pi model ID to select.
 
 On the Halogen card, select the weights first and open [Halogen settings](weight-profiles.md#halogen-settings). Choose speculative decoding, Pi starting effort, context, active slots, prompt caching, SSD budget and 8-bit or 16-bit KV. **Save settings** remembers these choices for the selected profile. Both **Start** and **Start with NPU** use them. With Qwen4 HT5, Auto selects DFlash2 and **Context** goes up to **1M**. Every Halogen profile defaults to **256K**. The running card shows the container’s launch settings.
@@ -30,7 +46,7 @@ On the Crucible card, open **Nano settings** before starting. Choose [Pi’s sta
 
 Under **Nano settings → Automatic KV cleanup**, choose Off (default), 1, 5, 15 or 30 minutes. Crucible can evict unused GPU cache pages after that delay. Once Crucible is ready, [Release idle KV](crucible.md#release-idle-kv-memory) shows how much GPU memory Crucible returned and how many cached pages it evicted. Start [monitoring](monitoring.md) for request counts, decode speed, KV pages and speculative acceptance.
 
-Click anywhere in the header metrics to toggle the two-minute graphs. The mode persists; history does not. Temperature is CPU / GPU. APU power includes CPU power. RAM* is kernel-accounted usage (`MemTotal - MemAvailable`); Halogen's pinned weights can still appear reclaimable, so this understates use while Halogen has them loaded. GTT overlaps RAM and is never added to it. These header readings work without monitoring; the historical dashboard charts require `bin/monitor.sh start`.
+In **All readings**, click anywhere in the header metrics to toggle the two-minute graphs. The mode persists; history does not. Temperature is CPU / GPU. APU power includes CPU power. RAM* is kernel-accounted usage (`MemTotal - MemAvailable`); Halogen's pinned weights can still appear reclaimable, so this understates use while Halogen has them loaded. GTT overlaps RAM and is never added to it. These header readings work without monitoring; the historical dashboard charts require `bin/monitor.sh start`.
 
 ## Agent debugging
 
@@ -68,7 +84,7 @@ The native IPC fixture uses independent storage and stub launchers, not real eng
 
 ## Implementation boundaries
 
-The page's existing JSDoc-typed chart implementation remains a single checked JavaScript source at `config/monitoring/dashboard.js`. The native transport and header are strict TypeScript. Both pass TypeScript 7 checking during every build. This avoids rewriting the proven chart implementation merely to change its syntax. Panel JSON remains in `dashboard.html`, where the Prometheus tests read it. The browser fallback serves the shared CSS and JavaScript with no build step.
+The page's existing JSDoc-typed chart implementation remains a single checked JavaScript source at `config/monitoring/dashboard.js`. The native transport and header are strict TypeScript. Themes live in `config/monitoring/themes/`. `core.js` turns the panel queries, container state and native sensors into one model and moves the existing controls into the active theme, so a theme only decides layout and drawing. To add one, call `strixThemes.register` in a new script, list the script in `dashboard.html` and place every control named in `core.js`; `tests/browser.py desktop-check` fails when one is missing. The Stargate and Silicon pictures are rendered from `.scratch/desktop-redesign/scenes/`. Theme fonts are open licensed, with their licences beside them. Both pass TypeScript 7 checking during every build. This avoids rewriting the proven chart implementation merely to change its syntax. Panel JSON remains in `dashboard.html`, where the Prometheus tests read it. The browser fallback serves the shared CSS and JavaScript with no build step.
 
 The WebView directly queries the read-only Prometheus API at `127.0.0.1:9090`; its CORS behavior was checked in WebKitGTK. CSP permits that one network origin, local assets and Tauri IPC. Inline styles are allowed for the existing chart styling; inline scripts are not. Native commands also check the bundled origin and view label. No native command accepts arbitrary executable paths or shell text. Logs stream through Tauri channels, with explicit cancellation, renderer/reload cleanup and a bounded display buffer.
 

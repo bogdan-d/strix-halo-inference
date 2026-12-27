@@ -55,6 +55,7 @@ const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
 const degrees = (value: number|null|undefined) => value != null ? `${Math.round(value)}°C` : "—";
 const memoryText = (value: MemoryUsage|null) => value ? `${gib(value.used)} / ${gib(value.total)} GiB` : "—";
 function showMetrics(value: SystemMetrics|null) {
+    window.dispatchEvent(new CustomEvent("strix:metrics", {detail: value}));
     recordMetrics(value);
     const show = (name: string, text: string) => {
         document.querySelector(`#metric-${name} b`)!.textContent = text;
