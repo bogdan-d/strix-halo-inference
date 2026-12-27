@@ -1,5 +1,17 @@
 # Engine updates
 
+## December 28 Crucible 0.61.0
+
+Updated the [Crucible image](../config/pins.env) from 0.59.1 to [0.61.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.61.0). [0.60.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.60.0) added [request listing and cancellation](crucible.md#stop-one-request) and automatic syntax checks for Nano tool calls. 0.61.0 stops repeated tool arguments, shares the RAM budget between page-aligned checkpoints and partial pages, and limits how quickly brief memory pressure can shrink the KV pool. Model files, launcher settings and the 73°C SSD write cutoff are unchanged.
+
+On balanced power, Packed Nano started with vision, embedded MTP, one 256K stream, 2 GiB of RAM cache and isolated Pi settings. SSD cache, automatic KV cleanup, reply reuse and tool retry were off. The server reported the new tool loop guard on. All four IDs answered. Stock identified red on the left and blue on the right. Health, smoke, multi-turn recall, forced and streamed automatic tool calls, disconnect recovery and generation after cancellation passed. We matched a live stream by its client request ID, cancelled it from another connection and received `request_cancelled` followed by `[DONE]` on the stream.
+
+An identical 9,038-token request hit the entire prompt. After an unrelated request, a follow-up that kept the previous messages reused 9,065 of 9,074 tokens. Editing the question inside the first message instead reused only 13 tokens. Both answers were correct. [Periodic mid-prompt checkpoints](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/SERVER.md#mid-prefill-cache-checkpoints) were off. The two long prefills produced watchdog notices of 3.1 and 3.2 seconds. Manual KV release returned zero bytes with the pool at its one-segment minimum.
+
+Diagnostics reported the usual 105.47 GiB GTT limit below the 130 GB target and a non-crun runtime. GPU access worked. The server logged one ignored `CRUCIBLE_CONTAINER_OPEN_BIND`, one lenient-field notice and one unauthenticated listener warning. Podman published only `127.0.0.1:8790` and an invalid Host returned HTTP 403. Host GTT fell from 59.95 GiB at readiness to 2.72 GiB after stop, near its 2.71 GiB baseline.
+
+The Samsung 990 PRO was hot during scheduled filesystem trimming. The diagnostic reported 82°C. After trimming finished, the launch and live suite peaked at 62.85°C composite and 84.85°C on sensor 2. Sensor 2 cooled to 65.85°C by shutdown. We avoided further model loads and did not benchmark speed or retest EXL3, Exact, 1M, SSD restoration or eviction under pressure. We did not deliberately induce a tool loop.
+
 ## December 27 Halogen 0.25.0, Crucible 0.59.1 and monitoring
 
 Updated the [engine pins](../config/pins.env) for Halogen from 0.24.2 and Crucible from 0.58.0, and the [monitoring pins](../config/monitoring/pins.env) for Prometheus from 3.15.0 to 3.17.0, node-exporter from 1.12.1 to 1.13.1 and blackbox-exporter from 0.29.0 to 0.30.0. Gufo 0.45.0 is still the latest. Every launch used balanced power with isolated caches and Pi directories, and no launcher flag had to change.
