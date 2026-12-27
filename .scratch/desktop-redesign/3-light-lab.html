@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strix Halo</title>
+<style>
+@font-face { font-family: "Michroma"; src: url("shared/fonts/Michroma-Regular.ttf"); }
+@font-face { font-family: "Instrument Sans"; src: url("shared/fonts/InstrumentSans.ttf"); font-weight: 400 700; font-stretch: 75% 100%; }
+
+/* Columns: 32 names, 240 lit surface (6px per 3s sample), 2040 now, 2064 readings, 2528 end. Stations and footer use the same edges. */
+:root {
+  --frame: #D5DDE3; --surface: #FFFFFF; --ink: #0C1822; --ink-2: #4A5B69; --line: #8597A4; --touch: #E3EBF0;
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 2560px; height: 1440px; overflow: hidden; }
+body { position: relative; background: var(--frame); color: var(--ink); font: 400 15px/20px "Instrument Sans"; font-variant-numeric: tabular-nums; }
+button, select { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+b { font-weight: 600; color: var(--ink); }
+.at { position: absolute; }
+.unit { font-variant-numeric: normal; }
+
+/* --- Controls: white is lit and usable, a bare outline is not --- */
+.key { height: 36px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 18px; background: var(--surface); font-weight: 600; white-space: nowrap; }
+.key:hover:enabled { background: var(--ink); color: #fff; }
+.key:disabled { background: none; border: 1px solid var(--line); color: var(--ink-2); font-weight: 500; }
+.segments { display: flex; height: 36px; border: 2px solid var(--ink); border-radius: 18px; background: var(--surface); }
+.segments button { margin: -2px; height: 36px; padding: 0 17px; border-radius: 18px; font-weight: 600; white-space: nowrap; }
+.segments button + button { margin-left: 0; }
+.segments button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.segments button[aria-pressed=true] { background: var(--ink); color: #fff; text-decoration: none; }
+.pick { position: relative; display: block; }
+.pick select { appearance: none; -webkit-appearance: none; width: 100%; height: 36px; padding: 0 32px 0 16px; border: 2px solid var(--ink); border-radius: 18px; background: var(--surface); font-weight: 600; text-overflow: ellipsis; }
+.pick select:hover { background: var(--touch); }
+.pick::after { content: ""; position: absolute; right: 16px; top: 11px; width: 9px; height: 9px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+.switch { display: flex; align-items: center; gap: 10px; height: 36px; white-space: nowrap; }
+.switch i { position: relative; width: 38px; height: 22px; border: 2px solid var(--ink); border-radius: 11px; background: var(--surface); }
+.switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); }
+.switch:hover i { background: var(--touch); }
+.switch:focus-visible { outline: none; }
+.switch:focus-visible i { outline: 3px solid var(--ink); outline-offset: 3px; }
+.switch[aria-checked=true] i { background: var(--ink); }
+.switch[aria-checked=true] i::after { left: 19px; background: #fff; border-color: #fff; }
+
+/* --- Top bar --- */
+.top { position: absolute; left: 32px; right: 32px; top: 20px; height: 40px; display: flex; align-items: center; }
+.top h1 { width: 208px; font: 400 21px/40px "Michroma"; -webkit-text-stroke: .4px; }
+.host { display: flex; gap: 32px; font-size: 17px; color: var(--ink-2); }
+.controls { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.controls .label { color: var(--ink-2); }
+.controls > * + .label { margin-left: 16px; }
+
+/* --- Stations --- */
+.station { position: absolute; display: flex; gap: 4px; }
+.station .body { position: relative; flex: 1; }
+.cap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 17px; font-weight: 600; line-height: 22px; }
+.facts { position: absolute; display: grid; }
+.facts dt { font-size: 14px; line-height: 18px; white-space: nowrap; color: var(--ink-2); }
+.facts dd { font-size: 17px; line-height: 24px; font-weight: 600; white-space: nowrap; }
+
+.running { left: 32px; top: 80px; width: 1224px; height: 216px; }
+.running .body { background: var(--ink); color: #fff; border-radius: 108px 6px 6px 108px; }
+.running .cap { width: 140px; padding-right: 10px; background: var(--surface); border-radius: 6px 108px 108px 6px; }
+.running .cap:hover { background: var(--touch); }
+.running .body::before { content: ""; position: absolute; left: 208px; right: 28px; top: 108px; height: 1px; background: #364753; }
+.running h2 { position: absolute; left: 208px; top: 29px; font: 400 44px/50px "Michroma"; }
+.running .facts dt { color: #A3B5C3; }
+.lamp { position: absolute; left: 34px; top: 34px; width: 148px; height: 148px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-content: center; text-align: center; }
+.lamp strong { font-size: 24px; line-height: 30px; font-weight: 600; }
+.ticks { list-style: none; white-space: nowrap; }
+.ticks li { display: flex; align-items: center; gap: 8px; }
+.ticks svg { width: 13px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+.stopped { top: 120px; width: 612px; height: 176px; }
+.stopped .body { border: 1px solid var(--line); border-radius: 88px 6px 6px 88px; }
+.stopped .cap { width: 116px; padding-right: 10px; border: 1px solid var(--line); color: var(--ink-2); border-radius: 6px 88px 88px 6px; }
+.stopped h2 { font: 400 21px/32px "Michroma"; -webkit-text-stroke: .4px; }
+.unlit { color: var(--ink-2); }
+.unlit::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 7px; border: 2px solid currentColor; border-radius: 50%; }
+.stopped .facts { grid-template-columns: repeat(6, 72px); }
+.stopped .facts dt { line-height: 17px; font-stretch: 80%; }
+.stopped .facts dd { font-size: 15px; line-height: 20px; font-stretch: 92%; }
+
+/* --- Light table --- */
+.lit { position: absolute; left: 240px; top: 328px; width: 1800px; height: 952px; background: var(--surface); cursor: crosshair; box-shadow: 0 0 32px 4px rgba(255, 255, 255, .8); }
+.plot { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; pointer-events: none; }
+.film { mix-blend-mode: multiply; }
+.lane { position: absolute; left: 32px; width: 200px; }
+.lane h3 { font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.lane p { font-size: 14px; line-height: 18px; color: var(--ink-2); }
+.scale { position: absolute; right: 20px; font-size: 13px; line-height: 16px; }
+.now { position: absolute; left: 2064px; width: 464px; padding: 0 0 4px 22px; display: flex; flex-direction: column; justify-content: center; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto 40px; column-gap: 8px; align-items: baseline; }
+.label { position: relative; white-space: nowrap; }
+.label small { margin-left: 10px; font-size: 15px; font-weight: 400; color: var(--ink-2); }
+.chip { position: absolute; left: -22px; top: 3px; width: 14px; height: 14px; }
+.value { font: 400 32px/36px "Michroma"; -webkit-text-stroke: .4px; }
+.row > .unit { font-weight: 500; }
+.row.small { margin-top: 2px; }
+.small .value { font-size: 21px; line-height: 24px; }
+/* Decode and Prefill lead: the name level with the lane's own name, the number standing at the foot of the lane. */
+.lead { padding-top: 14px; }
+.lead .label { position: absolute; left: 22px; top: 8px; font-size: 17px; font-weight: 600; line-height: 22px; }
+.lead .chip { top: 4px; }
+.lead .value { grid-column: 2; font-size: 44px; line-height: 54px; }
+.lead .unit { font-size: 17px; }
+.hero .value { font-size: 136px; line-height: 136px; letter-spacing: -.05em; }
+.says { display: flex; gap: 24px; line-height: 18px; white-space: nowrap; }
+.note { position: relative; display: flex; gap: 14px; margin-top: 6px; font-size: 14px; font-stretch: 92%; line-height: 20px; color: var(--ink-2); white-space: nowrap; }
+
+/* --- Crosshair: every lane at one moment, shown while the pointer is over the surface --- */
+.cross { position: absolute; left: var(--x); top: 304px; pointer-events: none; }
+.cross .hair { position: absolute; left: 0; top: 0; width: 1px; height: 976px; background: var(--ink); }
+.cross .span { position: absolute; top: 24px; height: 952px; background: rgba(12, 24, 34, .08); }
+.cross time { position: absolute; left: 0; top: 0; height: 24px; padding: 0 14px 0 13px; border: 1.5px solid var(--ink); border-radius: 0 12px 12px 0; background: var(--surface); font-weight: 600; line-height: 21px; }
+.cross output { position: absolute; left: 9px; padding: 0 10px; border-radius: 11px; background: rgba(255, 255, 255, .94); font-size: 14px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.cross.flip time { left: auto; right: -1px; border-radius: 12px 0 0 12px; }
+.cross.flip output { left: auto; right: 8px; }
+
+/* --- Footer: small stations, a reading and its one action --- */
+footer h3 { position: absolute; font-size: 17px; line-height: 22px; font-weight: 600; }
+.duo { display: flex; gap: 3px; white-space: nowrap; }
+.duo > div { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 18px; border: 1px solid var(--line); border-radius: 18px 4px 4px 18px; }
+.duo .key { padding: 0 18px 0 15px; border-radius: 4px 18px 18px 4px; }
+.duo .ticks { display: grid; grid-template-columns: 344px 344px auto; }
+.caches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.log { position: absolute; left: 1280px; top: 1328px; width: 1248px; height: 80px; border: 1px solid var(--line); border-radius: 40px; }
+.log ol { position: absolute; left: 103px; top: 9px; list-style: none; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.log time { display: inline-block; width: 70px; color: var(--ink-2); }
+.log .segments { position: absolute; right: 21px; top: 21px; width: 464px; justify-content: space-between; }
+.log .segments button { padding: 0 11px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header class="top" id="top"></header>
+<main>
+  <div class="lit" id="lit"></div>
+  <div id="dock"></div>
+  <svg class="plot" id="plot" viewBox="0 0 2560 1440" aria-hidden="true"></svg>
+  <div id="names"></div>
+  <div id="readings"></div>
+  <div class="cross" id="cross" hidden></div>
+</main>
+<footer id="foot"></footer>
+
+<script src="shared/data.js"></script>
+<script>
+const {host, series, requests, engines, now} = DATA;
+const [halogen, gufo, crucible] = engines, live = halogen.readings;
+const put = (id, html) => { document.getElementById(id).innerHTML = html; };
+const whole = value => value.toLocaleString("en-US");
+const percent = value => `<b>${value}<span class="unit">%</span></b>`;
+const each = (list, html) => list.map(html).join("");
+const sentence = text => text[0].toUpperCase() + text.slice(1);
+
+// --- Light table ------------------------------------------------------------------------------------------------
+const LEFT = 240, WIDTH = 1800, NOW = LEFT + WIDTH, TOP = 328, HEAD = 12, TAIL = 16;
+/** Film colour, its density, and the darker line along its edge. */
+const film = {
+  cobalt: ["29,75,255", .82, "#0A2AB8"], clear: ["29,75,255", .2], violet: ["138,63,252", .82, "#5A18C6"], teal: ["0,160,138", .82, "#006B5D"],
+  yellow: ["255,196,0", .92, "#A87900"], coral: ["255,93,71", .86, "#BE2A15"], orange: ["255,138,0", .84, "#B45400"],
+  red: ["229,50,45", .7, "#9E100C"], steel: ["95,127,149", .6, "#33505F"], dense: ["95,127,149", .6, "#1E3644"],
+};
+const used = series.available.map(value => host.ram.total - value);
+const share = value => `${Math.round(value * 100)}%`, one = value => value.toFixed(1);
+const [held, pool] = live.pool.note.match(/[\d,]+/g).map(text => Number(text.replaceAll(",", "")));
+/** Carry a film that starts at the edge of the light on over that edge. */
+const overhang = path => path.replace(/^M240 (\S+?)L240 ([\d.]+)/, `M${LEFT - TAIL} $1L${LEFT - TAIL} $2L${LEFT} $2`).replace(/^M240 ([\d.]+)/, `M${LEFT - TAIL} $1L${LEFT} $1`);
+/** Top to bottom. `films` are laid in order, `free` is the share of the scale still left, `close` ends the engine's lanes,
+    `read` words the reading under the crosshair. */
+const lanes = [
+  {name: "Requests", unit: `${requests.length} in ${DATA.range.selected}`, height: 48},
+  {name: "Decode", unit: "t/s", height: 192, max: 140, films: [["decode", "cobalt"]], read: i => series.decode[i] && `${Math.round(series.decode[i])} t/s`},
+  {name: "Prefill", unit: "t/s", height: 96, max: 5000, films: [["prefill", "violet"]], read: i => series.prefill[i] && `${whole(Math.round(series.prefill[i]))} t/s`},
+  {name: "Context pool", unit: "tokens", height: 96, max: 1, top: whole(pool), films: [["pool", "teal"]], step: true, free: 1 - held / pool, read: i => `${whole(Math.round(series.pool[i] * pool))} tokens`},
+  {name: "Draft acceptance", unit: "%", height: 64, close: true, max: 1, top: "100", films: [[series.acceptance.map(value => value && 1), "clear"], ["acceptance", "cobalt"]], read: i => series.acceptance[i] && share(series.acceptance[i])},
+  {name: "GPU and CPU load", unit: "%", height: 120, max: 100, films: [["gpu", "yellow"], ["cpu", "coral"]], read: i => `GPU ${Math.round(series.gpu[i])}%, CPU ${one(series.cpu[i])}%`},
+  {name: "Power", unit: "W", height: 72, max: 120, films: [["power", "orange"]], read: i => `${one(series.power[i])} W`},
+  {name: "Temperatures", unit: "°C", height: 88, min: 40, max: 80, films: [["cpuTemp", "red"], ["gpuTemp", "orange"]], read: i => `CPU ${Math.round(series.cpuTemp[i])} °C, GPU ${Math.round(series.gpuTemp[i])} °C`},
+  {name: "Memory", unit: "GiB", height: 112, max: host.ram.total, films: [[used, "steel"], ["gtt", "dense"]], free: live.ramLeft.value / host.ram.total, read: i => `RAM used ${one(used[i])} GiB, GTT ${one(series.gtt[i])} GiB`},
+  {name: "Disk", unit: "MiB/s", height: 64, max: 140, films: [["diskWrite", "steel"], ["diskRead", "dense"]], read: i => `Writes ${one(series.diskWrite[i])}, reads ${one(series.diskRead[i])} MiB/s`},
+];
+let y = TOP;
+for (const lane of lanes) { lane.y = y; y += lane.height; lane.base = y; }
+const BOTTOM = y, at = seconds => LEFT + (seconds + DATA.span) * 2;
+const INK = "#0C1822";
+const box = (x, y, width, height, fill, more = "") => `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}" ${more}/>`;
+
+function drawTable() {
+  const half = `fill-opacity=".45"`;
+  let strips = "", minutes = "", grid = "", films = "", edges = "", marks = "";
+  lanes.forEach((lane, index) => {
+    grid += box(32, lane.base - 1, 2496, 1, INK, `fill-opacity="${lane.close ? .7 : .22}"`);
+    if (!lane.films) return;
+    const top = lane.y + HEAD, height = lane.height - HEAD;
+    const size = {w: WIDTH, h: height - 1, min: lane.min ?? 0, max: lane.max, x0: LEFT, y0: top, step: lane.step};
+    // Each lane is a strip of clear film from its maximum down to its baseline, with bare light between strips.
+    // Its tail hangs over the edge of the light, where film goes dark.
+    strips += box(LEFT, top, WIDTH, height, "#F7FAFC");
+    films += box(LEFT - TAIL, top, TAIL, height, "#DDE7ED", `class="film"`);
+    grid += box(LEFT, top, WIDTH, 1, "#DFE6EB");
+    edges += `<path d="M${LEFT} ${top + .5}h${.5 - TAIL}v${height - 1}" fill="none" stroke="#7F919E"/>`;
+    lane.films.forEach(([key, hue], layer) => {
+      const values = series[key] ?? key, [rgb, density, edge] = film[hue], id = `film-${index}-${layer}`;
+      const area = draw.area(values, size), long = overhang(area);
+      // Coloured film replaces the clear strip. Its cut rim is twice as dense, the way a gel looks on a real light table.
+      strips += `<path d="${area}" fill="#fff"/>`;
+      films += `<clipPath id="${id}"><path d="${long}"/></clipPath><g class="film" clip-path="url(#${id})">
+        <path d="${long}" fill="rgb(${rgb})" fill-opacity="${density}"/><path d="${long}" fill="none" stroke="rgb(${rgb})" stroke-opacity="${density}" stroke-width="5"/></g>`;
+      if (edge) edges += `<path d="${overhang(draw.line(values, size))}" fill="none" stroke="${edge}" stroke-width="2" stroke-linejoin="round"/>`;
+    });
+    // Room left, bracketed at now.
+    if (lane.free) marks += `<path d="M${NOW + 4} ${top + 1}h8v${Math.round(lane.free * size.h)}h-8" fill="none" stroke="${INK}" stroke-width="2"/>`;
+  });
+  // One time scale for all lanes: a mark every 15 seconds, a line and the clock every minute.
+  for (let mark = Math.ceil((now.seconds - DATA.span) / 15) * 15; mark <= now.seconds; mark += 15) {
+    const x = at(mark - now.seconds), minute = mark % 60 === 0;
+    grid += box(x, BOTTOM, 1, minute ? 10 : 5, INK, minute ? "" : half);
+    if (minute) minutes += box(x, TOP, 1, BOTTOM - TOP, "#C2CCD4") + `<text x="${x}" y="${BOTTOM + 26}" text-anchor="middle" font-size="15" font-weight="500" fill="${INK}">${draw.clock(mark).slice(0, 5)}</text>`;
+  }
+  for (const {start, end, running} of requests) {
+    const x = at(start), width = (end - start) * 2, top = TOP + 16;
+    // A request still running has no end yet: its bar is open at now.
+    marks += running ? `<path d="M${NOW} ${top}H${x + 8}a8 8 0 0 0 0 16H${NOW}z" fill="${INK}"/>` : box(x, top, width, 16, INK, `rx="${Math.min(8, width / 2)}"`);
+  }
+  marks += box(NOW - 1, TOP - 24, 3, BOTTOM - TOP + 24, INK) +
+    `<path d="M${NOW - 1} ${TOP - 24}h84a12 12 0 0 1 0 24h-84z" fill="${INK}"/><text x="${NOW + 14}" y="${TOP - 7}" font-size="15" font-weight="600" fill="#fff">${now.clock}</text>`;
+  put("plot", strips + minutes + grid + films + edges + marks);
+}
+drawTable();
+
+put("names", each(lanes, lane => `<div class="lane" style="top:${lane.y}px;height:${lane.height}px;padding-top:${lane.height < 60 ? 4 : 8}px"><h3>${lane.name}</h3><p class="unit">${lane.unit}</p>${
+  lane.max ? `<span class="scale" style="top:${HEAD - 8}px">${lane.top ?? whole(lane.max)}</span>` : ""}${lane.min ? `<span class="scale" style="bottom:2px">${lane.min}</span>` : ""}</div>`));
+
+/** Swatch of one or more films ("dense steel"), mixed the way the lane mixes them. The first names the edge. */
+const chip = hues => {
+  if (!hues) return "";
+  const layers = hues.split(" ").map(hue => film[hue]);
+  return `<i class="chip" style="border-top:2px solid ${layers[0][2]};background:${layers.map(([rgb, density]) => `linear-gradient(rgba(${rgb},${density}) 0 0)`)},#fff;background-blend-mode:multiply"></i>`;
+};
+const row = (hue, label, note, value, unit, size = "") => `<div class="row ${size}"><span class="label">${chip(hue)}${label}${note && `<small>${note}</small>`}</span><span class="value"${size.includes("hero") ? " data-ok" : ""}>${whole(value)}</span><span class="unit">${unit}</span></div>`;
+const reading = (hue, {label, note = "", value, unit}, size) => row(hue, label, note, value, unit, size);
+const readings = [
+  `<div class="says"><span><b>${live.processing.value}</b> processing</span><span><b>${live.deferred.value}</b> deferred</span><span><b>${live.queueWait.value} s</b> longest queue wait</span></div>`,
+  reading("cobalt", live.decode, "lead hero"),
+  reading("violet", live.prefill, "lead"),
+  `<div class="says"><span><b>${whole(pool - held)}</b> tokens left</span></div>` + reading("teal", live.pool) + reading("", live.cacheHits, "small"),
+  reading("cobalt", live.acceptance),
+  row("yellow", "GPU busy", "", host.gpuBusy, "%") + row("coral", "CPU busy", "", host.cpuBusy, "%") +
+    `<div class="note"><span>GPU use by process</span>${each(host.gpuUsers, user => `<span>${user.name} ${percent(user.busy)}</span>`)}</div>`,
+  row("orange", "Power", "", host.power, "W"),
+  row("red", "CPU", "", host.cpuTemp, "°C") + row("orange red", "GPU", "", host.gpuTemp, "°C"),
+  reading("", live.ramLeft) + row("steel", "RAM used", `of ${host.ram.total} GiB`, host.ram.used, "GiB") +
+    `<div class="note"><span>${chip("dense steel")}GTT, part of RAM <b>${host.gtt.used}</b> of ${host.gtt.total} GiB</span><span>${live.mapped.label} <b>${live.mapped.value}</b> GiB</span></div>`,
+  row("steel", "Writes", "", host.diskWrite, "MiB/s", "small") + row("dense steel", "Reads", "", host.diskRead, "MiB/s", "small"),
+];
+put("readings", each(lanes, (lane, index) => `<div class="now" style="top:${lane.y}px;height:${lane.height}px">${readings[index]}</div>`));
+
+const lit = document.getElementById("lit"), cross = document.getElementById("cross");
+put("cross", `<i class="span"></i><i class="hair"></i><time></time>${each(lanes, lane => `<output style="top:${lane.y - TOP + 37}px"></output>`)}`);
+lit.addEventListener("pointermove", event => {
+  const index = Math.min(DATA.times.length - 1, Math.max(0, Math.round((event.clientX - LEFT) / 6))), seconds = DATA.times[index];
+  const request = requests.find(({start, end}) => start <= seconds && seconds <= end), span = cross.querySelector(".span");
+  cross.hidden = false;
+  cross.style.setProperty("--x", `${at(seconds)}px`);
+  cross.classList.toggle("flip", index > 250);
+  cross.querySelector("time").textContent = draw.clock(now.seconds + seconds);
+  span.hidden = !request;
+  if (request) { span.style.left = `${(request.start - seconds) * 2}px`; span.style.width = `${(request.end - request.start) * 2}px`; }
+  cross.querySelectorAll("output").forEach((output, lane) => {
+    output.textContent = (lane ? lanes[lane].read(index) : request && `Request ${request.id}`) || "";
+    output.hidden = !output.textContent;
+  });
+});
+lit.addEventListener("pointerleave", () => { cross.hidden = true; });
+
+// --- Top bar ----------------------------------------------------------------------------------------------------
+const options = (list, selected) => each(list, option => `<option${option === selected ? " selected" : ""}>${option}</option>`);
+const segments = (list, selected) => `<div class="segments">${each(list, option => `<button aria-pressed="${option === selected}">${option}</button>`)}</div>`;
+put("top", `<h1>${DATA.app}</h1>
+  <div class="host"><span>GPU ${percent(host.gpuBusy)}&ensp;<b>${host.gpuTemp} °C</b></span><span>CPU ${percent(host.cpuBusy)}&ensp;<b>${host.cpuTemp} °C</b></span><span>Power <b>${host.power} W</b></span><span>RAM <b>${host.ram.used}</b> of ${host.ram.total} GiB</span><span>Swap <b>${host.swap.used}</b> of ${host.swap.total} GiB</span></div>
+  <div class="controls"><span class="label">Updated <b>${now.clock}</b></span><span class="label">Range</span>${segments(DATA.range.options, DATA.range.selected)}
+  <span class="label">Refresh</span><label class="pick" style="width:88px"><select aria-label="Refresh">${options(DATA.refresh.options, DATA.refresh.selected)}</select></label><button class="key" style="margin-left:16px">Logs</button></div>`);
+
+// --- Stations ---------------------------------------------------------------------------------------------------
+const facts = (list, style) => `<dl class="facts" style="${style}">${each(list, ([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)}</dl>`;
+const ticks = (list, style) => `<ul class="ticks" style="${style}">${each(list, check => `<li><svg viewBox="0 0 13 11"><path d="${check.ok ? "M1 6l4 4 7-9" : "M2 1l9 9M11 1l-9 9"}"/></svg>${check.name}</li>`)}</ul>`;
+put("dock", `<section class="station running"><div class="body">
+    <div class="lamp"><strong>${sentence(halogen.state)}</strong><span>running ${halogen.running}</span></div>
+    <h2>${halogen.name}</h2>
+    ${facts([["Weights", halogen.weights], ["Image input", halogen.vision ? "On" : "Off"]], "left:568px;top:34px;grid-template-columns:240px 120px")}
+    ${ticks(halogen.checks, "position:absolute;left:928px;top:32px;line-height:23px")}
+    ${facts(halogen.settings, "left:208px;top:140px;grid-template-columns:repeat(7,120px)")}
+  </div><button class="cap"><svg width="18" height="18"><rect width="18" height="18" rx="3" fill="#0C1822"/></svg><span>${halogen.actions[0].replace(" ", "<br>")}</span></button></section>
+  <p class="at" style="left:1324px;top:84px">${DATA.rule}</p>
+  ${each([[gufo, 1280], [crucible, 1916]], ([engine, left]) => `<section class="station stopped" style="left:${left}px"><div class="body">
+    <div class="at" style="left:44px;top:14px;display:flex;align-items:baseline;gap:14px"><h2>${engine.name}</h2><span class="unlit">${sentence(engine.state)}</span></div>
+    <button class="key at" style="right:14px;top:14px;height:32px;padding:0 15px">${engine.settingsName}</button>
+    <label class="pick at" style="left:44px;top:60px;width:276px"><select style="font-stretch:88%" aria-label="${engine.name} weights"><option>${engine.weights}</option></select></label>
+    <button class="switch at" role="switch" aria-checked="${engine.vision}" style="right:14px;top:60px">Image input<i></i></button>
+    ${facts(engine.settings, "left:44px;top:116px")}
+  </div><button class="cap" disabled><svg width="16" height="18"><path d="M2 2l12 7-12 7z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>${engine.actions[0]}</button></section>`)}`);
+
+// --- Footer -----------------------------------------------------------------------------------------------------
+const duo = (body, action, more = "") => `<div class="duo"><div>${body}</div><button class="key" ${more}>${action}</button></div>`;
+const clearing = ({cache, state}) => `title="Delete this engine's prompt cache. Each conversation then processes its whole prompt once."${state !== "stopped" || cache === "0 B" ? " disabled" : ""}`;
+put("foot", `<h3 style="left:32px;top:1335px">Monitoring ${DATA.monitoring}</h3><h3 style="left:32px;top:1379px">Prompt caches</h3>
+  <div class="at" style="left:240px;top:1328px;width:1016px">${duo(ticks(host.checks), "Stop monitoring")}</div>
+  <div class="at caches" style="left:240px;top:1372px;width:1016px">${each(engines, engine => duo(`<span>${engine.name}</span><b>${engine.cache}</b>`, "Clear", clearing(engine)))}</div>
+  <section class="log"><h3 style="left:43px;top:8px">Log</h3><ol>${each(DATA.log.slice(-3), ([time, text]) => `<li><time>${time}</time>${text}</li>`)}</ol>${segments(DATA.logTabs, halogen.name)}</section>`);
+</script>
+</body>
+</html>

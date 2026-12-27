@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strix Halo</title>
+<style>
+/* The overrides repeat the font's own hhea metrics: WebKit uses those by default, Chromium would pick others and shift text. */
+@font-face { font-family: "B612"; font-weight: 400; src: url("shared/fonts/B612-Regular.ttf"); ascent-override: 96.5%; descent-override: 25%; line-gap-override: 0%; }
+@font-face { font-family: "B612"; font-weight: 700; src: url("shared/fonts/B612-Bold.ttf"); ascent-override: 96.5%; descent-override: 25%; line-gap-override: 0%; }
+/* Readings: B612 Mono figures, with the proportional comma, point and colon so 3,986 does not fall apart. */
+@font-face { font-family: "Readout"; font-weight: 400; src: url("shared/fonts/B612Mono-Regular.ttf"); ascent-override: 96.5%; descent-override: 25%; line-gap-override: 0%; }
+@font-face { font-family: "Readout"; font-weight: 700; src: url("shared/fonts/B612Mono-Bold.ttf"); ascent-override: 96.5%; descent-override: 25%; line-gap-override: 0%; }
+@font-face { font-family: "Readout"; font-weight: 400; src: url("shared/fonts/B612-Regular.ttf"); unicode-range: U+2C, U+2E, U+3A; ascent-override: 96.5%; descent-override: 25%; line-gap-override: 0%; }
+@font-face { font-family: "Readout"; font-weight: 700; src: url("shared/fonts/B612-Bold.ttf"); unicode-range: U+2C, U+2E, U+3A; ascent-override: 96.5%; descent-override: 25%; line-gap-override: 0%; }
+
+:root {
+  --panel: #22272B; --edge: #363D43; --glass: #030506;
+  --white: #F3F6F8; --label: #9FABB5; --green: #3DE680; --cyan: #4CC9FF; --amber: #FFB020; --red: #FF4438; --off: #66727C; --off-text: #82909B;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 2560px; height: 1440px; overflow: hidden; background: var(--panel); }
+body { position: relative; color: var(--white); font: 16px/1.4 "B612"; }
+button { font: inherit; color: inherit; }
+svg { display: block; position: absolute; inset: 0; overflow: visible; }
+svg text { font-family: "B612"; }
+svg .m, .m { font-family: "Readout"; }
+
+/* Displays: black glass with small 45 degree corners, seated in the panel. */
+.glass { position: absolute; isolation: isolate; --cut: 12px; }
+.glass::before, .glass::after { content: ""; position: absolute; z-index: -1; }
+.glass::before { inset: -2px; background: var(--edge); --c: calc(var(--cut) + 1px); }
+.glass::after { inset: 0; background: var(--glass); --c: var(--cut); }
+.glass::before, .glass::after { clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+
+/* Bezel keys: real controls, on the panel along the edge of their display. */
+.keys { position: absolute; display: flex; gap: 8px; align-items: center; }
+.keys .legend { color: var(--label); margin-right: 6px; }
+.key { position: relative; height: 36px; padding: 0; border: 1px solid #4C5760; border-radius: 2px; background: #323A40; color: var(--white); font-size: 14px; text-align: center; cursor: pointer; box-shadow: 0 0 0 2px #191D20; }
+.key:hover { background: #3C454C; }
+.key:focus-visible, .field:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.key.lamped { padding-top: 5px; }
+.key.lamped::before { content: ""; position: absolute; left: 10px; right: 10px; top: 5px; height: 3px; background: #1B2024; }
+.key[aria-pressed="true"]::before { background: var(--cyan); }
+.key[aria-pressed="true"] { color: var(--cyan); }
+.key:disabled { background: #1D2226; border-color: #363D43; color: var(--off-text); cursor: default; }
+.key.stop::before { background: var(--red); }
+
+/* Header, on the panel. */
+h1 { position: absolute; left: 24px; top: 14px; font-size: 20px; line-height: 32px; }
+.clock { left: 2306px; top: 12px; width: 134px; height: 36px; font-size: 20px; line-height: 36px; text-align: center; --cut: 7px; }
+.updated { position: absolute; right: 270px; top: 12px; line-height: 36px; color: var(--label); }
+
+/* Engines display. */
+.engine { padding: 0 28px; }
+.engine + .engine { border-top: 1px solid var(--edge); }
+.engine header { display: flex; align-items: baseline; }
+.engine h2 { font-size: 20px; line-height: 28px; margin-right: 14px; }
+.lamp { display: inline-block; width: .72em; height: .72em; margin-right: .5em; background: var(--green); }
+.ready .state { color: var(--green); }
+.stopped h2, .stopped .state { color: var(--label); }
+.engine .end { margin-left: auto; color: var(--label); }
+.ready { height: 262px; padding-top: 23px; }
+.ready h2 { font-size: 28px; line-height: 32px; }
+.stopped { height: 163px; padding-top: 15px; }
+dl { display: grid; line-height: 27px; }
+dt { color: var(--label); }
+dd { color: var(--cyan); }
+.two { grid-template-columns: 126px 126px 126px 1fr; margin-top: 10px; line-height: 28px; }
+.two .wide { grid-column: 2 / -1; }
+.two .check { margin-top: 7px; }
+.two .ok { color: var(--green); }
+.three { grid-template-columns: 168px 168px auto; line-height: 24px; margin-top: 10px; }
+.three div { display: flex; gap: 8px; width: 156px; }
+.field { display: flex; align-items: center; height: 34px; width: 100%; margin-top: 10px; padding: 0 12px; border: 1px solid var(--off); background: #0C1013; color: var(--cyan); text-align: left; cursor: pointer; }
+.field span { color: var(--label); width: 78px; }
+.field svg { position: static; margin-left: auto; }
+.field:hover { border-color: var(--label); }
+.toggle { display: inline-flex; margin-left: 10px; border: 1px solid var(--off); }
+.toggle button { width: 42px; height: 24px; border: 0; background: #0C1013; color: var(--label); font-size: 14px; cursor: pointer; }
+.toggle button:hover { color: var(--white); }
+.toggle button[aria-pressed="true"] { background: #123243; color: var(--cyan); }
+
+/* Levers. */
+.rule { position: absolute; left: 24px; top: 658px; line-height: 24px; }
+
+/* Log. */
+#log h2 { position: absolute; left: 28px; top: 16px; font-size: 20px; line-height: 28px; }
+#log p { position: absolute; right: 28px; top: 18px; line-height: 26px; color: var(--label); }
+#log ol { position: absolute; left: 28px; right: 28px; bottom: 15px; list-style: none; font: 13px/20px "Readout"; color: var(--label); }
+#log li { display: grid; grid-template-columns: 76px 1fr; }
+#log li span span { white-space: nowrap; }
+#log .current { color: var(--white); }
+
+/* Primary display heading. */
+.lead { position: absolute; left: 25px; right: 28px; top: 17px; display: flex; align-items: baseline; }
+.lead h2 { font-size: 60px; line-height: 72px; letter-spacing: -.01em; }
+.lead .state { margin-left: 28px; font-size: 28px; color: var(--green); }
+.lead .weights { margin-left: auto; font-size: 20px; color: var(--cyan); }
+.lead .weights span { margin-right: 14px; color: var(--label); }
+</style>
+</head>
+<body>
+<svg id="seams" width="2560" height="1440" aria-hidden="true"><path d="M0 980H2560M584 60V980M1856 60V1440" stroke="#171B1E" stroke-width="2" fill="none"/></svg>
+<h1></h1>
+<p class="updated">Updated</p>
+<div class="glass clock m"></div>
+<div class="keys" id="header-keys" style="right:24px;top:12px"></div>
+
+<main>
+  <section class="glass" id="engines" aria-label="Engines" style="left:24px;top:60px;width:548px;height:588px"></section>
+  <p class="rule"></p>
+  <section id="levers" aria-label="Start and stop" style="position:absolute;left:24px;top:690px;width:548px;height:278px"></section>
+  <section class="glass" id="primary" aria-label="Running engine" style="left:596px;top:60px;width:1248px;height:908px"></section>
+  <section class="glass" id="systems" aria-label="Memory and checks" style="left:1868px;top:60px;width:668px;height:862px"></section>
+  <div class="keys" id="systems-keys" style="left:1868px;top:932px;width:668px;gap:12px"></div>
+  <section class="glass" id="trends" aria-label="Last 15 minutes" style="left:24px;top:992px;width:1820px;height:378px"></section>
+  <div class="keys" id="trends-keys" style="left:24px;top:1380px;width:1820px"></div>
+  <section class="glass" id="log" aria-label="Log" style="left:1868px;top:992px;width:668px;height:378px"></section>
+  <div class="keys" id="log-keys" style="left:1868px;top:1380px;width:668px"></div>
+</main>
+
+<script src="shared/data.js"></script>
+<script type="module">
+const {host, engines, series} = DATA;
+const running = engines.find(engine => engine.state === "ready");
+const {readings} = running;
+const C = {white: "#F3F6F8", label: "#9FABB5", green: "#3DE680", cyan: "#4CC9FF", amber: "#FFB020", red: "#FF4438", body: "#39444D", inner: "#48545E", track: "#0F1417", edge: "#363D43", glass: "#030506", off: "#66727C"};
+const $ = selector => document.querySelector(selector);
+const number = (value, digits = 0) => value.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits});
+const highest = values => Math.max(...values.filter(value => value !== null));
+
+/** SVG text. `y` is the baseline; B612 capitals and figures are 0.75 of the size tall. */
+const text = (x, y, content, {size = 16, fill = C.white, bold = false, mono = false, anchor = "start"} = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}"${bold ? ' font-weight="700"' : ""}${mono ? ' class="m"' : ""}${anchor === "start" ? "" : ` text-anchor="${anchor}"`}>${content}</text>`;
+const unit = (content, size = 16, fill = C.label) => `<tspan style="font-family:B612" font-size="${size}" font-weight="400" fill="${fill}" dx="6">${content}</tspan>`;
+const svg = (width, height, label, content) => `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}">${content}</svg>`;
+
+// --- Header ----------------------------------------------------------------------------------------------------
+$("h1").textContent = DATA.app;
+$(".clock").textContent = DATA.now.clock;
+$("#header-keys").innerHTML = `<button class="key" style="width:80px">Logs</button>`;
+
+// --- Engines display -------------------------------------------------------------------------------------------
+const pairs = rows => rows.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("");
+$("#engines").innerHTML = engines.map(engine => engine === running ? `
+  <article class="engine ready">
+    <header><h2>${engine.name}</h2><p class="state"><i class="lamp"></i>Ready</p><p class="end">Running ${engine.running}, since <span class="m">${engine.startedAt}</span></p></header>
+    <dl class="two">
+      <dt>Weights</dt><dd class="wide">${engine.weights}</dd>
+      ${pairs([["Image input", engine.vision ? "On" : "Off"], ...engine.settings])}
+      ${engine.checks.map(check => `<dt class="check">${check.name}</dt><dd class="check ok">${check.ok ? "OK" : "Failed"}</dd>`).join("")}
+    </dl>
+  </article>` : `
+  <article class="engine stopped">
+    <header><h2>${engine.name}</h2><p class="state">Stopped</p><p class="end">Image input</p>
+      <span class="toggle" role="group" aria-label="${engine.name} image input">${[false, true].map(on => `<button aria-pressed="${on === engine.vision}">${on ? "On" : "Off"}</button>`).join("")}</span></header>
+    <button class="field"><span>Weights</span>${engine.weights}<svg width="12" height="8"><path d="M1 1L6 6L11 1" fill="none" stroke="${C.white}" stroke-width="2"/></svg></button>
+    <dl class="three">${engine.settings.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>
+  </article>`).join("");
+$(".rule").textContent = DATA.rule;
+
+// --- Run levers ------------------------------------------------------------------------------------------------
+/** One gate for all three engines: RUN and OFF are lines across it, so "one up, two down" reads at a glance. */
+const gate = {width: 548, height: 186, pitch: 190, slot: [40, 174], run: 72, off: 142};
+function lever(engine, center) {
+  const on = engine === running, wide = 92, tall = 40, x = center - wide / 2, y = (on ? gate.run : gate.off) - tall / 2, [top, bottom] = gate.slot;
+  return `<path d="M${center - 13} ${top}h26v${bottom - top}h-26z" fill="#07090A" stroke="${C.edge}" stroke-width="2"/>
+    <path d="M${x} ${y + 7}l7 -7h${wide - 14}l7 7v${tall - 14}l-7 7h-${wide - 14}l-7 -7z" fill="${on ? "#E3E8EB" : "#56626B"}"/>
+    <path d="M${x + 14} ${y + 27}h${wide - 28}M${x + 14} ${y + 33}h${wide - 28}" stroke="${on ? "#9AA6AF" : "#38424A"}" stroke-width="2"/>
+    <path d="M${x + 14} ${y + 9}h${wide - 28}v10h-${wide - 28}z" fill="${on ? C.green : "#2A3238"}"/>
+    ${text(center, 28, engine.name, {bold: true, anchor: "middle", fill: on ? C.white : C.label})}`;
+}
+$("#levers").innerHTML = svg(gate.width, gate.height, `${running.name} is set to RUN, the others to OFF`, `
+  <path d="M11 -1H537L549 11V175L537 187H11L-1 175V11z" fill="#1A1F22" stroke="${C.edge}" stroke-width="2"/>
+  ${[["RUN", gate.run], ["OFF", gate.off]].map(([position, y]) => `<path d="M18 ${y}H158M200 ${y}H348M390 ${y}H530" stroke="${C.off}" stroke-width="2"/>` + [179, 369].map(x => text(x, y + 5.5, position, {size: 14, bold: true, anchor: "middle"})).join("")).join("")}
+  ${engines.map((engine, index) => lever(engine, 84 + index * gate.pitch)).join("")}`) +
+  engines.map((engine, index) => {
+    const on = engine === running, place = `position:absolute;width:168px;left:${index * gate.pitch}px`;
+    return `<button class="key lamped${on ? " stop" : ""}" style="${place};top:198px;font-size:16px" ${on ? "" : `disabled aria-label="Start ${engine.name}"`}>${engine.actions[0]}</button>
+      <button class="key" style="${place};top:242px" ${on ? "disabled" : ""}>${engine.settingsName}</button>`;
+  }).join("");
+
+// --- Primary display: gauges ------------------------------------------------------------------------------------
+/** Round engine gauge. The dark body runs from zero to the pointer; the arc lands on the boxed readout. */
+function gauge({cx, cy, r, max, major, minor, reading, peak}) {
+  const start = 220, sweep = 200, angle = value => start + sweep * value / max, at = (radius, degrees) => draw.polar(cx, cy, radius, degrees);
+  const now = angle(reading.value), turn = now * Math.PI / 180, tick = 24, clear = 9;
+  let ticks = "", minorTicks = "", numerals = "";
+  for (let value = 0; value <= max; value += minor) {
+    const degrees = angle(value), covered = Math.abs(degrees - now) < 1.5, isMajor = value % major === 0;
+    const mark = covered ? "" : `M${at(r, degrees)}L${at(r - (isMajor ? tick : 13), degrees)}`;
+    if (!isMajor) { minorTicks += mark; continue; }
+    ticks += mark;
+    // Every numeral keeps the same clearance from its tick, whatever its width and angle.
+    const label = number(value), half = label.replace(",", "").length * 6.5 + (label.includes(",") ? 2.5 : 0), a = degrees * Math.PI / 180;
+    let [x, y] = at(r - tick - clear - Math.abs(Math.sin(a)) * half - Math.abs(Math.cos(a)) * 7.5, degrees);
+    const pointerX = cx + (cy - y) * Math.tan(turn);
+    if (Math.abs(degrees - now) < 20 && Math.abs(x - pointerX) < half + 10) { y += 8; x = cx + (cy - y) * Math.tan(turn) + half + 11; } // step aside for the pointer
+    numerals += text(x.toFixed(1), (y + 7.5).toFixed(1), label, {size: 20, mono: true, anchor: "middle"});
+  }
+  const high = angle(peak), mark = at(r + 26, high), box = {x: cx + 60, y: cy - 66, w: 280, h: 104};
+  return `<path d="${draw.ring(cx, cy, .01, r, start, now)}" fill="${C.body}"/>
+    <path d="${minorTicks}" stroke="${C.white}" stroke-width="1.75"/><path d="${ticks}" stroke="${C.white}" stroke-width="3.5"/>
+    <path d="${draw.arc(cx, cy, r, start - .42, start + sweep + .42)}" fill="none" stroke="${C.white}" stroke-width="4"/>${numerals}
+    <path d="M${at(r + 6, high)}L${at(r + 26, high - 1.9)}L${at(r + 26, high + 1.9)}Z" fill="none" stroke="${C.white}" stroke-width="2"/>
+    ${text(mark[0] + 22, mark[1] + 2, number(peak), {size: 16, mono: true})}${text(mark[0] + 22, mark[1] + 22, "Highest in 15 min", {size: 14, fill: C.label})}
+    <path d="M${cx} ${cy}L${at(r - 2, now)}" stroke="${C.green}" stroke-width="8" stroke-linecap="round"/>
+    <rect x="${box.x + 1.5}" y="${box.y + 1.5}" width="${box.w - 3}" height="${box.h - 3}" fill="${C.glass}" stroke="${C.white}" stroke-width="3"/>
+    ${text(box.x + box.w - 16, box.y + box.h / 2 + 33, number(reading.value), {size: 88, bold: true, mono: true, fill: C.green, anchor: "end"})}
+    ${text(box.x, box.y + box.h + 48, `${reading.label}<tspan font-size="20" font-weight="400" fill="${C.label}" dx="12">${reading.unit}</tspan>`, {size: 28, bold: true})}
+    ${text(box.x, box.y + box.h + 76, reading.note[0].toUpperCase() + reading.note.slice(1), {fill: C.label})}`;
+}
+
+/** Vertical scale with the same grammar as the gauges: body from zero, green edge at the reading, open triangle at the 15-minute high. */
+function tape({x, y, height, max, step, label, value, digits = 0, unitName, peak, limit}) {
+  const level = amount => Math.round(y + height - amount / max * height), bar = x + 40, wide = 28, end = bar + wide, bottom = y + height, side = x + 94;
+  let ticks = "", numerals = "";
+  for (let amount = 0; amount <= max; amount += step / 2) {
+    const major = amount % step === 0;
+    ticks += `M${bar - (major ? 10 : 6)} ${level(amount)}H${bar}`;
+    if (major) numerals += text(x + 26, level(amount) + 5, amount, {size: 13, mono: true, anchor: "end"});
+  }
+  return `<rect x="${bar}" y="${y}" width="${wide}" height="${height}" fill="${C.track}"/>
+    <rect x="${bar}" y="${level(value)}" width="${wide}" height="${bottom - level(value)}" fill="${C.body}"/>
+    <path d="${ticks}" stroke="${C.white}" stroke-width="2"/>${numerals}
+    <path d="M${bar} ${y - 1}V${bottom}H${end}" fill="none" stroke="${C.white}" stroke-width="2"/>
+    ${limit ? `<path d="M${bar} ${level(limit)}V${level(limit - 10)}" stroke="${C.amber}" stroke-width="6"/><path d="M${bar - 10} ${level(limit)}H${end}" stroke="${C.red}" stroke-width="4"/>` : ""}
+    <path d="M${bar + 1} ${level(value)}H${end}" stroke="${C.green}" stroke-width="6"/>
+    <path d="M${end + 4} ${level(peak)}l13 -5v10z" fill="none" stroke="${C.white}" stroke-width="1.75"/>
+    ${text(side, y + 12, label)}
+    ${text(side, y + 62, number(value, digits) + unit(unitName), {size: 46, bold: true, mono: true, fill: C.green})}
+    ${text(side, bottom, `Highest <tspan class="m" fill="${C.white}">${number(peak)}</tspan>`, {size: 14, fill: C.label})}`;
+}
+
+const cell = index => 28 + Math.round(index * 238.4), tapes = {y: 608, height: 170}, small = {size: 28, mono: true, fill: C.green};
+$("#primary").innerHTML = `<header class="lead"><h2>${running.name}</h2><p class="state"><i class="lamp"></i>Ready</p><p class="weights"><span>Weights</span>${running.weights}</p></header>` +
+  svg(1248, 908, "Decode and prefill speed, load, temperature and power", `
+  ${gauge({cx: 264, cy: 368, r: 236, max: 150, major: 25, minor: 5, reading: readings.decode, peak: highest(series.decode)})}
+  ${gauge({cx: 880, cy: 368, r: 236, max: 5000, major: 1000, minor: 200, reading: readings.prefill, peak: highest(series.prefill)})}
+  ${tape({x: cell(0), ...tapes, max: 100, step: 20, label: "GPU busy", value: host.gpuBusy, unitName: "%", peak: highest(series.gpu)})}
+  ${tape({x: cell(1), ...tapes, max: 100, step: 20, label: "CPU busy", value: host.cpuBusy, digits: 1, unitName: "%", peak: highest(series.cpu)})}
+  ${tape({x: cell(2), ...tapes, max: 100, step: 20, label: "GPU temp", value: host.gpuTemp, unitName: "°C", peak: highest(series.gpuTemp), limit: 100})}
+  ${tape({x: cell(3), ...tapes, max: 100, step: 20, label: "CPU temp", value: host.cpuTemp, unitName: "°C", peak: highest(series.cpuTemp), limit: 100})}
+  ${tape({x: cell(4), ...tapes, max: 150, step: 30, label: "Power", value: host.power, digits: 1, unitName: "W", peak: highest(series.power)})}
+  <path d="M28 806.5H1220" stroke="${C.edge}"/>
+  ${[readings.pool, readings.cacheHits, readings.acceptance].map(({label, value, unit: name}, index) => text(cell(index), 840, label) + text(cell(index), 876, value + unit(name), small)).join("")}
+  ${text(cell(3), 840, "Requests")}
+  ${text(cell(3), 876, `${readings.processing.value}${unit("processing")}<tspan dx="14">${readings.deferred.value}</tspan>${unit("deferred")}`, small)}
+  ${text(cell(4), 840, readings.queueWait.label)}${text(cell(4), 876, readings.queueWait.value + unit("s"), small)}`);
+
+// --- Systems display: memory, context pool, processes, checks, caches --------------------------------------------
+const {ram, gtt, swap} = host, left = readings.ramLeft.value, mapped = readings.mapped.value;
+const columns = [28, 198, 368, 538], rule = y => `<path d="M28 ${y + .5}H640" stroke="${C.edge}"/>`;
+function memory() {
+  const scale = 2.72, bottom = 414, level = amount => Math.round(bottom - amount * scale), x = 84, wide = 240, swapX = columns[3], swapWide = 102, note = columns[2];
+  const outline = (x, amount, w) => { const y = level(amount); return `M${x + 10} ${y}H${x + w - 10}l10 10V${bottom - 10}l-10 10H${x + 10}l-10 -10V${y + 10}z`; };
+  const full = level(ram.total), taken = level(ram.used + mapped), between = level(ram.used + mapped / 2);
+  let ticks = "", numerals = "";
+  for (const amount of [0, 25, 50, 75, 100, ram.total]) {
+    ticks += `M${x - 14} ${level(amount)}h8`;
+    numerals += text(x - 20, level(amount) + 5, amount, {size: 13, mono: true, anchor: "end"});
+  }
+  return `<defs>
+      <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V9" stroke="#56626B" stroke-width="2.4"/></pattern>
+      <clipPath id="ram"><path d="${outline(x, ram.total, wide)}"/></clipPath><clipPath id="swap"><path d="${outline(swapX, swap.total, swapWide)}"/></clipPath>
+    </defs>
+    ${text(28, 43, "Memory", {size: 20, bold: true})}
+    <path d="${ticks}" stroke="${C.white}" stroke-width="2"/>${numerals}
+    <g clip-path="url(#ram)">
+      <rect x="${x}" y="${level(ram.used)}" width="${wide}" height="${ram.used * scale}" fill="${C.body}"/>
+      <rect x="${x}" y="${taken}" width="${wide}" height="${mapped * scale}" fill="url(#hatch)"/>
+      <rect x="${x}" y="${level(gtt.used)}" width="140" height="${gtt.used * scale}" fill="${C.inner}"/>
+      <path d="M${x} ${level(gtt.used)}h140" stroke="${C.green}" stroke-width="4"/><path d="M${x} ${level(ram.used)}h${wide}" stroke="${C.green}" stroke-width="4"/>
+    </g>
+    <path d="${outline(x, ram.total, wide)}" fill="none" stroke="${C.white}" stroke-width="2"/>
+    ${text(x + 14, level(gtt.used) + 26, "GTT used")}
+    ${text(x + 14, level(gtt.used) + 54, gtt.used + unit("GiB", 14, C.white), {size: 20, mono: true, fill: C.green})}
+    ${text(x + 14, level(gtt.used) + 76, `of <tspan class="m">${gtt.total}</tspan> GiB`, {size: 14})}
+    <path d="M${x + wide + 12} ${full}h16M${x + wide + 12} ${taken}h16M${x + wide + 20} ${full}V${taken}" fill="none" stroke="${C.green}" stroke-width="2"/>
+    ${text(note, full + 46, readings.ramLeft.label)}
+    ${text(note, full + 94, left + unit("GiB"), {size: 46, bold: true, mono: true, fill: C.green})}
+    <path d="M${x + wide + 8} ${between}h24" stroke="${C.label}" stroke-width="2"/>
+    ${text(note, between - 4, readings.mapped.label, {fill: C.label})}
+    ${text(note, between + 18, mapped + unit("GiB", 14), {mono: true, fill: C.green})}
+    <path d="M${x + wide + 8} ${level(ram.used)}h24" stroke="${C.green}" stroke-width="2"/>
+    ${text(note, level(ram.used) + 28, "RAM used")}
+    ${text(note, level(ram.used) + 58, ram.used + unit(`of <tspan class="m">${ram.total}</tspan> GiB`, 14), {size: 28, mono: true, fill: C.green})}
+    <g clip-path="url(#swap)"><rect x="${swapX}" y="${level(swap.used)}" width="${swapWide}" height="${swap.used * scale}" fill="${C.body}"/><path d="M${swapX} ${level(swap.used)}h${swapWide}" stroke="${C.green}" stroke-width="4"/></g>
+    <path d="${outline(swapX, swap.total, swapWide)}" fill="none" stroke="${C.white}" stroke-width="2"/>
+    ${text(swapX, level(swap.total) - 60, "Swap used")}
+    ${text(swapX, level(swap.total) - 34, swap.used + unit("GiB", 14), {size: 20, mono: true, fill: C.green})}
+    ${text(swapX, level(swap.total) - 14, `of <tspan class="m">${swap.total}</tspan> GiB`, {size: 14, fill: C.label})}`;
+}
+function contextPool() {
+  const [used, total] = readings.pool.note.match(/[\d,]+/g).map(part => Number(part.replaceAll(",", "")));
+  const x = 28, wide = 612, y = 534, edge = Math.round(x + used / total * wide);
+  let ticks = "", numerals = "";
+  for (let k = 0; k <= 256; k += 64) {
+    const at = Math.round(x + k * 1024 / total * wide);
+    ticks += `M${at} ${y + 32}v8`;
+    numerals += text(at, y + 56, k ? `${k}K` : "0", {size: 13, mono: true, anchor: k === 0 ? "start" : k === 256 ? "end" : "middle"});
+  }
+  return `${rule(444)}${text(28, 476, "Context pool", {size: 20, bold: true})}
+    ${text(x, y - 16, number(used) + unit(`of <tspan class="m">${number(total)}</tspan> used`), {size: 20, mono: true, fill: C.green})}
+    ${text(640, y - 16, number(total - used) + unit("tokens left"), {size: 46, mono: true, bold: true, fill: C.green, anchor: "end"})}
+    <rect x="${x}" y="${y}" width="${edge - x}" height="32" fill="${C.body}"/><path d="${ticks}" stroke="${C.white}" stroke-width="2"/><rect x="${x}" y="${y}" width="${wide}" height="32" fill="none" stroke="${C.white}" stroke-width="2"/>
+    <path d="M${edge} ${y - 4}v40" stroke="${C.green}" stroke-width="6"/>${numerals}`;
+}
+function lists() {
+  const row = index => 676 + index * 26, live = {mono: true, fill: C.green, anchor: "end"};
+  return `${rule(614)}${text(28, 646, "GPU use by process", {bold: true})}
+    ${host.gpuUsers.map((user, index) => text(28, row(index), user.name) + text(214, row(index), number(user.busy, 1), live) + text(220, row(index), "%", {size: 14, fill: C.label}) +
+      text(306, row(index), number(user.memory, user.memory < 10 ? 2 : 1), live) + text(312, row(index), "GiB", {size: 14, fill: C.label})).join("")}
+    ${text(columns[2], 646, "Checks", {bold: true})}
+    ${host.checks.map((check, index) => text(columns[2], row(index), check.name) + text(640, row(index), check.ok ? "OK" : "Failed", {fill: check.ok ? C.green : C.amber, anchor: "end"})).join("")}
+    ${rule(750)}${text(28, 782, "Monitoring", {bold: true})}${text(28, 836, "On", {size: 20, fill: C.green})}
+    ${text(columns[1], 782, "Prompt caches", {bold: true})}
+    ${engines.map((engine, index) => { const [amount, name] = engine.cache.split(" "); return text(columns[index + 1], 810, engine.name) + text(columns[index + 1], 836, amount + unit(name, 14), {size: 20, mono: true, fill: amount === "0" ? C.label : C.green}); }).join("")}`;
+}
+$("#systems").innerHTML = svg(668, 862, "Memory, context pool, processes and checks", memory() + contextPool() + lists());
+$("#systems-keys").innerHTML = `<button class="key" style="width:158px">Stop monitoring</button>` + engines.map(engine => {
+  const why = engine === running ? "Not while it runs" : engine.cache === "0 B" ? "Empty" : "";
+  return `<button class="key" style="width:158px" ${why ? `disabled title="${why}"` : ""} aria-label="Clear ${engine.name} prompt cache">Clear</button>`;
+}).join("");
+
+// --- Trends display --------------------------------------------------------------------------------------------
+function trends() {
+  const plot = {w: 648, h: 66}, pitch = 82, first = 22;
+  const lanes = [
+    [{max: 150, lines: [["Decode", series.decode, readings.decode.value, "t/s"]]},
+      {max: 5000, lines: [["Prefill", series.prefill, readings.prefill.value, "t/s"]]},
+      {max: 100, step: true, lines: [["Context pool", series.pool.map(share => share * 100), readings.pool.value, "%"]]},
+      {max: ram.total, lines: [["RAM used", series.available.map(available => ram.total - available), ram.used, "GiB"], ["GTT used", series.gtt, gtt.used, "GiB"]]}],
+    [{max: 100, lines: [["GPU busy", series.gpu, host.gpuBusy, "%"]]},
+      {max: 100, lines: [["CPU busy", series.cpu, host.cpuBusy, "%"]]},
+      {max: 150, lines: [["Power", series.power, host.power, "W"]]},
+      {min: 40, max: 100, limit: true, lines: [["CPU temp", series.cpuTemp, host.cpuTemp, "°C"], ["GPU temp", series.gpuTemp, host.gpuTemp, "°C"]]}],
+  ];
+  const bottom = first + pitch * 3 + plot.h, minutes = [];
+  for (let second = -(DATA.now.seconds % 60); second >= -DATA.span; second -= 60) minutes.push(second);
+  const reading = value => number(value, value % 1 ? 1 : 0);
+  return [28, 936].map((x, side) => {
+    const left = x + 208, right = left + plot.w;
+    const tracks = lanes[side].map((_, row) => `<rect x="${left}" y="${first + row * pitch}" width="${plot.w}" height="${plot.h}" fill="${C.track}"/>`).join("");
+    const grid = minutes.map(second => {
+      const five = (DATA.now.seconds + second) % 300 === 0, at = Math.round(left + draw.x(second, plot.w)) + .5;
+      return `<path d="M${at} ${first}V${bottom + (five ? 8 : 4)}" stroke="${five ? "#46515A" : "#20272C"}"/>` + (five ? text(at, bottom + 24, draw.clock(DATA.now.seconds + second).slice(0, 5), {size: 13, mono: true, fill: C.label, anchor: "middle"}) : "");
+    }).join("");
+    return tracks + grid + lanes[side].map(({min = 0, max, step, limit, lines}, row) => {
+      const y = first + row * pitch, base = y + plot.h, box = {w: plot.w, h: plot.h, x0: left, y0: y, min, max, step}, scale = {size: 13, mono: true, fill: C.label, anchor: "end"};
+      const names = lines.length === 1
+        ? text(x, y + 12, lines[0][0]) + text(x, y + 40, reading(lines[0][2]) + unit(lines[0][3], 14), {size: 20, mono: true, fill: C.green})
+        : lines.map(([name, , value, unitName], index) => text(x, y + 12 + index * 28, name) + text(x + 118, y + 12 + index * 28, reading(value), {mono: true, fill: C.green, anchor: "end"}) + text(x + 123, y + 12 + index * 28, unitName, {size: 14, fill: C.label})).join("");
+      const caution = limit ? `<rect x="${left}" y="${y}" width="${plot.w}" height="${10 / (max - min) * plot.h}" fill="${C.amber}" opacity=".2"/><path d="M${left} ${y}H${right}" stroke="${C.red}" stroke-width="2"/>` : "";
+      return names + text(left - 8, y + 10, reading(max), scale) + text(left - 8, base, min, scale) + caution +
+        lines.map(([, values], index) => `<path d="${draw.area(values, box)}" fill="${index ? C.inner : C.body}"/>`).join("") +
+        lines.map(([, values]) => `<path d="${draw.line(values, box)}" fill="none" stroke="${C.green}" stroke-width="1.75" stroke-linejoin="round"/>`).join("") +
+        `<path d="M${left} ${base + .5}H${right}" stroke="${C.label}"/>`;
+    }).join("");
+  }).join("");
+}
+$("#trends").innerHTML = svg(1820, 378, "Readings over the last 15 minutes", trends());
+const picks = (label, {selected, options}, width) => `<span class="legend">${label}</span>` + options.map(option => `<button class="key lamped" style="width:${width}px" aria-pressed="${option === selected}">${option}</button>`).join("");
+$("#trends-keys").innerHTML = picks("Range", DATA.range, 80) + `<span style="margin-left:auto"></span>` + picks("Refresh", DATA.refresh, 64);
+
+// --- Log display -----------------------------------------------------------------------------------------------
+const latest = `request ${DATA.requests.at(-1).id} `;
+$("#log").innerHTML = `<h2>Log</h2><p>Following ${running.name}</p><ol>${DATA.log.slice(-12).map(([at, line]) => `<li${line.startsWith(latest) ? ' class="current"' : ""}><time>${at}</time><span>${line.split(", ").map(clause => `<span>${clause}</span>`).join(", ")}</span></li>`).join("")}</ol>`;
+$("#log-keys").innerHTML = DATA.logTabs.map(tab => `<button class="key lamped" style="flex:1" aria-pressed="${tab === running.name}">${tab}</button>`).join("");
+</script>
+</body>
+</html>

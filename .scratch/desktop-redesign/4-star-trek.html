@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strix Halo</title>
+<style>
+@font-face { font-family: Antonio; src: url(shared/fonts/Antonio.ttf); font-weight: 100 700; }
+
+/* Each hue has one job. */
+:root {
+  --lilac: #B9A0E0; --peri: #8C9EF5;       /* frame structure, never pressable */
+  --peach: #FFC48A;                        /* a control that can be pressed */
+  --lit: #F6E7D2;                          /* text on black, and a control that is selected or on */
+  --peach-off: #5B4A3A; --peach-off-ink: #E2CDB2; /* a control that is unavailable */
+  --orange: #FF9A2E;                       /* the running engine and its readings */
+  --blue: #9CC7FF; --deep: #5E9BEC;        /* host readings; the deeper tone marks the second of two lines */
+  --red: #E0564A;                          /* stop */
+  --unlit: #1E2244;                        /* the empty part of a scale */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; }
+body { position: relative; width: 2560px; height: 1440px; overflow: hidden; color: var(--lit); font-family: Antonio, sans-serif; }
+
+/* Every box is placed on the page grid by its corner; every text box is trimmed to cap height and baseline. */
+.at { position: absolute; }
+.t { display: block; white-space: nowrap; line-height: 1; text-box: trim-both cap alphabetic; font-size: 17px; font-weight: 500; }
+.caps { text-transform: uppercase; letter-spacing: .035em; }
+.m { font-size: 28px; font-weight: 500; }
+.m.caps { letter-spacing: .02em; }
+.l { font-size: 56px; font-weight: 500; }
+.xl { font-size: 137px; font-weight: 700; }
+.xxl { font-size: 258px; font-weight: 700; }
+.name { font-size: 160px; font-weight: 700; letter-spacing: 0; }
+.title { font-size: 74.5px; font-weight: 500; letter-spacing: .01em; }
+.strong { font-weight: 700; }
+.u { font-size: .6em; font-weight: 400; margin-left: .22em; }
+.lilac { color: var(--lilac); } .peri { color: var(--peri); } .orange { color: var(--orange); } .blue { color: var(--blue); }
+
+.block { display: flex; align-items: flex-end; justify-content: flex-end; gap: 10px; padding: 0 16px 12.7px; color: #000; border: 0; font: inherit; }
+.block.tall { padding-bottom: 16px; }
+.block.mid { align-items: center; padding-bottom: 0; }
+.bg-lilac { background: var(--lilac); } .bg-peri { background: var(--peri); } .bg-orange { background: var(--orange); } .bg-blue { background: var(--blue); } .bg-deep { background: var(--deep); }
+.end { border-radius: 0 20px 20px 0; padding-right: 20px; }
+
+button { cursor: pointer; background: var(--peach); }
+button:hover { background: #FFE0BF; }
+button:active { background: #fff; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button.pill { border-radius: 44px; padding-right: 20px; }
+button.lit { background: var(--lit); }
+button.big { padding: 0 36px 22px; }
+button.stop { background: var(--red); } button.stop:hover { background: #F07468; }
+button:disabled { background: var(--peach-off); color: var(--peach-off-ink); cursor: not-allowed; }
+.block.cap { justify-content: center; align-items: center; padding: 0 2px 0 0; }
+.stack { display: grid; justify-items: end; gap: 10px; }
+.block.reading { padding: 0 12px 11px; gap: 7px; }
+.block.reading .caps { letter-spacing: .005em; }
+.plain { text-transform: none; }
+.checks { display: flex; justify-content: space-between; align-items: center; }
+svg { position: absolute; overflow: visible; }
+</style>
+</head>
+<body>
+<svg id="frame" width="2560" height="1440" viewBox="0 0 2560 1440" aria-hidden="true"></svg>
+<div id="app"></div>
+<script src="shared/data.js"></script>
+<script>
+const {host, engines, series, times} = DATA;
+const [halogen, gufo, crucible] = engines, R = halogen.readings;
+const whole = value => value.toLocaleString("en-US");
+const f = value => Number(value.toFixed(2));
+const html = [], put = markup => html.push(markup);
+
+// --- Grid -------------------------------------------------------------------------------------------------------
+const MARGIN = 24, GAP = 8, ROW = 40, STEP = 48;
+const COLUMN = [24, 220], ENGINE = 268, AXIS = 1172, NUMBERS = 1420, EDGE = 1696, HISTORY = 1720, RIGHT = 2536, BOTTOM = 1416;
+const quarter = index => ENGINE + index * 168;                 // engine area: four columns of 160
+const tier = index => MARGIN + index * STEP;                    // rows of the upper frame
+/** Engine area: groups of rows, 32px apart, stacked up from the bottom edge. */
+const GROUPS = {action: 2, settings: 4, gufo: 2, crucible: 2, caches: 3, monitoring: 1}, groupTop = {};
+Object.entries(GROUPS).reverse().reduce((bottom, [name, rows]) => (groupTop[name] = bottom - rows * STEP + GAP) - 32, BOTTOM);
+const row = (group, index) => groupTop[group] + index * STEP;
+const BAR_UP = 280, BAR_LOW = 328, CONTENT = 392;
+
+const box = (x, y, w, h, extra = "") => `style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${extra ? ";" + extra : ""}"`;
+const text = (x, y, content, classes = "", right = false, attributes = "") => put(`<span ${attributes} class="at t ${classes}" style="${right ? `right:${2560 - x}px` : `left:${x}px`};top:${y}px">${content}</span>`);
+const label = (content, classes = "caps") => `<span class="t ${classes}">${content}</span>`;
+const block = (x, y, w, h, colour, content, classes = "") => put(`<div class="at block bg-${colour} ${classes}" ${box(x, y, w, h)}>${content}</div>`);
+const button = (x, y, w, h, content, classes = "", attributes = "") => put(`<button class="at block ${classes}" ${box(x, y, w, h)} ${attributes}>${content}</button>`);
+const unit = name => `<span class="u">${name}</span>`;
+const triangle = `<svg width="14" height="9" viewBox="0 0 14 9" style="position:static"><path d="M0 0H14L7 9Z"/></svg>`;
+
+// --- Frames -----------------------------------------------------------------------------------------------------
+const elbow = {
+  /** Column on the left sweeping into a bar along its bottom. */
+  bottom(from, bar, end, colour, outer = 110, inner = 50) {
+    const [x, w] = COLUMN, right = x + w, low = bar + ROW;
+    return `<path fill="${colour}" d="M${x} ${from}H${right}V${bar - inner}A${inner} ${inner} 0 0 0 ${right + inner} ${bar}H${end}V${low}H${x + outer}A${outer} ${outer} 0 0 1 ${x} ${low - outer}Z"/>`;
+  },
+  /** The same, mirrored: the bar runs along the top. */
+  top(to, bar, end, colour, outer = 110, inner = 50) {
+    const [x, w] = COLUMN, right = x + w, low = bar + ROW;
+    return `<path fill="${colour}" d="M${x} ${to}V${bar + outer}A${outer} ${outer} 0 0 1 ${x + outer} ${bar}H${end}V${low}H${right + inner}A${inner} ${inner} 0 0 0 ${right} ${low + inner}V${to}Z"/>`;
+  },
+};
+document.getElementById("frame").innerHTML =
+  elbow.bottom(tier(3), BAR_UP, 932, "var(--blue)") + elbow.top(row("settings", 0) - GAP, BAR_LOW, 932, "var(--orange)");
+
+/** Label of a block whose shape is the elbow drawn beneath it. */
+const onElbow = (y, content) => put(`<div data-ok class="at block tall" ${box(COLUMN[0], y, COLUMN[1], 88)}>${content}</div>`);
+
+// Upper column and bar
+block(COLUMN[0], tier(0), COLUMN[1], ROW, "lilac", label(DATA.app, "m caps"), "mid");
+block(COLUMN[0], tier(1), COLUMN[1], 88, "blue", `${label("GPU", "m caps")}${label(host.gpuBusy + unit("%"), "l")}`, "tall");
+onElbow(tier(3), `${label("CPU", "m caps")}${label(host.cpuBusy + unit("%"), "l")}`);
+
+block(940, BAR_UP, 772, ROW, "lilac", `${label("Last update")}${label(DATA.now.clock, "")}`);
+{
+  let x = HISTORY;
+  const next = (w, make) => { make(x, w); x += w + GAP; };
+  next(96, (x, w) => block(x, BAR_UP, w, ROW, "lilac", label("Range")));
+  for (const option of DATA.range.options) next(option.length > 4 ? 112 : 88, (x, w) => button(x, BAR_UP, w, ROW, label(option, ""), option === DATA.range.selected ? "lit" : "", `aria-pressed="${option === DATA.range.selected}"`));
+  next(112, (x, w) => block(x, BAR_UP, w, ROW, "lilac", label("Refresh")));
+  next(104, (x, w) => button(x, BAR_UP, w, ROW, label(DATA.refresh.selected, "") + triangle, "mid"));
+  next(RIGHT - x, (x, w) => button(x, BAR_UP, w, ROW, label("Logs"), "end"));
+}
+
+// Lower bar and column
+block(940, BAR_LOW, 772, ROW, "orange", label("Engine readings"));
+block(HISTORY, BAR_LOW, RIGHT - HISTORY, ROW, "peri", label("History"), "end");
+{
+  onElbow(row("settings", 0) - GAP - 88, `${label("Running", "m caps")}${label(halogen.running, "m")}`);
+  const stacked = (over, name) => `<span class="stack">${label(over)}${label(name, "m caps")}</span>`;
+  const cached = engines.reduce((sum, engine) => sum + parseFloat(engine.cache), 0);   // GiB; an empty cache reads "0 B"
+  const heads = {
+    settings: ["lilac", label("Launch settings", "m caps")],
+    gufo: ["peri", stacked(gufo.state, gufo.name)],
+    crucible: ["peri", stacked(crucible.state, crucible.name)],
+    caches: ["lilac", stacked(`${cached.toFixed(1)} <span class="plain">GiB</span>`, "Prompt caches")],
+    monitoring: ["lilac", `${label("Monitoring", "m caps")}${label(DATA.monitoring, "m caps")}`],
+  };
+  Object.keys(heads).forEach((group, index, all) => {
+    const from = row(group, 0), to = index + 1 < all.length ? row(all[index + 1], 0) - GAP : BOTTOM;
+    block(COLUMN[0], from, COLUMN[1], to - from, ...heads[group], to - from > ROW ? "tall" : "mid");
+  });
+}
+
+// --- Host readings ----------------------------------------------------------------------------------------------
+{
+  const cell = (index, name, value, suffix) => {
+    text(ENGINE, tier(index) + 12.7, name, "caps blue");
+    text(ENGINE + 280, tier(index) + 8, `${value}${unit(suffix)}`, "m", true);
+  };
+  cell(0, "GPU temperature", host.gpuTemp, "°C");
+  cell(1, "CPU temperature", host.cpuTemp, "°C");
+  cell(2, "Power", host.power, "W");
+  cell(3, "Memory pressure", host.memoryPressure, "%");
+  cell(4, "Disk activity", (host.diskRead + host.diskWrite).toFixed(1), "MiB/s");
+  // One GiB scale for all five. Used, mapped and left tile the total; GTT is part of RAM, so it is compared, never added.
+  const from = 940, scale = (EDGE - from) / host.ram.total;
+  const memory = [
+    [R.ramLeft.label, R.ramLeft.value, R.ramLeft.of, host.ram.used + R.mapped.value], [R.mapped.label, R.mapped.value, R.mapped.of, host.ram.used],
+    ["RAM used", host.ram.used, host.ram.total, 0], ["GTT used", host.gtt.used, host.gtt.total, 0], ["Swap used", host.swap.used, host.swap.total, 0],
+  ];
+  memory.forEach(([name, value, total, start], index) => {
+    const y = tier(index);
+    text(quarter(2), y + 12.7, name, "caps blue");
+    text(quarter(2) + 240, y + 8, value.toFixed(1), "m", true);
+    text(quarter(2) + 324, y + 12.7, `of ${total.toFixed(1)} GiB`, "peri", true);
+    put(`<div class="at" ${box(from, y + 12, f(total * scale), 16, "background:var(--unlit)")}></div><div class="at" ${box(f(from + start * scale), y + 12, f(value * scale), 16, `background:var(--blue);border-radius:${start ? "8px" : 0} ${start + value < total ? "8px 8px" : "0 0"} ${start ? "8px" : 0}`)}></div>`);
+  });
+  text(RIGHT + 4, tier(0), "Main engineering", "caps lilac title", true);
+  text(HISTORY, tier(2) - 24, "GPU use by process", "caps blue");
+  host.gpuUsers.forEach((user, index) => {
+    const y = tier(index + 2);
+    text(HISTORY, y + 12.7, user.name);
+    put(`<div class="at" ${box(HISTORY + 142, y + 12, 480, 16, "background:var(--unlit)")}></div><div class="at" ${box(HISTORY + 142, y + 12, Math.max(3, 480 * user.busy / 100), 16, "background:var(--blue);border-radius:0 8px 8px 0")}></div>`);
+    text(HISTORY + 720, y + 8, `${user.busy}${unit("%")}`, "m", true);
+    text(RIGHT, y + 8, `${user.memory}${unit("GiB")}`, "m", true);
+  });
+}
+
+// --- Engines ----------------------------------------------------------------------------------------------------
+{
+  text(ENGINE - 10, CONTENT, halogen.name, "caps orange name", false, "data-ok");
+  [["Started", halogen.startedAt], ...halogen.checks.map(check => [check.name, check.ok ? "OK" : "Failed"])]
+    .forEach(([name, value], index) => block(quarter(3), CONTENT + 1 + index * STEP, 160, ROW, "orange", `${label(name)}${label(value, "strong")}`));
+  text(ENGINE - 3, 557, halogen.state, "l caps orange");
+  text(ENGINE + 147, 557, halogen.weights, "l");
+  button(ENGINE, row("action", 0), 328, 88, label(halogen.actions[0], "m caps"), "pill stop big");
+  DATA.rule.split(/(?<=\.) /).forEach((sentence, index) => text(quarter(2) + 16, row("action", 0) + 12 + index * 40, sentence, "m"));
+  [["Image input", halogen.vision ? "On" : "Off"], ...halogen.settings].forEach(([name, value], index) => {
+    const x = quarter(index < 4 ? 0 : 2), y = row("settings", index % 4);
+    block(x, y, 160, ROW, "lilac", label(name));
+    text(x + 176, y + 8, value, "m");
+  });
+
+  for (const [engine, group] of [[gufo, "gufo"], [crucible, "crucible"]]) {
+    const y = row(group, 0), next = row(group, 1);
+    button(quarter(0), y, 280, ROW, label(engine.weights, ""));
+    button(quarter(0) + 288, y, 40, ROW, triangle, "end cap", `aria-label="Choose weights for ${engine.name}"`);
+    button(quarter(2), y, 160, ROW, `${label("Image input")}${label(engine.vision ? "On" : "Off")}`, `pill ${engine.vision ? "lit" : ""}`, `aria-pressed="${engine.vision}"`);
+    button(quarter(3), y, 160, ROW, label(engine.actions[0]), "pill", "disabled");
+    engine.settings.forEach(([name, value], order) => {
+      const x = quarter(order % 3), at = next + 1 + Math.floor(order / 3) * 23;
+      text(x, at, name, "caps peri"); text(x + 88, at, value);
+    });
+    button(quarter(3), next, 160, ROW, label(engine.settingsName), "pill");
+  }
+
+  engines.forEach((engine, order) => {
+    const y = row("caches", order), running = engine.state === "ready", empty = engine.cache === "0 B";
+    const [size, name] = engine.cache.split(" ");
+    block(quarter(0), y, 160, ROW, "lilac", label(engine.name));
+    text(quarter(1) + 8, y + 8, `${size}${unit(name)}`, "m");
+    button(quarter(3), y, 160, ROW, label("Clear"), "pill", running || empty ? "disabled" : "");
+    if (running) text(quarter(2), y + 12.7, "Stop Halogen to clear", "peri");
+    if (empty) text(quarter(2), y + 12.7, "Empty", "peri");
+  });
+
+  put(`<div class="at checks" ${box(ENGINE, row("monitoring", 0), 472, ROW)}>${host.checks.map(check => `<span class="t"><span class="caps peri">${check.name}</span> ${check.ok ? "OK" : "Failed"}</span>`).join("")}</div>`);
+  button(quarter(3), row("monitoring", 0), 160, ROW, label("Stop monitoring"), "pill stop");
+}
+
+// --- Engine readings, beside the stream they measure ---------------------------------------------------------------
+{
+  const line = (y, name, value) => { text(NUMBERS, y + 12.7, name, "caps orange"); text(EDGE, y + 8, value, "m", true); };
+  /** Both speeds are set to the full width of the column. */
+  const speed = (y, reading, size, colour, shift) => {
+    text(NUMBERS - 1, y, reading.label, `m caps ${colour}`);
+    text(EDGE, y + 9.4, `${reading.unit}, ${reading.note}`, colour, true);
+    text(NUMBERS - shift, y + 40, whole(reading.value), `${size} ${colour}`, false, "data-ok");
+  };
+  speed(CONTENT, R.prefill, "xl", "blue", 7);
+  [[R.cacheHits.label, R.cacheHits.value + unit("%")], [R.queueWait.label, R.queueWait.value + unit("s")], [R.processing.label, R.processing.value], [R.deferred.label, R.deferred.value]]
+    .forEach(([name, value], index) => line(592 + index * STEP, name, value));
+
+  text(NUMBERS - 1, 832, R.pool.label, "m caps orange");
+  text(NUMBERS - 3, 872, R.pool.value + unit("%"), "l");
+  text(NUMBERS, 936, R.pool.note, "m");
+
+  speed(1090, R.decode, "xxl", "orange", 5.2);
+  line(1376, R.acceptance.label, R.acceptance.value + unit("%"));
+}
+
+// --- Reactor ----------------------------------------------------------------------------------------------------
+const channels = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+const hex = values => "#" + values.map(value => Math.round(value).toString(16).padStart(2, "0")).join("");
+/** Colour of light at an intensity from 0 to 1, along hand-picked stops. Averaged over a small range so no slope change shows as a band. */
+const ramp = stops => {
+  const at = value => {
+    const v = Math.min(1, Math.max(0, value)), index = Math.max(1, stops.findIndex(([stop]) => stop >= v)), [a, from] = stops[index - 1], [b, to] = stops[index];
+    const low = channels(from), high = channels(to), share = (v - a) / (b - a);
+    return low.map((value, i) => value + (high[i] - value) * share);
+  };
+  return (value, dim = 1) => {
+    const near = [-.08, -.04, 0, .04, .08].map(offset => at(value + offset));
+    return hex([0, 1, 2].map(i => near.reduce((sum, colour) => sum + colour[i], 0) / near.length * dim));
+  };
+};
+const COLD = ramp([[0, "#050B18"], [.2, "#10264C"], [.4, "#27559B"], [.58, "#4F8BDD"], [.74, "#9CC7FF"], [.88, "#D3E7FF"], [1, "#FBFDFF"]]);
+const HOT = ramp([[0, "#140500"], [.2, "#4C1700"], [.4, "#A03E02"], [.58, "#E26C0A"], [.74, "#FF9A2E"], [.88, "#FFCF95"], [1, "#FFFAF2"]]);
+
+function reactor() {
+  const HALF = 520, SHELL = 204, HEIGHTS = [29, 27, 26, 24, 23, 21, 20, 18, 17, 15], WIDTH = 264, PLATE = 16, CORE = 148;
+  let defs = "", body = "", serial = 0;
+  const glow = u => .2 + .58 * Math.sqrt(1 - u * u) + .24 * Math.exp(-((u / .2) ** 2));   // light across a glass ring, centre to edge
+  const stream = (light, up, lit) => {
+    const id = `s${serial++}`;
+    defs += `<linearGradient id="${id}b"><stop offset="0" stop-color="${light(.5)}" stop-opacity="0"/><stop offset=".32" stop-color="${light(.72)}" stop-opacity=".9"/><stop offset=".5" stop-color="${light(1)}"/><stop offset=".68" stop-color="${light(.72)}" stop-opacity=".9"/><stop offset="1" stop-color="${light(.5)}" stop-opacity="0"/></linearGradient>
+      <linearGradient id="${id}n"><stop offset="0" stop-color="#0B0E1C"/><stop offset=".5" stop-color="#262C52"/><stop offset="1" stop-color="#0B0E1C"/></linearGradient>
+      <linearGradient id="${id}v" x2="0" y2="1"><stop offset="0" stop-opacity=".34"/><stop offset=".3" stop-opacity="0"/><stop offset=".62" stop-opacity="0"/><stop offset="1" stop-opacity=".42"/></linearGradient>
+      <linearGradient id="${id}h" x2="0" y2="1"><stop offset="0" stop-opacity=".4"/><stop offset=".12" stop-opacity="0"/></linearGradient>`;
+    let at = SHELL;
+    HEIGHTS.forEach((h, index) => {
+      const w = WIDTH - index * 8, y = up ? -at - h : at, on = index < lit, level = 1 - index * .062;
+      const stops = Array.from({length: 65}, (_, i) => { const u = Math.abs(i / 32 - 1); return `<stop offset="${(i / 64).toFixed(4)}" stop-color="${on ? light(glow(u) * level) : light(.13, 1 - u * u * .5)}"/>`; }).join("");
+      defs += `<linearGradient id="${id}r${index}">${stops}</linearGradient>`;
+      if (index < 9) {
+        const gap = up ? -at - h - GAP : at + h;
+        body += `<rect x="${f(-w * .36)}" y="${gap}" width="${f(w * .72)}" height="8" fill="url(#${id}n)"/>`;
+        if (index < lit - 1) body += `<rect x="-30" y="${gap}" width="60" height="8" fill="url(#${id}b)" opacity="${f(level)}"/>`;
+      }
+      if (index === 0) {
+        // The first ring is shaped to the chamber it feeds.
+        const k = w / 2, r = 17, depth = x => f(Math.sqrt(SHELL ** 2 - x ** 2)), low = depth(k), far = SHELL + h;
+        const shape = `<path ${up ? "" : `transform="scale(1 -1)"`} d="M${r - k} ${-far}H${k - r}A${r} ${r} 0 0 1 ${k} ${r - far}V${-low - 6}Q${k} ${-low} ${k - 7} ${-depth(k - 7)}A${SHELL} ${SHELL} 0 0 0 ${7 - k} ${-depth(k - 7)}Q${-k} ${-low} ${-k} ${-low - 6}V${r - far}A${r} ${r} 0 0 1 ${r - k} ${-far}Z"`;
+        body += `${shape} fill="url(#${id}r0)"/>${shape} fill="url(#${id}h)" stroke="${light(.54)}" stroke-width="1.5"/>`;
+      } else {
+        const shape = `<rect x="${-w / 2}" y="${y}" width="${w}" height="${h}" rx="${h / 2}"`;
+        const rim = `<rect x="${.75 - w / 2}" y="${y + .75}" width="${w - 1.5}" height="${h - 1.5}" rx="${h / 2 - .75}" fill="none" stroke="${light(on ? .54 * level : .17)}" stroke-width="1.5"/>`;
+        body += `${shape} fill="url(#${id}r${index})"/>${on ? `${shape} fill="url(#${id}v)"/>` : ""}${rim}`;
+      }
+      at += h + GAP;
+    });
+  };
+  stream(COLD, true, Math.round(R.prefill.value / 500));
+  stream(HOT, false, Math.round(R.decode.value / 15));
+
+  // Chamber: both streams narrow to the point where they meet, white-hot.
+  defs += `<clipPath id="porthole"><circle r="${CORE}"/></clipPath>
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="0" y1="${-CORE}" x2="0" y2="${CORE}"><stop offset="0" stop-color="#5E9BEC"/><stop offset=".22" stop-color="#9CC7FF"/><stop offset=".4" stop-color="#F1F7FF"/><stop offset=".5" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#FFF4E4"/><stop offset=".78" stop-color="#FFB45E"/><stop offset="1" stop-color="#F0851A"/></linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="0" y1="${-CORE}" x2="0" y2="${CORE}"><stop offset="0" stop-color="#DCEBFF"/><stop offset=".3" stop-color="#FFFFFF"/><stop offset=".7" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFE7C8"/></linearGradient>
+    <radialGradient id="core" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${CORE}"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".36" stop-color="#FFFEFB"/><stop offset=".5" stop-color="#FFF6E8" stop-opacity=".86"/><stop offset=".72" stop-color="#FFF7EC" stop-opacity=".36"/><stop offset="1" stop-color="#C9D3FF" stop-opacity=".05"/></radialGradient>`;
+  const pinch = (wide, waist) => `C${-wide} -72 ${-waist} -48 ${-waist} 0C${-waist} 48 ${-wide} 72 ${-wide} ${CORE}`;
+  let field = `<path d="M-15 ${-CORE}${pinch(15, 11)}H15C15 72 11 48 11 0C11 -48 15 -72 15 ${-CORE}Z" fill="url(#beam)"/>`;
+  for (let k = 0; k < 11; k++) {
+    const curve = `<path d="M${f(k * 12.4 - 140)} ${-CORE}${pinch(f(140 - k * 12.4), f(74 - k * 6.6))}" fill="none" stroke="url(#flow)" stroke-width="${f(3 + k * .35)}" opacity="${f(.5 + k * .05)}"`;
+    field += `${curve}/>${curve} transform="scale(-1 1)"/>`;
+  }
+  body += `<circle r="${CORE}" fill="#060812"/><g clip-path="url(#porthole)">${field}</g><circle r="${CORE}" fill="url(#core)"/>`;
+
+  // Ring gauge: ten segments of a tenth of the pool each.
+  const outer = SHELL - GAP, inner = CORE + GAP, share = R.pool.value / 100;
+  const segment = (from, to, colour, start = 4, end = 4) => {
+    const p = (radius, angle, pad) => draw.polar(0, 0, radius, angle + pad / radius * 180 / Math.PI).join(" ");
+    return `<path fill="${colour}" d="M${p(outer, from, start)}A${outer} ${outer} 0 0 1 ${p(outer, to, -end)}L${p(inner, to, -end)}A${inner} ${inner} 0 0 0 ${p(inner, from, start)}Z"/>`;
+  };
+  for (let index = 0; index < 10; index++) {
+    const from = index * 36, part = Math.min(1, Math.max(0, share * 10 - index));
+    body += segment(from, from + 36, part === 1 ? "var(--orange)" : "var(--unlit)");
+    if (part > 0 && part < 1) body += segment(from, from + 36 * part, "var(--orange)", 4, 0);
+  }
+
+  // Vessel wall, one sweep on each side.
+  const wall = WIDTH / 2 + GAP + 6, belly = SHELL + 6, fillet = 60, y = Math.sqrt((belly + fillet) ** 2 - (wall + fillet) ** 2), k = belly / (belly + fillet);
+  for (const s of [1, -1]) {
+    const [turn, back] = s > 0 ? [0, 1] : [1, 0], x = f(s * (wall + fillet) * k), t = f(y * k);
+    body += `<path fill="none" stroke="var(--peri)" stroke-width="12" d="M${s * wall} ${PLATE - HALF}V${f(-y)}A${fillet} ${fillet} 0 0 ${turn} ${x} ${-t}A${belly} ${belly} 0 0 ${back} ${x} ${t}A${fillet} ${fillet} 0 0 ${turn} ${s * wall} ${f(y)}V${HALF - PLATE}"/>`;
+    // Flange at each end, filleted into the walls.
+    const bend = 14, side = e => [wall + 6, wall - 6].map((x, i) => `M${e * x} ${PLATE - HALF}h${e * (i ? -bend : bend)}a${bend} ${bend} 0 0 ${(e > 0) === (i > 0) ? 1 : 0} ${e * (i ? bend : -bend)} ${bend}z`).join("");
+    body += `<g transform="scale(1 ${s})" fill="var(--peri)"><rect x="${-wall - 26}" y="${-HALF}" width="${2 * wall + 52}" height="${PLATE}" rx="8"/><path d="${side(1)}${side(-1)}"/></g>`;
+  }
+
+  // Scales: one ring is 500 t/s above and 15 t/s below.
+  let edge = SHELL;
+  HEIGHTS.forEach((h, index) => {
+    edge += h;
+    if (index % 2) for (const [sign, per, colour] of [[-1, 500, "var(--blue)"], [1, 15, "var(--orange)"]]) {
+      const y = sign * (edge - 1);
+      body += `<rect x="${-wall - 26}" y="${y - 1}" width="10" height="2" fill="${colour}"/><text x="${-wall - 36}" y="${f(y + 7.3)}" text-anchor="end" font-size="17" font-weight="500" fill="${colour}">${whole(per * (index + 1))}</text>`;
+    }
+    edge += GAP;
+  });
+  return `<svg class="at" style="left:${AXIS - 300}px;top:${BOTTOM - 2 * HALF}px" width="600" height="${2 * HALF}" viewBox="-300 ${-HALF} 600 ${2 * HALF}" role="img" aria-label="Prefill ${R.prefill.value} t/s, decode ${R.decode.value} t/s, context pool ${R.pool.value}%"><defs>${defs}</defs>${body}</svg>`;
+}
+put(reactor());
+
+// --- History ----------------------------------------------------------------------------------------------------
+{
+  const PLOT = HISTORY + 142, COUNT = 90, PITCH = 7, WIDE = COUNT * PITCH - 2;
+  /** Mean of each ten seconds; null where nothing ran. */
+  const slices = values => Array.from({length: COUNT}, (_, index) => {
+    const part = values.filter((value, i) => value !== null && Math.min(COUNT - 1, Math.floor((times[i] + DATA.span) / 10)) === index);
+    return part.length ? part.reduce((sum, value) => sum + value, 0) / part.length : null;
+  });
+  const bars = (values, y, h, max, colour) => {
+    const d = slices(values).map((value, index) => {
+      if (value === null) return "";
+      const x = PLOT + index * PITCH, height = Math.max(2, value / max * h), r = Math.min(2.5, height), up = f(y + h - height);
+      return `M${x} ${y + h}V${f(up + r)}A2.5 ${r} 0 0 1 ${x + 5} ${f(up + r)}V${y + h}Z`;
+    }).join("");
+    return `<path d="${d}" fill="${colour}"/>`;
+  };
+  const line = (values, y, h, min, max, colour) => `<path d="${draw.line(values, {w: WIDE, h, min, max, x0: PLOT, y0: y})}" fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round"/>`;
+  let svg = "", y = CONTENT;
+  /** One row: a block per series with its current value, the plot, and its scale. */
+  const chart = (h, readings, min, max, body) => {
+    const each = (h - (readings.length - 1) * GAP) / readings.length, [first] = readings, colour = first[0];
+    readings.forEach(([tone, name, value], index) => block(HISTORY, y + index * (each + GAP), 134, each, tone,
+      readings.length === 1 ? `<span class="stack">${label(name)}${label(value, "m")}</span>` : `${label(name)}${label(value, "")}`, "reading"));
+    svg += `${body(y + 6, h - 8)}<rect x="${PLOT}" y="${y + h - 2}" width="${WIDE + 10}" height="2" fill="var(--${colour})"/>`;
+    svg += `<rect x="${PLOT + WIDE + 4}" y="${y + 6}" width="6" height="2" fill="var(--${colour})"/>`;
+    text(RIGHT, y + 6, whole(max), colour, true); text(RIGHT, y + h - 14.6, whole(min), colour, true);
+    y += h + GAP;
+  };
+  const solid = (values, max, colour) => (y, h) => bars(values, y, h, max, `var(--${colour})`);
+  const pair = (first, second, min, max) => (y, h) => line(first, y, h, min, max, "var(--blue)") + line(second, y, h, min, max, "var(--deep)");
+  const ENGINE_H = 104, HOST_H = 72, PAIR_H = 80;
+  chart(ENGINE_H, [["orange", R.decode.label, R.decode.value + unit("t/s")]], 0, 150, solid(series.decode, 150, "orange"));
+  chart(ENGINE_H, [["orange", R.pool.label, R.pool.value + unit("%")]], 0, 100, solid(series.pool.map(value => value * 100), 100, "orange"));
+  chart(ENGINE_H, [["blue", R.prefill.label, whole(R.prefill.value) + unit("t/s")]], 0, 5000, solid(series.prefill, 5000, "blue"));
+  chart(HOST_H, [["blue", "GPU busy", host.gpuBusy + unit("%")]], 0, 100, solid(series.gpu, 100, "blue"));
+  chart(HOST_H, [["blue", "CPU busy", host.cpuBusy + unit("%")]], 0, 100, solid(series.cpu, 100, "blue"));
+  chart(HOST_H, [["blue", "Power", host.power + unit("W")]], 0, 120, solid(series.power, 120, "blue"));
+  chart(PAIR_H, [["blue", "CPU", `${host.cpuTemp} °C`], ["deep", "GPU", `${host.gpuTemp} °C`]], 40, 80, pair(series.cpuTemp, series.gpuTemp, 40, 80));
+  chart(PAIR_H, [["blue", "RAM", `${host.ram.used} GiB`], ["deep", "GTT", `${host.gtt.used} GiB`]], 0, host.ram.total, pair(series.available.map(value => host.ram.total - value), series.gtt, 0, host.ram.total));
+
+  const axis = y + 4;
+  let grid = "";
+  for (const clock of ["14:20", "14:25", "14:30"]) {
+    const [hours, minutes] = clock.split(":").map(Number), x = Math.round(PLOT + draw.x(hours * 3600 + minutes * 60 - DATA.now.seconds, WIDE));
+    grid += `<rect x="${x}" y="${CONTENT}" width="2" height="${axis - CONTENT - 6}" fill="var(--unlit)"/>`;
+    put(`<span class="at t peri" style="left:${x - 40}px;top:${axis + 3}px;width:82px;text-align:center">${clock}</span>`);
+  }
+  put(`<svg class="at" style="left:0;top:0" width="2560" height="1440" viewBox="0 0 2560 1440" aria-hidden="true">${grid}${svg}</svg>`);
+}
+
+// --- Log --------------------------------------------------------------------------------------------------------
+{
+  const y = 1184;
+  block(HISTORY, y, 96, ROW, "peri", label("Log"));
+  DATA.logTabs.forEach((name, index) => button(HISTORY + 104 + index * 120, y, 112, ROW, label(name), `${index === 0 ? "lit" : ""} ${index === DATA.logTabs.length - 1 ? "end" : ""}`, `aria-pressed="${index === 0}"`));
+  DATA.log.slice(-6).forEach(([clock, message], index) => {
+    const line = 1251 + index * 30;
+    text(HISTORY, line, clock, "peri"); text(HISTORY + 76, line, message);
+  });
+}
+
+document.getElementById("app").innerHTML = html.join("");
+</script>
+</body>
+</html>
