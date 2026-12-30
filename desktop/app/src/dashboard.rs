@@ -161,6 +161,7 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "CRUCIBLE_LOOKUP",
         "CRUCIBLE_REASONING",
         "CRUCIBLE_PI_MODEL",
+        "CRUCIBLE_MAX_THINKING_TOKENS",
         "CRUCIBLE_THINKING_ANSWER_ROOM",
         "CRUCIBLE_TOOL_CALL_RETRY",
     ] {
@@ -304,6 +305,7 @@ pub struct CrucibleSettings {
     kv_cleanup_seconds: u32,
     pi_model: String,
     reasoning: String,
+    max_thinking_tokens: u32,
     answer_room: String,
     tool_retry: bool,
     precision: Precision,
@@ -318,6 +320,10 @@ impl CrucibleSettings {
             || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
             || !matches!(self.kv_cleanup_seconds, 0 | 60 | 300 | 900 | 1800)
+            || !matches!(
+                self.max_thinking_tokens,
+                0 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768 | 65536
+            )
             || (self.ssd_gib != 0 && self.cache_mib == 0)
             || (self.reuse_reply && matches!(self.precision, Precision::Exact))
             || !matches!(
@@ -346,6 +352,10 @@ impl CrucibleSettings {
             )
             .env("CRUCIBLE_REASONING", &self.reasoning)
             .env("CRUCIBLE_PI_MODEL", &self.pi_model)
+            .env(
+                "CRUCIBLE_MAX_THINKING_TOKENS",
+                self.max_thinking_tokens.to_string(),
+            )
             .env("CRUCIBLE_THINKING_ANSWER_ROOM", &self.answer_room)
             .env(
                 "CRUCIBLE_TOOL_CALL_RETRY",

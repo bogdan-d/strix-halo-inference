@@ -1,6 +1,6 @@
 # Crucible and Mistral 5 Nano
 
-[Crucible v0.61.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.61.0) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves four model IDs. The default is stock Nano with Packed precision.
+[Crucible v0.63.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.63.0) ships a gfx1151 HIP backend for [Mistral 5 Nano Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It loads the official mixed-precision checkpoint directly and includes a GPU vision path. The local trial used less GTT than Gufo with the experimental Nano module and required no separate extension build. One Nano checkpoint serves four model IDs. The default is stock Nano with Packed precision.
 
 ## Run
 
@@ -22,7 +22,7 @@ The [manifest](../config/crucible-files.tsv) pins 11 files totaling 63,330,333,3
 
 ### Stop one request
 
-Use `curl -fsS http://127.0.0.1:8790/v1/requests` to see active request IDs, states and token counts. Find your request, then substitute its numeric `id` for `12` in `curl -fsS -X POST http://127.0.0.1:8790/v1/requests/12/cancel`. The [server](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/SERVER.md) stops that request and keeps Nano loaded. Check the list again after a restart because IDs start over. Any local client with API access can cancel requests.
+Use `curl -fsS http://127.0.0.1:8790/v1/requests` to see active request IDs, states and token counts. Find your request, then substitute its numeric `id` for `12` in `curl -fsS -X POST http://127.0.0.1:8790/v1/requests/12/cancel`. The [server](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/SERVER.md) stops that request and keeps Nano loaded. Check the list again after a restart because IDs start over. Any local client with API access can cancel requests.
 
 ## Choose the model per request
 
@@ -35,7 +35,7 @@ Use `http://127.0.0.1:8790/v1` for Chat Completions. Choose the starting model i
 | Abliterated | `mistral-5-nano-ablit` | 10 | On |
 | Prime + Abliterated | `mistral-5-nano-prime-ablit` | 14 | On |
 
-[Prime](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/PRIME.md) spends more computation on each generated reasoning token. Prompt processing and the visible answer still use 10 experts. Nano keeps your sampling settings. **Pi reasoning** separately controls effort. The `X-Crucible-Adapted` response header identifies the applied rules.
+[Prime](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/PRIME.md) spends more computation on each generated reasoning token. Prompt processing and the visible answer still use 10 experts. Nano keeps your sampling settings. **Pi reasoning** separately controls effort. The `X-Crucible-Adapted` response header identifies the applied rules.
 
 Crucible also accepts the alias `mistral-5-nano-abliterated`. You can enable the edit on the stock ID with `"crucible_ablate": true`. Crucible rejects `"crucible_ablate": false` on edited IDs.
 
@@ -51,6 +51,7 @@ With the engines stopped, open **Crucible → Nano settings** in the [desktop ap
 |---|---|---|---|
 | [Pi starting model](#choose-the-model-per-request) | Stock | Prime, Abliterated, Prime + Abliterated | `CRUCIBLE_PI_MODEL=mistral-5-nano` |
 | Pi reasoning | Low | Off, High, Max | `CRUCIBLE_REASONING=low` |
+| [Maximum thinking tokens](#maximum-thinking-tokens) | Off | 1K, 2K, 4K, 8K, 16K, 32K, 64K | `CRUCIBLE_MAX_THINKING_TOKENS=0` or the token count |
 | [Answer room](#answer-room-and-tool-retries) | Off | Auto, Custom (1–262,144 tokens) | `CRUCIBLE_THINKING_ANSWER_ROOM=0`, `auto` or a token count |
 | [Retry malformed tool calls](#answer-room-and-tool-retries) | Off | On | `CRUCIBLE_TOOL_CALL_RETRY=0` or `1` |
 | [Precision](#packed-and-exact-precision) | Packed | [EXL3](#exl3-availability), Exact | `CRUCIBLE_PRECISION=packed`, `exl3` or `exact` |
@@ -65,12 +66,22 @@ With the engines stopped, open **Crucible → Nano settings** in the [desktop ap
 
 The CLI uses its own defaults. For example, `CRUCIBLE_PI_MODEL=mistral-5-nano-prime CRUCIBLE_REASONING=max bin/run.sh crucible start --wait` keeps Packed precision and starts Pi on Prime at maximum effort. All four IDs inherit the effort. Change it in an open Pi session with `/thinking`. Other clients choose their own reasoning level.
 
-- **Context** sets one shared window for all four IDs. For the [maximum Nano window](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/models/nemochonk.md), select **1M** or run `CONTEXT=1048576 bin/run.sh crucible start --wait`. The launcher passes `--streams 1 --ctx 1048576 --fit off` so Crucible keeps the requested size. Pi inherits it on launch. Larger prompts take longer to process and can grow the KV pool. A full 1M prompt remains untested.
-- `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
+- **Context** sets one shared window for all four IDs. For the [maximum Nano window](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/models/nemochonk.md), select **1M** or run `CONTEXT=1048576 bin/run.sh crucible start --wait`. The launcher passes `--streams 1 --ctx 1048576 --fit off` so Crucible keeps the requested size. Pi inherits it on launch. Larger prompts take longer to process and can grow the KV pool. A full 1M prompt remains untested.
+- `SPECULATIVE=off` passes `--mtp-window 0` to disable drafting. Turning MTP off in the app also clears [prompt lookup](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/NEMOCHONK_DESIGN.md#prompt-lookup), which requires speculative requests over HTTP. With MTP on, send `"spec": 0` to disable drafting for one request.
 - `CRUCIBLE_CACHE_MIB=0` disables host snapshots. The active GPU KV pool still holds context. SSD caching requires session replay, so turning off RAM cache also turns off SSD cache in the app. The CLI rejects a nonzero SSD limit with RAM cache disabled.
 - `--memory-reserve-gib 12` leaves headroom in admission planning. Smaller contexts also reduce Pi’s completion and compaction allowances to at most one quarter of the window.
 - `--offline --no-auto-mtp` and `CRUCIBLE_NO_UPDATE_CHECK=1` keep provisioning outside serve. The read-only model tree is mounted at `/models`. Podman uses default seccomp, private IPC and 1 GiB shared memory. The unauthenticated listener binds all interfaces inside the container. Publish only to `127.0.0.1:8790` and keep `CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]`. Local clients can access the API.
 - Readiness uses `/health`, status `ok`, one session and the requested context. The [dashboard](monitoring.md) reads native `/metrics` counters and probes health separately. `status` derives start-to-ready time from Podman timestamps and reports planned resident bytes before cache and reserve while startup lines are available. For observed memory use, read host GTT and RAM separately. Stop allows 130 seconds for graceful exit.
+
+## Maximum thinking tokens
+
+Choose **Nano settings → Maximum thinking tokens** to set a default reasoning budget for all four Nano IDs on the next launch. **Off** omits the flag and leaves reasoning enabled. For **8K**, the CLI equivalent is `CRUCIBLE_MAX_THINKING_TOKENS=8192 bin/run.sh crucible start --wait`. The launcher passes `--max-thinking-tokens 8192`. Use `bin/run.sh crucible status` to check the running value.
+
+Pi’s **reasoning** setting still selects effort. The cap tells Nano when to finish thinking. **Answer room** can end reasoning earlier to reserve part of the completion for the answer. Neither setting raises the client’s output limit. Pi allows at most 32,768 tokens for reasoning and output combined, so 64K only matters for clients requesting longer completions.
+
+An explicit `max_thinking_tokens` in a request replaces the server budget. With `ignore_eos: true`, Crucible skips the server budget and answer reserve but honors an explicit request budget. See the [server rules](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/SERVER.md).
+
+Check `usage.completion_tokens_details.reasoning_closed_at` to see when the cap took effect. The closing text also uses tokens. In the [local 1K test](engine-updates.md#december-30-crucible-0630), Nano began closing at 1,024 and reported 1,046 reasoning tokens in total.
 
 ## Answer room and tool retries
 
@@ -79,25 +90,25 @@ The CLI uses its own defaults. For example, `CRUCIBLE_PI_MODEL=mistral-5-nano-pr
 - **Auto** reserves the larger of 1,024 tokens and 15% of the effective completion limit after clamping. At a 1,024-token limit we saw reasoning close after one token.
 - **Custom** reserves a fixed number of tokens. A reserve of 1 becomes 2 on Nano. Closing the thinking block also uses tokens. A large reserve can leave too little time to solve the problem, as in the [short-request test](engine-updates.md#december-23-crucible-0550).
 
-**Tool calls.** Since 0.60.0 Nano checks tool call syntax by default, including when the model chooses whether to call a tool. Non-strict tools require a JSON object. Strict tools also enforce the declared schema. These checks leave ordinary prose and reasoning free.
+**Tool calls.** Since 0.60.0 Nano checks tool call syntax by default, including when the model chooses whether to call a tool. Non-strict tools require a JSON object. Strict tools also enforce the declared schema. These checks leave ordinary prose and reasoning free. If an automatic grammar blocks every possible next token, Crucible retries once without it. Explicit client grammars stay in force.
 
 **Tool call loops.** Since 0.61.0 Crucible stops long, exact repetitions in tool arguments it is still holding. This can also catch legitimate repeated lines. If the call cannot be recovered, the client gets the call as text with `tool_call_invalid: "tool_call_loop"`. Exact mode and requests with `ignore_eos` disable this guard.
 
-**Retry malformed tool calls** enables `--tool-call-retry`. If a reply begins with a malformed or looping call, Crucible can keep the reasoning and generate the call again once with a grammar. It needs at least 64 tokens left after reasoning and cannot retry a call already sent to the client or cut short by an output limit. This adds latency on retries. The server regenerates the proposed call without executing a tool. See the [server rules](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/SERVER.md) for all conditions.
+**Retry malformed tool calls** enables `--tool-call-retry`. If a reply begins with a malformed or looping call, Crucible can keep the reasoning and generate the call again once with a grammar. It needs at least 64 tokens left after reasoning and cannot retry a call already sent to the client or cut short by an output limit. This adds latency on retries. The server regenerates the proposed call without executing a tool. See the [server rules](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/SERVER.md) for all conditions.
 
-**Reasoning loops.** Since 0.57.0 Crucible watches Nano’s reasoning for repetition in Packed and EXL3. It first lowers the odds of repeating long passages. If a passage still cycles, it closes the reasoning so the model can answer, and logs `crucible_thinking_loop_guard`. Text you ask Nano to repeat several times while thinking can trigger it. We keep the upstream default. Exact turns it off. [Limits and measured rates](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/THINKING_GUARDS.md)
+**Reasoning loops.** Since 0.57.0 Crucible watches Nano’s reasoning for repetition in Packed and EXL3. It first lowers the odds of repeating long passages. If a passage still cycles, it closes the reasoning so the model can answer, and logs `crucible_thinking_loop_guard`. Text you ask Nano to repeat several times while thinking can trigger it. We keep the upstream default. Exact turns it off. [Limits and measured rates](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/THINKING_GUARDS.md)
 
 ## Release idle KV memory
 
 **Automatic KV cleanup** defaults to **Off**. To let Crucible reclaim GPU memory between tasks, choose a delay in **Nano settings** and save before starting the engine. For example, **5 minutes** passes `--kv-cold-max-idle-seconds 300`. The CLI equivalent is `CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS=300 bin/run.sh crucible start --wait`.
 
-The [KV pool](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/UNIFIED_KV_POOL.md) tracks how long each cached page has gone unused. Reusing the page resets its timer. After the selected delay, a page becomes eligible for eviction. Maintenance runs periodically and the pool has a separate 45-second delay before shrinking. The pool keeps its minimum allocation. Off disables the age limit. The engine can still release empty segments or reclaim memory under pressure. This setting works independently of RAM snapshots and SSD cache.
+The [KV pool](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/UNIFIED_KV_POOL.md) tracks how long each cached page has gone unused. Reusing the page resets its timer. After the selected delay, a page becomes eligible for eviction. Maintenance runs periodically and the pool has a separate 45-second delay before shrinking. The pool keeps its minimum allocation. Off disables the age limit. The engine can still release empty segments or reclaim memory under pressure. This setting works independently of RAM snapshots and SSD cache.
 
 When Crucible is ready, click **Release idle KV** on its card or run `bin/run.sh crucible release-kv`. This sends `POST /v1/crucible/kv-pool/release` with `{}` to the local engine. Crucible can evict cached prefixes and return idle segments to the GPU memory allocator while keeping the model, active context and minimum pool resident. A later turn may need to process evicted prefixes again. SSD files stay intact. The result reports MiB freed and pages evicted. Zero is normal when there is no releasable segment.
 
 ## Packed and exact precision
 
-Keep packed mode for interactive work. Use `CRUCIBLE_PRECISION=exact` or the original `CRUCIBLE_EXACT=1` to check the original MXFP8 and BF16 projections with raw scales. Both modes retain the checkpoint’s MXFP4 expert codes. The [Nano backend](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/NEMOCHONK_DESIGN.md) processes up to 256 prompt rows per pass in exact mode and, since 0.58.2, up to 16,384 in the default single-stream path. Longer passes read prompts faster but hold the GPU longer: on a 266,047-token prompt the engine was busy for up to 7.2 s at a time, and stopping a long prompt took up to 5.6 s to free the server, against about 1.3 s on 0.58.0. Upstream sets this at build time, so the launcher cannot shorten it. This choice affects all four Nano IDs and is independent of Pi’s reasoning level.
+Keep packed mode for interactive work. Use `CRUCIBLE_PRECISION=exact` or the original `CRUCIBLE_EXACT=1` to check the original MXFP8 and BF16 projections with raw scales. Both modes retain the checkpoint’s MXFP4 expert codes. The [Nano backend](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/NEMOCHONK_DESIGN.md) processes up to 256 prompt rows per pass in exact mode and, since 0.58.2, up to 16,384 in the default single-stream path. Longer passes read prompts faster but hold the GPU longer: on a 266,047-token prompt the engine was busy for up to 7.2 s at a time, and stopping a long prompt took up to 5.6 s to free the server, against about 1.3 s on 0.58.0. Upstream sets this at build time, so the launcher cannot shorten it. This choice affects all four Nano IDs and is independent of Pi’s reasoning level.
 
 With the engines stopped, run the following for an exact session. To return to Packed, start again with both precision variables unset. The launcher rejects `CRUCIBLE_EXACT=1` combined with another precision. Status reads the running container.
 
@@ -126,7 +137,7 @@ The planner charged an extra 6.76 GiB for exact precision. Observed GTT rose by 
 
 ### Memory since 0.58.2
 
-Packed and EXL3 also load a lossless copy of the prompt weights by default. Upstream reserves 4.4 GiB for it. On December 27 host GTT at readiness rose by about 2.1 GiB over 0.58.0, to 57.2 GiB above idle, and at least 55 GiB of RAM stayed available in every Packed and EXL3 launch, including 1M with an 8 GiB RAM cache. The launcher therefore keeps the default. [Upstream can turn it off](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/models/nemochonk.md#lossless-native_prefill-and-16384-row-prompt-passes-default-on) through `CRUCIBLE_NEMO_TRUNK`, which `bin/run.sh` does not set. [Measurements](engine-updates.md#december-27-halogen-0250-crucible-0591-and-monitoring)
+Packed and EXL3 also load a lossless copy of the prompt weights by default. Upstream reserves 4.4 GiB for it. On December 27 host GTT at readiness rose by about 2.1 GiB over 0.58.0, to 57.2 GiB above idle, and at least 55 GiB of RAM stayed available in every Packed and EXL3 launch, including 1M with an 8 GiB RAM cache. The launcher therefore keeps the default. [Upstream can turn it off](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/models/nemochonk.md#lossless-native_prefill-and-16384-row-prompt-passes-default-on) through `CRUCIBLE_NEMO_TRUNK`, which `bin/run.sh` does not set. [Measurements](engine-updates.md#december-27-halogen-0250-crucible-0591-and-monitoring)
 
 ## EXL3 availability
 
@@ -142,7 +153,7 @@ bin/run.sh crucible status
 bin/run.sh crucible stop
 ```
 
-In **Nano settings**, select **EXL3** and save. If any file is missing or the wrong size, the app shows the install command and blocks that start. Choose **Packed** or **Exact** to use the base download alone. For EXL3, the launcher passes `--trunk` with the pinned directory under the read-only `/models` mount. The [loader](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/engine/model/nemochonk/trunk_pack.h) checks the base checkpoint and EXL3 pack at startup, which adds time to each launch.
+In **Nano settings**, select **EXL3** and save. If any file is missing or the wrong size, the app shows the install command and blocks that start. Choose **Packed** or **Exact** to use the base download alone. For EXL3, the launcher passes `--trunk` with the pinned directory under the read-only `/models` mount. The [loader](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/engine/model/nemochonk/trunk_pack.h) checks the base checkpoint and EXL3 pack at startup, which adds time to each launch.
 
 ### Local comparison on 0.51.5
 
@@ -163,7 +174,7 @@ The RAM-only Packed launches took 13.09 and 15.95 seconds to become ready. EXL3 
 
 Enable **Reply reuse** or set `CRUCIBLE_NEMO_REUSE_REPLY=1` to carry the model state from a generated reply straight into the next matching turn. This can save work at the end of a reply. It works with RAM alone. [SSD cache](#ssd-conversation-state) separately controls whether conversation state survives a restart. Your client must still send the matching conversation history.
 
-The launcher explicitly passes `CRUCIBLE_NEMO_REUSE_REPLY=0` to keep reuse off despite the upstream default. With this setting, Packed and EXL3 recompute the end of the reply using the prompt processing path. Reusing the generated state directly can change later token probabilities, as described in the [Nano design](https://github.com/jaedync/crucible-strix-halo/blob/v0.61.0/docs/NEMOCHONK_DESIGN.md). Exact manages reuse automatically, so the app clears and disables this switch for Exact. With Prime and either Exact or reuse off, Crucible can reuse the normally processed prompt and must reprocess the routed reply. The CLI rejects combining Exact with an explicit request to enable the switch.
+The launcher explicitly passes `CRUCIBLE_NEMO_REUSE_REPLY=0` to keep reuse off despite the upstream default. With this setting, Packed and EXL3 recompute the end of the reply using the prompt processing path. Reusing the generated state directly can change later token probabilities, as described in the [Nano design](https://github.com/jaedync/crucible-strix-halo/blob/v0.63.0/docs/NEMOCHONK_DESIGN.md). Exact manages reuse automatically, so the app clears and disables this switch for Exact. With Prime and either Exact or reuse off, Crucible can reuse the normally processed prompt and must reprocess the routed reply. The CLI rejects combining Exact with an explicit request to enable the switch.
 
 ## SSD conversation state
 

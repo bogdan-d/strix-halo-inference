@@ -39,7 +39,7 @@ with open(os.environ["CALLS"], "a") as output:
             "KV8", "HALOGEN_KV_SLOTS", "HALOGEN_DRAFTER", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB", "HALOGEN_REASONING",
             "GUFO_SESSIONS", "GUFO_RAM_GIB", "GUFO_SSD_GIB", "GUFO_REASONING",
             "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP",
-            "CRUCIBLE_PI_MODEL", "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS")
+            "CRUCIBLE_PI_MODEL", "CRUCIBLE_MAX_THINKING_TOKENS", "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS")
     settings = [f"{key}={os.environ[key]}" for key in keys if key in os.environ and a[-1] != "--follow"]
     output.write(json.dumps([os.path.basename(sys.argv[0]), *a, *settings]) + "\\n")
 if a[-1] == "--follow":
@@ -68,7 +68,7 @@ else:
     env = dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}", CALLS=str(calls), VIEWER=str(viewer), DASHBOARD_PORT=str(port),
                CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1", CRUCIBLE_SSD_GIB="64",
                CRUCIBLE_NEMO_TRUNK="/untrusted", CRUCIBLE_PRECISION="exact", CRUCIBLE_NEMO_REUSE_REPLY="1",
-               CRUCIBLE_PI_MODEL="wrong", CRUCIBLE_THINKING_ANSWER_ROOM="wrong", CRUCIBLE_TOOL_CALL_RETRY="1",
+               CRUCIBLE_PI_MODEL="wrong", CRUCIBLE_MAX_THINKING_TOKENS="wrong", CRUCIBLE_THINKING_ANSWER_ROOM="wrong", CRUCIBLE_TOOL_CALL_RETRY="1",
                CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800", HALOGEN_DRAFTER="wrong", HALOGEN_SSD_GIB="64", GUFO_SESSIONS="8", GUFO_REASONING="wrong",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
     for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE", "KV8"):
@@ -176,17 +176,18 @@ else:
             assert status == 400 and not recorded
         path = "/engine/crucible/start/mistral-5-nano/on?"
         query = "context=131072&cache_mib=4096&ssd_gib=16&reasoning=max&precision=exl3&reuse_reply=true&mtp=true&lookup=true"
-        query += "&pi_model=mistral-5-nano-prime&answer_room=auto&tool_retry=true&kv_cleanup_seconds=300"
+        query += "&pi_model=mistral-5-nano-prime&max_thinking_tokens=8192&answer_room=auto&tool_retry=true&kv_cleanup_seconds=300"
         status, _, recorded = request("POST", path + query, Origin=origin)
         assert status == 200 and recorded == [["run.sh", "crucible", "start", "--weights", "mistral-5-nano",
                 "VISION=on", "CONTEXT=131072", "SPECULATIVE=on", "CRUCIBLE_PRECISION=exl3", "CRUCIBLE_NEMO_REUSE_REPLY=1", "CRUCIBLE_REASONING=max",
                 "CRUCIBLE_CACHE_MIB=4096", "CRUCIBLE_SSD_GIB=16", "CRUCIBLE_LOOKUP=7", "CRUCIBLE_PI_MODEL=mistral-5-nano-prime",
-                "CRUCIBLE_THINKING_ANSWER_ROOM=auto", "CRUCIBLE_TOOL_CALL_RETRY=1", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS=300"]], recorded
+                "CRUCIBLE_MAX_THINKING_TOKENS=8192", "CRUCIBLE_THINKING_ANSWER_ROOM=auto", "CRUCIBLE_TOOL_CALL_RETRY=1", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS=300"]], recorded
         assert request("POST", path + query.replace("auto", "768"), Origin=origin)[0] == 200
         for context in ("524288", "786432", "1048576"):
             status, _, recorded = request("POST", path + query.replace("131072", context), Origin=origin)
             assert status == 200 and f"CONTEXT={context}" in recorded[0]
-        for invalid in (query + "&precision=exact", query.replace("max", "medium"), query.replace("mtp=true", "mtp=false"),
+        for invalid in (query + "&precision=exact", query.replace("reasoning=max", "reasoning=medium"), query.replace("mtp=true", "mtp=false"),
+                        query.replace("8192", "8193"),
                         query.replace("131072", "1048577"),
                         query.replace("kv_cleanup_seconds=300", "kv_cleanup_seconds=301"),
                         query.replace("auto", "-1"), query.replace("auto", "262145"), query.replace("prime", "bad"),

@@ -1,5 +1,23 @@
 # Engine updates
 
+## December 30 Crucible 0.63.0
+
+Updated the [Crucible image](../config/pins.env) from 0.61.0 to [0.63.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.63.0). [0.62.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.62.0) added Nano thinking budgets and recovery when the automatic tool grammar blocks every token. 0.63.0 changes Nano attention kernels, retains more cached pages when the KV pool shrinks and expands tool schema support. Packed stays the default. SSD cache, automatic KV cleanup, reply reuse, answer room, tool retry and the new [Maximum thinking tokens](crucible.md#maximum-thinking-tokens) control all default to Off. SSD writes still have a 73°C cutoff when enabled.
+
+On balanced power we ran stock Packed Nano with one 256K stream, vision, embedded MTP, 2 GiB of RAM cache and isolated Pi settings. After one warm-up, we alternated short and long synthetic record lookups and a coding prompt three times on each version. The table shows medians from `crucible_turn`. Prompt speed excludes 13 cached tokens per lookup. All lookups returned the correct city. The six greedy 384-token coding replies were identical.
+
+| Tokens per second | 0.61.0 | 0.63.0 |
+| --- | ---: | ---: |
+| Prompt processing, 1,712 fresh tokens | 1,447 | 1,436 |
+| Prompt processing, 9,712 fresh tokens | 1,842 | 1,844 |
+| Coding reply, 384 tokens | 52.73 | 52.63 |
+
+All three differences were under 1%. A browser used about half the GPU between runs, so these numbers reflect a shared GPU. Each version logged a 5.3-second watchdog gap during long prefill. Both used about 59 GiB total host GTT at readiness and returned to about 1.7 GiB after stop. Host swap use rose from 0.15 to 2.88 GiB over three launches. Peak Samsung 990 PRO readings were 52.85°C composite and 72.85°C on sensor 2.
+
+On 0.63.0 all four model IDs answered. Stock identified both image colors. Health, smoke, multi-turn recall, forced and streamed automatic tools, disconnect recovery and generation after cancellation passed. Manual KV release returned zero bytes at the pool minimum. With the new limit set to 1K, Nano reported `reasoning_closed_at: 1024`. A request override changed that to 64. Each close added 22 reasoning tokens and left room for a visible reply.
+
+Diagnostics still reported a non-crun runtime and a 105.47 GiB GTT limit below the 130 GB target. GPU access worked. Crucible reported lenient request fields and an unauthenticated listener. Podman published only `127.0.0.1:8790` and an invalid Host returned HTTP 403. We did not retest EXL3, Exact, 1M or SSD restoration.
+
 ## December 28 Crucible 0.61.0
 
 Updated the [Crucible image](../config/pins.env) from 0.59.1 to [0.61.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.61.0). [0.60.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.60.0) added [request listing and cancellation](crucible.md#stop-one-request) and automatic syntax checks for Nano tool calls. 0.61.0 stops repeated tool arguments, shares the RAM budget between page-aligned checkpoints and partial pages, and limits how quickly brief memory pressure can shrink the KV pool. Model files, launcher settings and the 73°C SSD write cutoff are unchanged.

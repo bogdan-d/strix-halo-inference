@@ -158,7 +158,7 @@ const strixThemes = (() => {
     /** @type {[RegExp, string][]} */
     const names = [[/^Slots (.+)$/, "Active slots"], [/^Sessions (.+)$/, "Sessions"], [/^(.+) KV$/, "KV cache"], [/^Cache (.+)$/, "Prompt cache"], [/^RAM cache (.+)$/, "RAM cache"], [/^(.+) RAM cache$/, "RAM cache"],
       [/^SSD (.+)$/, "SSD cache"], [/^Pi start (.+)$/, "Pi effort"], [/^Pi (.+)$/, "Pi effort"], [/^MTP (.+)$/, "MTP"], [/^Lookup (.+)$/, "Prompt lookup"], [/^Reply reuse (.+)$/, "Reply reuse"],
-      [/^KV cleanup (.+)$/, "KV cleanup"], [/^Answer room (.+)$/, "Answer room"], [/^Tool retry (.+)$/, "Tool retry"]];
+      [/^KV cleanup (.+)$/, "KV cleanup"], [/^Thinking cap (.+)$/, "Thinking cap"], [/^Answer room (.+)$/, "Answer room"], [/^Tool retry (.+)$/, "Tool retry"]];
     return text.split(" · ").map(part => {
       const tokens = part.match(/^(\d+) tokens$/);
       if (tokens) return ["Context", windowText(Number(tokens[1]))];
@@ -178,7 +178,7 @@ const strixThemes = (() => {
       const kv = part.match(/^(\d+-bit) KV$/), many = part.match(/^(\d+) (slots|sessions)$/);
       if (kv) return ["KV cache", kv[1]];
       if (many) return [many[2] === "slots" ? "Active slots" : "Sessions", many[1]];
-      const named = part.match(/^(Pi|RAM|SSD|Cache|KV cleanup|Answer room|Tool retry|Reply reuse) (.+)$/);
+      const named = part.match(/^(Pi|RAM|SSD|Cache|KV cleanup|Thinking cap|Answer room|Tool retry|Reply reuse) (.+)$/);
       if (named) return [({Pi: "Pi effort", RAM: "RAM cache", SSD: "SSD cache", Cache: "Prompt cache"})[named[1]] ?? named[1], setting(named[2])];
       return ["Pi model", part];
     });

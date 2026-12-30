@@ -109,6 +109,7 @@ CRUCIBLE_SETTINGS = {
     "ssd_gib": ("CRUCIBLE_SSD_GIB", {v: v for v in ("0", "4", "8", "16", "32", "64")}),
     "kv_cleanup_seconds": ("CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS", {v: v for v in ("0", "60", "300", "900", "1800")}),
     "reasoning": ("CRUCIBLE_REASONING", {v: v for v in ("off", "low", "high", "max")}),
+    "max_thinking_tokens": ("CRUCIBLE_MAX_THINKING_TOKENS", {v: v for v in ("0", "1024", "2048", "4096", "8192", "16384", "32768", "65536")}),
     "pi_model": ("CRUCIBLE_PI_MODEL", {v: v for v in ("mistral-5-nano", "mistral-5-nano-prime",
                                                        "mistral-5-nano-ablit", "mistral-5-nano-prime-ablit")}),
     "tool_retry": ("CRUCIBLE_TOOL_CALL_RETRY", {"true": "1", "false": "0"}),
@@ -276,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
         for key in ("WEIGHTS", "GUFO_MODEL", "NPU_MODELS", "VISION", "CRUCIBLE_EXACT", "CRUCIBLE_PRECISION",
                     "HALOGEN_DRAFTER", "HALOGEN_REASONING", "HALOGEN_KV_SLOTS", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB",
                     "GUFO_SESSIONS", "GUFO_RAM_GIB", "GUFO_SSD_GIB", "GUFO_REASONING",
-                    "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK", "CRUCIBLE_PI_MODEL",
+                    "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_NEMO_TRUNK", "CRUCIBLE_PI_MODEL", "CRUCIBLE_MAX_THINKING_TOKENS",
                     "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS",
                     "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP", "CRUCIBLE_REASONING"):
             env.pop(key, None)

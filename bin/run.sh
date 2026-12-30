@@ -181,6 +181,12 @@ elif [[ "$ENGINE" == crucible ]]; then
     *) echo 'CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS must be 0, 60, 300, 900 or 1800.' >&2; exit 2 ;;
   esac
   CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
+  CRUCIBLE_MAX_THINKING_TOKENS="${CRUCIBLE_MAX_THINKING_TOKENS:-0}"
+  case "$CRUCIBLE_MAX_THINKING_TOKENS" in
+    0) THINKING_CAP=off ;;
+    1024|2048|4096|8192|16384|32768|65536) THINKING_CAP="$((CRUCIBLE_MAX_THINKING_TOKENS / 1024))K" ;;
+    *) echo 'CRUCIBLE_MAX_THINKING_TOKENS must be 0, 1024, 2048, 4096, 8192, 16384, 32768 or 65536.' >&2; exit 2 ;;
+  esac
   CRUCIBLE_THINKING_ANSWER_ROOM="${CRUCIBLE_THINKING_ANSWER_ROOM:-0}"
   CRUCIBLE_TOOL_CALL_RETRY="${CRUCIBLE_TOOL_CALL_RETRY:-0}"
   [[ "$CRUCIBLE_THINKING_ANSWER_ROOM" == auto || ( "$CRUCIBLE_THINKING_ANSWER_ROOM" =~ ^(0|[1-9][0-9]{0,5})$ && "$CRUCIBLE_THINKING_ANSWER_ROOM" -le 262144 ) ]] || {
@@ -351,7 +357,7 @@ elif [[ "$ENGINE" == crucible ]]; then
   fi
   ARGS+=(--volume "$ENGINE_CACHE:/cache:rw" --ipc private --shm-size 1g --stop-timeout "$STOP_TIMEOUT"
     --label "io.strix-halo-inference.pi-model=$PI_MODEL"
-    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · KV cleanup $KV_CLEANUP · Pi start $CRUCIBLE_REASONING · Answer room ${CRUCIBLE_THINKING_ANSWER_ROOM} · Tool retry $TOOL_RETRY"
+    --label "io.strix-halo-inference.crucible=$PRECISION · $CONTEXT tokens · MTP $SPECULATIVE · Lookup $CRUCIBLE_LOOKUP · Reply reuse $REUSE_REPLY · $CRUCIBLE_CACHE_MIB MiB RAM cache · SSD $SSD_LIMIT · KV cleanup $KV_CLEANUP · Pi start $CRUCIBLE_REASONING · Thinking cap $THINKING_CAP · Answer room ${CRUCIBLE_THINKING_ANSWER_ROOM} · Tool retry $TOOL_RETRY"
     --env 'CRUCIBLE_ALLOWED_HOSTS=127.0.0.1,localhost,[::1]' --env CRUCIBLE_NO_UPDATE_CHECK=1
     "$IMAGE" "/models/${WEIGHT_PATHS[0]}" --offline --no-auto-mtp "${STATE_ARGS[@]}"
     --host 0.0.0.0 --port "$PORT" --model-id "$SERVED_MODEL" --streams 1 --ctx "$CONTEXT" --fit off
@@ -359,6 +365,7 @@ elif [[ "$ENGINE" == crucible ]]; then
     --kv-cold-max-idle-seconds "$KV_CLEANUP_SECONDS"
     --ablate "/models/${WEIGHT_PATHS[8]}" --ablate-mode request
     --thinking-answer-room "$CRUCIBLE_THINKING_ANSWER_ROOM")
+  [[ "$CRUCIBLE_MAX_THINKING_TOKENS" == 0 ]] || ARGS+=(--max-thinking-tokens "$CRUCIBLE_MAX_THINKING_TOKENS")
   [[ "$PRECISION" != EXL3 ]] || ARGS+=(--trunk "/models/${WEIGHT_PATHS[9]}")
   [[ "$TOOL_RETRY" == off ]] || ARGS+=(--tool-call-retry)
   [[ "$SPECULATIVE" == on ]] || ARGS+=(--mtp-window 0)

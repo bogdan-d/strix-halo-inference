@@ -6,7 +6,7 @@
 /** @typedef {{metric: Record<string, string>, value: [number, string], values: [number, string][]}} Sample */
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
-/** @typedef {{context: number, cache_mib: number, ssd_gib: number, kv_cleanup_seconds: number, pi_model: string, reasoning: string, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
+/** @typedef {{context: number, cache_mib: number, ssd_gib: number, kv_cleanup_seconds: number, pi_model: string, reasoning: string, max_thinking_tokens: number, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
 /** @typedef {{context: number, slots: number, kv8: boolean, prompt_cache: number, ssd_gib: number, drafter: string, reasoning: string}} HalogenSettings */
 /** @typedef {{context: number, sessions: number, ram_gib: number, ssd_gib: number, speculative: string, reasoning: string}} GufoSettings */
 /** @typedef {{id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}} Weights */
@@ -765,6 +765,7 @@ function nanoSettings(actions) {
     /** @type {CrucibleSettings} */
     const settings = {
       pi_model: model.value, tool_retry: retry.checked,
+      max_thinking_tokens: Number(data.get("max_thinking_tokens")),
       answer_room: custom.checked ? String(count.valueAsNumber) : String(data.get("room")),
       reasoning: String(data.get("reasoning")), precision: exact.checked ? "exact" : exl3.checked ? "exl3" : "packed",
       reuse_reply: reuse.checked,
@@ -776,6 +777,7 @@ function nanoSettings(actions) {
     summary.dataset.precision = settings.precision;
     summary.textContent = `${label} · ${context.selectedOptions[0].text} · Pi ${settings.reasoning}`
       + (model.selectedIndex ? ` · ${model.selectedOptions[0].text}` : "")
+      + (settings.max_thinking_tokens ? ` · Thinking cap ${settings.max_thinking_tokens / 1024}K` : "")
       + (settings.answer_room !== "0" ? ` · Answer room ${settings.answer_room}` : "")
       + (settings.tool_retry ? " · Tool retry on" : "")
       + (settings.reuse_reply ? " · Reply reuse on" : "")

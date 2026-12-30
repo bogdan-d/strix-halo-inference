@@ -537,7 +537,7 @@ else:
             "/models/mistralai/NemoChonk-Nano-95B-A7B-Preview", f"{temp}/models:/models:ro",
             f"{temp}/cache/crucible/mistral-5-nano:/cache:rw"} <= set(launch)
     assert not {"--security-opt", "--privileged", "--env-host", "--state-dir", "--state-disk-gib",
-                "--state-disk-max-temp-c", "--no-vision", "--tool-call-retry", "--trunk"} & set(launch)
+                "--state-disk-max-temp-c", "--no-vision", "--tool-call-retry", "--max-thinking-tokens", "--trunk"} & set(launch)
     states = temp / "cache/crucible/mistral-5-nano/states"
     assert not states.exists()
     assert "never-forward" not in str(launch)
@@ -565,7 +565,7 @@ else:
     for invalid in ({"CONTEXT": "1048577"}, {"CRUCIBLE_EXACT": "yes"}, {"CRUCIBLE_REASONING": "medium"}, {"CRUCIBLE_LOOKUP": "8"},
                     {"CRUCIBLE_PI_MODEL": "mistral-5-nano-ablit-prime"}, {"CRUCIBLE_TOOL_CALL_RETRY": "yes"},
                     {"CRUCIBLE_THINKING_ANSWER_ROOM": "262145"}, {"CRUCIBLE_THINKING_ANSWER_ROOM": "1.2"},
-                    {"CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS": "-1"},
+                    {"CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS": "-1"}, {"CRUCIBLE_MAX_THINKING_TOKENS": "1025"},
                     {"CRUCIBLE_PRECISION": "other"}, {"CRUCIBLE_NEMO_REUSE_REPLY": "2"},
                     {"CRUCIBLE_PRECISION": "exl3", "CRUCIBLE_EXACT": "1"},
                     {"CRUCIBLE_PRECISION": "exact", "CRUCIBLE_NEMO_REUSE_REPLY": "1"},
@@ -592,12 +592,13 @@ else:
     calls.unlink()
     assert run("crucible", "start", CONTEXT="1048576", CRUCIBLE_LOOKUP="7", CRUCIBLE_SSD_GIB="16", CRUCIBLE_PRECISION="exl3",
                CRUCIBLE_PI_MODEL="mistral-5-nano-prime-ablit", CRUCIBLE_THINKING_ANSWER_ROOM="auto", CRUCIBLE_TOOL_CALL_RETRY="1",
-               CRUCIBLE_NEMO_REUSE_REPLY="1", CRUCIBLE_NEMO_TRUNK="/untrusted").returncode == 0
+               CRUCIBLE_MAX_THINKING_TOKENS="65536", CRUCIBLE_NEMO_REUSE_REPLY="1", CRUCIBLE_NEMO_TRUNK="/untrusted").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert (temp / "models-calls").read_text().splitlines()[-1] == "check crucible mistral-5-nano --exl3"
     assert launch[launch.index("--trunk") + 1] == "/models/jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54"
     assert "/untrusted" not in str(launch)
     assert launch[launch.index("--thinking-answer-room") + 1] == "auto" and "--tool-call-retry" in launch
+    assert launch[launch.index("--max-thinking-tokens") + 1] == "65536" and "Thinking cap 64K" in str(launch)
     assert launch[launch.index("--model-id") + 1] == "mistral-5-nano"
     assert launch[launch.index("--ctx") + 1] == "1048576"
     for agent in agents:
