@@ -89,7 +89,7 @@ if a[-1]=='--follow':
 assert not any(n in os.environ for n in ('WEIGHTS','GUFO_MODEL'))
 action={'argv':a,'npu':os.environ.get('NPU_MODELS'),'vision':os.environ.get('VISION')}
 if a[:2]==['halogen','start']:
-    action['halogen']=[os.environ[k] for k in ('CONTEXT','HALOGEN_KV_SLOTS','KV8','HALOGEN_PROMPT_CACHE','HALOGEN_SSD_GIB','HALOGEN_DRAFTER','SPECULATIVE','HALOGEN_REASONING')]
+    action['halogen']=[os.environ[k] for k in ('CONTEXT','HALOGEN_KV_SLOTS','KV8','HALOGEN_PROMPT_CACHE','HALOGEN_SSD_GIB','HALOGEN_DRAFTER','SPECULATIVE','HALOGEN_REASONING','HALOGEN_MAX_THINKING_TOKENS')]
 if a[:2]==['gufo','start']:
     action['gufo']=[os.environ[k] for k in ('CONTEXT','GUFO_SESSIONS','GUFO_RAM_GIB','GUFO_SSD_GIB','SPECULATIVE','GUFO_REASONING')]
 if a[:2]==['crucible','start']:
@@ -151,13 +151,14 @@ print(a[0], 'fixture refused');sys.exit(1)
                 # Real command validation refuses injection before a helper can run.
                 options = dict(context=32768,cache_mib=0,ssd_gib=0,reasoning='max',precision='exact',reuse_reply=False,mtp=False,lookup=False,
                                pi_model='mistral-5-nano',max_thinking_tokens=0,answer_room='0',tool_retry=False,kv_cleanup_seconds=0)
-                halogen = dict(context=65536,slots=2,kv8=False,prompt_cache=0,ssd_gib=0,drafter='block',reasoning='low')
+                halogen = dict(context=65536,slots=2,kv8=False,prompt_cache=0,ssd_gib=0,drafter='block',reasoning='low',max_thinking_tokens=0)
                 start = dict(kind='start',engine='halogen',profile='qwen4-35b-a3b',npu=False,halogen=halogen)
                 gufo = dict(context=262144,sessions=1,ram_gib=2,ssd_gib=16,speculative='on',reasoning='xhigh')
                 gufo_start = dict(kind='start',engine='gufo',profile='default',npu=False,gufo=gufo)
                 for action in ({'kind':'start','engine':'other','profile':'default','npu':False},
                                start|{'engine':'gufo'}, start|{'profile':'default'},
                                start|{'halogen':halogen|{'ssd_gib':16}}, start|{'halogen':halogen|{'context':1048577}},
+                               start|{'halogen':halogen|{'max_thinking_tokens':65537}},
                                start|{'profile':'default','halogen':halogen|{'drafter':'auto','context':524288}},
                                {'kind':'start','engine':'gufo','profile':'default','npu':False,'crucible':options},
                                gufo_start|{'engine':'halogen'}, gufo_start|{'gufo':gufo|{'sessions':3}}, gufo_start|{'gufo':gufo|{'context':1}},
@@ -240,15 +241,15 @@ print(a[0], 'fixture refused');sys.exit(1)
                     hf.context.value==="262144" && hf.slots.value==="1" && hf.kv8.checked && hf.ssd_gib.value==="16"''')
                 assert view.evaluate('''byId("halogen-cancel").click(); choose("qwen4-35b-a3b"); byId("halogen-open").click();
                     hf.drafter[1].click(); hf.prompt_cache[2].click(); hf.slots.value="2"; hf.context.value="1048576";
-                    hf.kv8.click(); hf.reasoning.value="high";
+                    hf.kv8.click(); hf.reasoning.value="high"; hf.max_thinking_tokens.value="4096";
                     hf.ssd_gib.disabled && hf.ssd_gib.value==="0" && hf.drafter.value==="mtp"''')
-                assert view.evaluate('''byId("halogen-form").requestSubmit(); byId("halogen-summary").textContent.startsWith("1M")''')
+                assert view.evaluate('''byId("halogen-form").requestSubmit(); byId("halogen-summary").textContent.includes("Thinking cap 4K")''')
                 assert view.evaluate('''choose("default"); byId("halogen-open").click();
                     hf.context.value==="262144" && [...hf.context.options].every(o=>Number(o.value)<=262144) &&
-                    hf.drafter.value==="auto" && hf.kv8.checked && hf.ssd_gib.value==="16" && !hf.ssd_gib.disabled''')
+                    hf.max_thinking_tokens.value==="0" && hf.drafter.value==="auto" && hf.kv8.checked && hf.ssd_gib.value==="16" && !hf.ssd_gib.disabled''')
                 assert view.evaluate('''byId("halogen-cancel").click(); choose("qwen4-35b-a3b"); byId("halogen-open").click();
-                    hf.context.value==="1048576" && hf.drafter.value==="mtp" && hf.ssd_gib.disabled && hf.reasoning.value==="high"''')
-                view.evaluate('byId("halogen-defaults").click(); byId("halogen-cancel").click(); true')
+                    hf.max_thinking_tokens.value==="4096" && hf.context.value==="1048576" && hf.drafter.value==="mtp" && hf.ssd_gib.disabled && hf.reasoning.value==="high"''')
+                assert view.evaluate('byId("halogen-defaults").click(); byId("halogen-cancel").click(); hf.max_thinking_tokens.value==="0"')
                 view.evaluate('document.querySelector("#vision-halogen").click();document.querySelector("#npu").click();true')
                 wait_for(lambda:(root/'action.json').exists())
                 view.evaluate('window.__TAURI__.window.getCurrentWindow().close(); true')
@@ -256,7 +257,7 @@ print(a[0], 'fixture refused');sys.exit(1)
                 assert app.poll() is None, 'close interrupted a lifecycle operation'
                 wait_for(lambda:view.evaluate('document.querySelector("#notice").textContent.includes("halogen fixture refused")'))
                 assert json.loads((root/'action.json').read_text())=={'argv':['halogen','start','--weights','qwen4-35b-a3b'],'npu':'decider-0.8b','vision':'on',
-                    'halogen':['1048576','2','off','0','0','mtp','on','high']}
+                    'halogen':['1048576','2','off','0','0','mtp','on','high','4096']}
                 view.evaluate('tail("halogen");true')
                 wait_for(lambda:view.evaluate('document.querySelector("#log").textContent.includes("fixture log ñ")'))
                 pid=int((root/'viewer.pid').read_text())

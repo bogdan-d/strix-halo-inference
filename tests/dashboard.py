@@ -36,7 +36,7 @@ if a[-1] != "--follow":
     assert "GUFO_MODEL" not in os.environ and "WEIGHTS" not in os.environ
 with open(os.environ["CALLS"], "a") as output:
     keys = ("NPU_MODELS", "VISION", "CONTEXT", "SPECULATIVE", "CRUCIBLE_EXACT", "CRUCIBLE_NEMO_TRUNK",
-            "KV8", "HALOGEN_KV_SLOTS", "HALOGEN_DRAFTER", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB", "HALOGEN_REASONING",
+            "KV8", "HALOGEN_KV_SLOTS", "HALOGEN_DRAFTER", "HALOGEN_PROMPT_CACHE", "HALOGEN_SSD_GIB", "HALOGEN_REASONING", "HALOGEN_MAX_THINKING_TOKENS",
             "GUFO_SESSIONS", "GUFO_RAM_GIB", "GUFO_SSD_GIB", "GUFO_REASONING",
             "CRUCIBLE_PRECISION", "CRUCIBLE_NEMO_REUSE_REPLY", "CRUCIBLE_REASONING", "CRUCIBLE_CACHE_MIB", "CRUCIBLE_SSD_GIB", "CRUCIBLE_LOOKUP",
             "CRUCIBLE_PI_MODEL", "CRUCIBLE_MAX_THINKING_TOKENS", "CRUCIBLE_THINKING_ANSWER_ROOM", "CRUCIBLE_TOOL_CALL_RETRY", "CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS")
@@ -69,7 +69,8 @@ else:
                CONTAINERS=str(temp / "containers"), MODELS_DIR=str(temp / "models"), VISION="invalid-inherited-value", CRUCIBLE_EXACT="1", CRUCIBLE_SSD_GIB="64",
                CRUCIBLE_NEMO_TRUNK="/untrusted", CRUCIBLE_PRECISION="exact", CRUCIBLE_NEMO_REUSE_REPLY="1",
                CRUCIBLE_PI_MODEL="wrong", CRUCIBLE_MAX_THINKING_TOKENS="wrong", CRUCIBLE_THINKING_ANSWER_ROOM="wrong", CRUCIBLE_TOOL_CALL_RETRY="1",
-               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800", HALOGEN_DRAFTER="wrong", HALOGEN_SSD_GIB="64", GUFO_SESSIONS="8", GUFO_REASONING="wrong",
+               CRUCIBLE_KV_COLD_MAX_IDLE_SECONDS="1800", HALOGEN_DRAFTER="wrong", HALOGEN_SSD_GIB="64", HALOGEN_MAX_THINKING_TOKENS="wrong",
+               GUFO_SESSIONS="8", GUFO_REASONING="wrong",
                DASHBOARD_NPU_MODELS="decider-0.8b", WEIGHTS="wrong-inherited-profile", GUFO_MODEL="wrong-inherited-file.gguf", CACHE_ROOT=str(temp / "cache"))
     for key in ("NPU_MODELS", "CONTEXT", "SPECULATIVE", "KV8"):
         env.pop(key, None)
@@ -149,15 +150,16 @@ else:
             status, body, recorded = request("POST", path, Origin=origin, Sec_Fetch_Site="same-origin")
             assert (status, body, recorded) == (200, "done\n", [expected]), (path, status, body, recorded)
         path = "/engine/halogen/start-npu/qwen4-35b-a3b/on?"
-        query = "context=65536&slots=2&kv8=false&drafter=block&reasoning=high&prompt_cache=1&ssd_gib=8"
+        query = "context=65536&slots=2&kv8=false&drafter=block&reasoning=high&prompt_cache=1&ssd_gib=8&max_thinking_tokens=16384"
         status, _, recorded = request("POST", path + query, Origin=origin)
         assert status == 200 and recorded == [["run.sh", "halogen", "start", "--weights", "qwen4-35b-a3b",
             "NPU_MODELS=decider-0.8b", "VISION=on", "CONTEXT=65536", "SPECULATIVE=on", "KV8=off", "HALOGEN_KV_SLOTS=2",
-            "HALOGEN_DRAFTER=block", "HALOGEN_PROMPT_CACHE=1", "HALOGEN_SSD_GIB=8", "HALOGEN_REASONING=high"]], recorded
+            "HALOGEN_DRAFTER=block", "HALOGEN_PROMPT_CACHE=1", "HALOGEN_SSD_GIB=8", "HALOGEN_REASONING=high",
+            "HALOGEN_MAX_THINKING_TOKENS=16384"]], recorded
         for context in ("524288", "786432", "1048576"):
             status, _, recorded = request("POST", path + query.replace("65536", context), Origin=origin)
             assert status == 200 and f"CONTEXT={context}" in recorded[0]
-        for invalid in (query + "&slots=8", query.replace("65536", "1048577"), query.replace("high", "medium"),
+        for invalid in (query + "&slots=8", query.replace("65536", "1048577"), query.replace("high", "medium"), query.replace("16384", "-1"),
                         query.replace("cache=1", "cache=0"), query.replace("block", "other"), query.replace("slots", "PATH")):
             status, _, recorded = request("POST", path + invalid, Origin=origin)
             assert status == 400 and not recorded

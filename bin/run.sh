@@ -134,12 +134,22 @@ if [[ "$ENGINE" == gufo && "$VISION" == on && -n "${GUFO_MODEL:-}" ]]; then
   echo 'VISION=on requires a named Gufo weight profile with a matching projector. Unset GUFO_MODEL.' >&2
   exit 2
 fi
+thinking_cap_label() {
+  case "$1" in
+    0) echo off ;;
+    1024|2048|4096|8192|16384|32768|65536) echo "$(( $1 / 1024 ))K" ;;
+    *) echo "${ENGINE^^}_MAX_THINKING_TOKENS must be 0, 1024, 2048, 4096, 8192, 16384, 32768 or 65536." >&2; return 2 ;;
+  esac
+}
+
 SPECULATIVE="${SPECULATIVE:-on}"
 case "$SPECULATIVE" in on|off|mtp) ;; *) echo 'SPECULATIVE must be on, off or mtp (Gufo Qwen4).' >&2; exit 2 ;; esac
 if [[ "$ENGINE" == halogen ]]; then
   HALOGEN_DRAFTER="${HALOGEN_DRAFTER:-auto}"
   HALOGEN_KV_SLOTS="${HALOGEN_KV_SLOTS:-1}"
   HALOGEN_PROMPT_CACHE="${HALOGEN_PROMPT_CACHE:-2}"
+  HALOGEN_MAX_THINKING_TOKENS="${HALOGEN_MAX_THINKING_TOKENS:-0}"
+  THINKING_CAP="$(thinking_cap_label "$HALOGEN_MAX_THINKING_TOKENS")"
   export HALOGEN_REASONING="${HALOGEN_REASONING:-xhigh}"
   case "$HALOGEN_DRAFTER" in
     auto|off) ;;
@@ -182,11 +192,7 @@ elif [[ "$ENGINE" == crucible ]]; then
   esac
   CRUCIBLE_REASONING="${CRUCIBLE_REASONING:-low}"
   CRUCIBLE_MAX_THINKING_TOKENS="${CRUCIBLE_MAX_THINKING_TOKENS:-0}"
-  case "$CRUCIBLE_MAX_THINKING_TOKENS" in
-    0) THINKING_CAP=off ;;
-    1024|2048|4096|8192|16384|32768|65536) THINKING_CAP="$((CRUCIBLE_MAX_THINKING_TOKENS / 1024))K" ;;
-    *) echo 'CRUCIBLE_MAX_THINKING_TOKENS must be 0, 1024, 2048, 4096, 8192, 16384, 32768 or 65536.' >&2; exit 2 ;;
-  esac
+  THINKING_CAP="$(thinking_cap_label "$CRUCIBLE_MAX_THINKING_TOKENS")"
   CRUCIBLE_THINKING_ANSWER_ROOM="${CRUCIBLE_THINKING_ANSWER_ROOM:-0}"
   CRUCIBLE_TOOL_CALL_RETRY="${CRUCIBLE_TOOL_CALL_RETRY:-0}"
   [[ "$CRUCIBLE_THINKING_ANSWER_ROOM" == auto || ( "$CRUCIBLE_THINKING_ANSWER_ROOM" =~ ^(0|[1-9][0-9]{0,5})$ && "$CRUCIBLE_THINKING_ANSWER_ROOM" -le 262144 ) ]] || {
@@ -340,7 +346,8 @@ if [[ "$ENGINE" == halogen ]]; then
     KV_BITS=8
     ARGS+=(--env HALOGEN_KV8=1)
   fi
-  ARGS+=(--label "io.strix-halo-inference.halogen=$CONTEXT tokens · Slots $HALOGEN_KV_SLOTS · $DRAFT_LABEL · $KV_BITS-bit KV · Cache ${CACHE_MODES[HALOGEN_PROMPT_CACHE]} · SSD $SSD_LIMIT · Pi $HALOGEN_REASONING")
+  [[ "$HALOGEN_MAX_THINKING_TOKENS" == 0 ]] || ARGS+=(--env "HALOGEN_MAX_THINKING_TOKENS=$HALOGEN_MAX_THINKING_TOKENS")
+  ARGS+=(--label "io.strix-halo-inference.halogen=$CONTEXT tokens · Slots $HALOGEN_KV_SLOTS · $DRAFT_LABEL · $KV_BITS-bit KV · Cache ${CACHE_MODES[HALOGEN_PROMPT_CACHE]} · SSD $SSD_LIMIT · Pi $HALOGEN_REASONING · Thinking cap $THINKING_CAP")
   [[ "$VISION" == off ]] || ARGS+=(--env "HALOGEN_VISION_TOWER=/models/${WEIGHT_PATHS[7]}")
   ARGS+=("$IMAGE")
 elif [[ "$ENGINE" == crucible ]]; then

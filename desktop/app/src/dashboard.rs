@@ -17,6 +17,7 @@ use tokio::{io::AsyncReadExt, process::Command, sync::oneshot, time::timeout};
 
 const ENGINES: [&str; 3] = ["halogen", "gufo", "crucible"];
 const CONTEXT_CHOICES: [u32; 7] = [32768, 65536, 131072, 262144, 524288, 786432, 1048576];
+const THINKING_CAPS: [u32; 8] = [0, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
 const COMPONENTS: [&str; 3] = ["prometheus", "exporter", "probe"];
 pub struct Backend {
     pub root: PathBuf,
@@ -147,6 +148,7 @@ fn command(root: &Path, program: &str, args: &[&str]) -> Command {
         "HALOGEN_PROMPT_CACHE",
         "HALOGEN_SSD_GIB",
         "HALOGEN_REASONING",
+        "HALOGEN_MAX_THINKING_TOKENS",
         "GUFO_SESSIONS",
         "GUFO_RAM_GIB",
         "GUFO_SSD_GIB",
@@ -227,6 +229,7 @@ pub struct HalogenSettings {
     ssd_gib: u8,
     drafter: String,
     reasoning: String,
+    max_thinking_tokens: u32,
 }
 
 impl HalogenSettings {
@@ -234,6 +237,7 @@ impl HalogenSettings {
         let qwen4 = profile == "qwen4-35b-a3b";
         if !CONTEXT_CHOICES.contains(&self.context)
             || (!qwen4 && self.context > 262144)
+            || !THINKING_CAPS.contains(&self.max_thinking_tokens)
             || !matches!(self.slots, 1 | 2 | 4 | 8)
             || self.prompt_cache > 2
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
@@ -255,7 +259,11 @@ impl HalogenSettings {
                 "SPECULATIVE",
                 if self.drafter == "off" { "off" } else { "on" },
             )
-            .env("HALOGEN_REASONING", &self.reasoning);
+            .env("HALOGEN_REASONING", &self.reasoning)
+            .env(
+                "HALOGEN_MAX_THINKING_TOKENS",
+                self.max_thinking_tokens.to_string(),
+            );
         Ok(())
     }
 }
@@ -320,10 +328,7 @@ impl CrucibleSettings {
             || !matches!(self.cache_mib, 0 | 1024 | 2048 | 4096 | 8192)
             || !matches!(self.ssd_gib, 0 | 4 | 8 | 16 | 32 | 64)
             || !matches!(self.kv_cleanup_seconds, 0 | 60 | 300 | 900 | 1800)
-            || !matches!(
-                self.max_thinking_tokens,
-                0 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768 | 65536
-            )
+            || !THINKING_CAPS.contains(&self.max_thinking_tokens)
             || (self.ssd_gib != 0 && self.cache_mib == 0)
             || (self.reuse_reply && matches!(self.precision, Precision::Exact))
             || !matches!(

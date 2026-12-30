@@ -189,15 +189,17 @@ else:
     assert not any("NPU" in arg or "xrt" in arg for arg in launch), launch
     assert "HALOGEN_KV8=1" in launch
     assert {"HALOGEN_KV_SLOTS=1", "HALOGEN_PROMPT_CACHE=2", "HALOGEN_CACHE_DIR=/cache", "HALOGEN_CACHE_DISK_GIB=16"} <= set(launch)
+    assert not any(arg.startswith("HALOGEN_MAX_THINKING_TOKENS=") for arg in launch)
     assert "io.strix-halo-inference.vision=off" in launch
     assert not any("VISION" in arg for arg in launch), launch
     assert not any(call[0] == "sudo" for call in recorded())
     assert (temp / "models-calls").read_text() == "check halogen\n"
     calls.unlink()
     assert run("halogen", "start", "--weights", "qwen4-35b-a3b", CONTEXT="1048576", HALOGEN_DRAFTER="mtp",
-               HALOGEN_SSD_GIB="0", HALOGEN_KV_SLOTS="2", HALOGEN_PROMPT_CACHE="1").returncode == 0
+               HALOGEN_SSD_GIB="0", HALOGEN_KV_SLOTS="2", HALOGEN_PROMPT_CACHE="1", HALOGEN_MAX_THINKING_TOKENS="4096").returncode == 0
     launch = next(call for call in recorded() if call[0] == "run")
     assert {"HALOGEN_DRAFTER=mtp", "HALOGEN_KV_SLOTS=2", "HALOGEN_PROMPT_CACHE=1"} <= set(launch)
+    assert "HALOGEN_MAX_THINKING_TOKENS=4096" in launch and "Thinking cap 4K" in str(launch)
     assert {"HALOGEN_CTX=1048576", "HALOGEN_KV_POOL_POSITIONS=1048576"} <= set(launch)
     assert not any("HALOGEN_CACHE_" in arg or ":/cache:" in arg for arg in launch)
     calls.unlink()
@@ -208,7 +210,8 @@ else:
     assert run("halogen", "start", "--weights", "qwen4-35b-a3b", CONTEXT="1048577").returncode == 2
     assert run("halogen", "start", CONTEXT="524288").returncode == 2
     assert not any("HALOGEN_CACHE_" in arg for arg in launch)
-    for invalid in ({"HALOGEN_DRAFTER": "block"}, {"HALOGEN_KV_SLOTS": "0"}, {"HALOGEN_PROMPT_CACHE": "0", "HALOGEN_SSD_GIB": "16"}):
+    for invalid in ({"HALOGEN_DRAFTER": "block"}, {"HALOGEN_KV_SLOTS": "0"}, {"HALOGEN_MAX_THINKING_TOKENS": "4097"},
+                    {"HALOGEN_PROMPT_CACHE": "0", "HALOGEN_SSD_GIB": "16"}):
         assert run("halogen", "start", **invalid).returncode == 2
     calls.unlink()
     assert run("halogen", "start", KV8="off").returncode == 0

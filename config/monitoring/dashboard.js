@@ -7,7 +7,7 @@
 /** @typedef {{start: number, end: number, step: number, instantWindow: string, rangeWindow: string}} Context */
 /** @typedef {{el: HTMLElement, refresh: (context: Context) => Promise<unknown>}} Mounted */
 /** @typedef {{context: number, cache_mib: number, ssd_gib: number, kv_cleanup_seconds: number, pi_model: string, reasoning: string, max_thinking_tokens: number, answer_room: string, tool_retry: boolean, precision: "packed"|"exl3"|"exact", reuse_reply: boolean, mtp: boolean, lookup: boolean}} CrucibleSettings */
-/** @typedef {{context: number, slots: number, kv8: boolean, prompt_cache: number, ssd_gib: number, drafter: string, reasoning: string}} HalogenSettings */
+/** @typedef {{context: number, slots: number, kv8: boolean, prompt_cache: number, ssd_gib: number, drafter: string, reasoning: string, max_thinking_tokens: number}} HalogenSettings */
 /** @typedef {{context: number, sessions: number, ram_gib: number, ssd_gib: number, speculative: string, reasoning: string}} GufoSettings */
 /** @typedef {{id: string, label: string, available: boolean, vision_available: boolean, vision_download: string|null, exl3_available?: boolean}} Weights */
 /** @typedef {Weights & {context: number, max_context: number, efforts: string[], drafter: string, mtp_available: boolean}} GufoWeights */
@@ -615,6 +615,10 @@ function offerRadios(form, offered) {
   }
 }
 
+for (const select of document.querySelectorAll('select[name="max_thinking_tokens"]')) {
+  for (const k of [1, 2, 4, 8, 16, 32, 64]) select.append(new Option(`${k}K`, String(k * 1024)));
+}
+
 /** @type {ReturnType<typeof halogenSettings> | undefined} */
 let halogen;
 /** @type {ReturnType<typeof gufoSettings> | undefined} */
@@ -647,9 +651,11 @@ function halogenSettings(actions) {
       context: Number(data.get("context")), slots: Number(data.get("slots")), kv8: data.has("kv8"),
       prompt_cache: Number(data.get("prompt_cache")), ssd_gib: Number(data.get("ssd_gib")),
       drafter: String(data.get("drafter")), reasoning: String(data.get("reasoning")),
+      max_thinking_tokens: Number(data.get("max_thinking_tokens")),
     };
     const draft = saved.drafter === "block" ? "DFlash2" : saved.drafter === "mtp" ? "MTP" : `Draft ${saved.drafter}`;
     summary.textContent = `${context.selectedOptions[0].text} · ${draft} · ${saved.kv8 ? 8 : 16}-bit KV · Pi ${saved.reasoning}`
+      + (saved.max_thinking_tokens ? ` · Thinking cap ${saved.max_thinking_tokens / 1024}K` : "")
       + (saved.slots > 1 ? ` · ${saved.slots} slots` : "")
       + (saved.prompt_cache === 0 ? " · Cache off" : saved.ssd_gib ? ` · SSD ${saved.ssd_gib} GiB` : " · SSD off");
   }

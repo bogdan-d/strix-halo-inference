@@ -1,5 +1,23 @@
 # Engine updates
 
+## December 30 Halogen 0.27.0
+
+Updated the [Halogen image](../config/pins.env) from 0.25.0 to [0.27.0](https://github.com/peonist-ai/halogen-flash-server/blob/v0.27.0/CHANGELOG.md). Since 0.26.0 a request can reconnect the API server to a running engine after their connection drops. The changes for [GPU waits on newer kernels](https://github.com/peonist-ai/halogen-flash-server/issues/337) and LoRA support in 0.27.0 concern Loom. We serve the native models. The Flash-Next, Qwen4 and 27B engine executables had identical SHA-256 hashes in both images. The Loom executable changed.
+
+The app now saves **Maximum thinking tokens** in [Halogen settings](weight-profiles.md#halogen-settings) for each weight profile. The default is Off. On Qwen4 HT5, health reported no explicit budget by default and 1,024 on a separate launch with the 1K limit. The server closed the reasoning block at 1,024 tokens and at 64 with a request override. Both closing sequences used another 23 tokens. With the smaller limit the model continued working in its visible answer and reached the full 3,072-token completion limit.
+
+On balanced power we ran Qwen4 HT5 with DFlash2, vision, one slot at 256K, 8-bit KV, Fast prompt caching and a fresh cache directory in memory for each version. The server reported 35.7 GiB allocated on both. After a warm-up we alternated short and long synthetic record lookups and a 384-token coding reply three times. The table shows medians from the API timings with greedy decoding and thinking disabled. All lookups returned the correct city with zero cached tokens. On both versions the first coding reply differed from the two repeats that reused 64 prompt tokens. Each reply matched the corresponding run on the other version.
+
+| Tokens per second | 0.25.0 | 0.27.0 |
+| --- | ---: | ---: |
+| Prompt processing, 2,469 tokens | 3,881 | 4,292 |
+| Prompt processing, 13,969 tokens | 4,629 | 4,630 |
+| Coding reply, 384 tokens | 130.55 | 130.69 |
+
+The short-prompt ranges overlapped. Three trials in a fixed version order with the same native binary give little evidence of a speed change. On 0.27.0, Qwen4 HT5, 27B with Heretic v2 loaded and Flash-Next passed health, smoke, multi-turn recall, forced and streamed automatic tools, disconnect recovery and generation after cancellation. Qwen4 identified both image colors. The separate `:heretic-v2` ID answered. All three launches published only `127.0.0.1:8731`. We did not exercise NPU models, 1M context, Loom or an internal API-to-engine connection loss.
+
+The launcher reported the usual non-crun runtime and GPU access worked. Flash-Next warned of [fragmented memory](../README.md#host-memory-fragmentation) with 29 free 2 MiB blocks after pinning weights. The API was ready about 71 seconds after the first container log. Halogen reported one GPU queue eviction each on 27B (33 ms) and Flash-Next (103 ms). Peak Samsung 990 PRO readings were 54.85°C composite and 71.85°C on sensor 2. Host GTT returned below 1 GiB after each stop. No host tuning or weight changes were needed.
+
 ## December 30 Crucible 0.63.0
 
 Updated the [Crucible image](../config/pins.env) from 0.61.0 to [0.63.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.63.0). [0.62.0](https://github.com/jaedync/crucible-strix-halo/releases/tag/v0.62.0) added Nano thinking budgets and recovery when the automatic tool grammar blocks every token. 0.63.0 changes Nano attention kernels, retains more cached pages when the KV pool shrinks and expands tool schema support. Packed stays the default. SSD cache, automatic KV cleanup, reply reuse, answer room, tool retry and the new [Maximum thinking tokens](crucible.md#maximum-thinking-tokens) control all default to Off. SSD writes still have a 73°C cutoff when enabled.

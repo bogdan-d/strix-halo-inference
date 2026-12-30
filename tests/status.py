@@ -20,7 +20,7 @@ container = {
     "State": {"Status": "running", "Running": True},
     "Config": {
         "Labels": {"org.opencontainers.image.version": "old-running-version", "io.strix-halo-inference.weights": "abliterated"},
-        "Env": ["HALOGEN_CTX=65536", "HALOGEN_DRAFTER_DEFAULT=0", "HALOGEN_CACHE_DISK_GIB=8"],
+        "Env": ["HALOGEN_CTX=65536", "HALOGEN_DRAFTER_DEFAULT=0", "HALOGEN_CACHE_DISK_GIB=8", "HALOGEN_MAX_THINKING_TOKENS=8192"],
         "Cmd": ["gufo", "serve", "--model", "/models/trial.gguf", "--context", "65536", "--speculative", "off",
                 "--cache-ram-bytes", "1073741824", "--cache-disk", "/cache", "--cache-disk-bytes", "8589934592"],
     },
@@ -51,6 +51,8 @@ with patch.dict(os.environ, CONTEXT="262144", SPECULATIVE="on", VISION="off"):
         assert "Configured vision: unknown (older launcher)" in output
         if engine == "gufo":
             assert "Weights: /models/trial.gguf" in output
+        else:
+            assert "Maximum thinking tokens: 8192" in output
         assert "old-running-version" in output and "old-running-image" in output
         assert "Configured context: 65536" in output and "262144" not in output
         assert "Cache disk usage: unavailable" in output

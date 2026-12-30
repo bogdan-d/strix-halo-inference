@@ -55,6 +55,12 @@
           </div>
           <small id="halogen-effort-hint">Change effort during a session with <code>/thinking</code> in Pi.</small>
         </fieldset>
+        <label class="settings-field">Maximum thinking tokens
+          <select name="max_thinking_tokens" aria-describedby="halogen-thinking-hint">
+            <option value="0" selected>Off</option>
+          </select>
+        </label>
+        <small id="halogen-thinking-hint">Limit reasoning per reply. Off keeps Halogen’s usual answer reserve. A request can override this limit.</small>
         <div class="settings-limits">
           <label>Context
             <select id="halogen-context" name="context">
@@ -221,13 +227,6 @@
         <label class="settings-field">Maximum thinking tokens
           <select name="max_thinking_tokens" aria-describedby="thinking-cap-hint">
             <option value="0" selected>Off</option>
-            <option value="1024">1K</option>
-            <option value="2048">2K</option>
-            <option value="4096">4K</option>
-            <option value="8192">8K</option>
-            <option value="16384">16K</option>
-            <option value="32768">32K</option>
-            <option value="65536">64K</option>
           </select>
         </label>
         <small id="thinking-cap-hint">Limit reasoning per reply. Off leaves the budget to the client. A request can override this limit.</small>

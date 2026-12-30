@@ -55,6 +55,7 @@ def show_configuration(engine: str, container: dict) -> None:
         disk_limit = f"{disk} GiB" if disk is not None else "disabled"
         ram_limit = None
         print(f"Configured slots: {env.get('HALOGEN_KV_SLOTS') or 'engine default'}")
+        print(f"Maximum thinking tokens: {env.get('HALOGEN_MAX_THINKING_TOKENS') or 'off'}")
         print(f"KV cache: {'8-bit' if env.get('HALOGEN_KV8') == '1' else '16-bit'}")
         modes = {"0": "off", "1": "repeatable", "2": "fast"}
         print(f"Prompt cache: {modes.get(env.get('HALOGEN_PROMPT_CACHE'), 'engine default')}")
