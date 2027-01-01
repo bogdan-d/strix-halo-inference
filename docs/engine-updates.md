@@ -1,5 +1,36 @@
 # Engine updates
 
+## January 1 Gufo 0.46.0 and Halogen 0.27.1
+
+Updated both [image pins](../config/pins.env) on January 1, 2027. Crucible remains on 0.63.0 with Packed precision. Tests used balanced power, one engine at a time, private Pi settings and separate temporary caches in RAM. The configured disk budgets used tmpfs for these tests. No user caches or host settings changed.
+
+**[Gufo 0.46.0](https://github.com/gufo-org/gufo/releases/tag/v0.46.0)** switches Qwen4 35B-A3B to Unsloth Dynamic 3.5. We pinned both stock and SC117 profiles to [the release manifest](https://github.com/gufo-org/gufo/blob/v0.46.0/src/models/qwen4_35b_a3b/models.lock.json). Only the first shard of each quantization changed. The new files total 62.16 GiB, an increase of 1.40 GiB over the old pair. [Migration instructions](weight-profiles.md#gufo-qwen4-35b-a3b). Flash-Next stays on Dynamic 3.1. The [stricter command-line parser](https://github.com/gufo-org/gufo/pull/2596) still accepts repeated `--served-model-name` for the text and vision aliases.
+
+**Qwen4 35B-A3B on this host.** We compared stock profiles with one 262,144-token session, DFlash2 and vision enabled. The table shows Gufo's model load time, reported GPU allocation at startup and median tokens per second for three rounds after a warmup. Each round used two uncached synthetic prompts and generated 384 tokens of Python from the same prompt at temperature zero with thinking off. Only the repeated coding prompt had input cache hits.
+
+| Gufo and weights | Load | Startup GPU | 2,469 tokens in | 13,969 tokens in | Code out | Reasoning tokens on two tasks |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.45.0 · Q4 `85a51187` | 21.8 s | 27.81 GiB | 3,537 | 3,275 | 156.9 | 374 |
+| 0.46.0 · Q4 `b068eecc` | 19.7 s | 30.71 GiB | 3,626 | 3,842 | 162.6 | 337 |
+| 0.45.0 · Q8 `85a51187` | 33.7 s | 43.56 GiB | 3,517 | 3,352 | 110.5 | 336 |
+| 0.46.0 · Q8 `b068eecc` | 32.2 s | 46.83 GiB | 3,682 | 3,786 | 131.6 | 593 |
+
+Both the engine and the weights changed. We ran the old profiles first. Background downloads and the IQ build overlapped some runs, and the first long prompt was slower on both old profiles. Old Q4 alone ranged from 1,828 to 3,746 tokens/s on that prompt. Treat these numbers as a local comparison of the two deployments.
+
+The last column counts reasoning on two separate Python tasks at high effort. All four configurations passed the same 16 integer range cases and 96 sliding window maximum cases in an isolated sandbox. Q8 spent 385 reasoning tokens on the sliding window task, up from 136. Two functions give limited evidence about coding quality or typical reasoning length.
+
+Stock Q4 and Q8 passed with DFlash2 and the shared Q8_0 MTP head. Both SC117 profiles passed with DFlash2. Each of the six runs identified red and blue images, passed readiness, smoke, conversation, forced and streamed automatic tools, released the slot after a disconnect and generated again. For both quantizations, scale 0 matched the standalone stock replies exactly. Scale 1 matched the default, kept the same list of primes and changed the creative reply. A test client stopped during the Q8 adapter check. The server stayed healthy and the full check passed on retry. We did not exercise the full 1M window or MTP with SC117 on this release.
+
+**Flash-Next.** The default Gufo profile passed vision with DFlash2. The [IQ4_XS module](gufo-extensions.md#iq4_xs-profiles-on-this-host) rebuilt offline from unchanged revision `6fdea089` in 314 seconds. Gufo listed version 0.3.1 as installed and ready. Stock IQ4_XS and Huihui v2 both passed with MTP. Scale 0 reproduced both stock replies and scale 1 changed the creative reply. All three profiles passed readiness, smoke, conversation, forced and streamed automatic tools, disconnect and generation after cancellation.
+
+The IQ build emitted the same 266 compiler warnings as on 0.45.0, comprising 109 unused or unneeded declarations, functions, variables and parameters, 59 signed comparisons, 53 missing initializers, 33 GNU variadic macros, six C++20 designators and six switch warnings. Install warned once about local source and the offline list command logged one registry lookup failure.
+
+**[Halogen 0.27.1](https://github.com/peonist-ai/halogen-flash-server/blob/v0.27.1/CHANGELOG.md)** adds HT5 conversion for Qwen4 fine-tunes and fixes Loom routing and malformed tool calls. The native checkpoints are unchanged. Qwen4 HT5 with DFlash2 and vision and Flash-Next v2 with MTP both passed health, smoke, conversation, forced and streamed automatic tools, disconnect and generation after cancellation. HT5 identified red and blue and reported 35.7 GiB at startup. Flash-Next warned of 233 free 2 MiB blocks, recorded 3,336 compaction stalls during KV reservation (81 failed attempts) and reached ready in 52 seconds. We did not test the converter, Loom or NPU models.
+
+**Host observations.** On each of the 11 Gufo starts, including the two baselines, Gufo warned that 2 GiB of RAM cache covers less than the configured context. Coverage was 89,911 tokens with Qwen4 DFlash2, 82,058 with Qwen4 MTP, 72,976 with Flash-Next DFlash2 and 67,701 with IQ4_XS MTP. Gufo skipped 56 snapshot captures for lack of headroom and 29 at the byte limit. This limits reuse. The active context remained 262,144 tokens. Gufo reported 11 client disconnects during the tests, including the interrupted client. The launcher's non-crun notice appeared on all 13 starts. GPU access worked and memory was released after each stop.
+
+The SSD peaked at 57.9 °C composite and 80.9 °C on the secondary sensor. We let the drive cool before the Q8 runs and kept thermal protection unchanged. After the checks we removed both superseded images, the old IQ build and the two old first shards. Both second shards, DFlash2, MTP, SC117 and the projector were reused.
+
 ## December 30 Halogen 0.27.0
 
 Updated the [Halogen image](../config/pins.env) from 0.25.0 to [0.27.0](https://github.com/peonist-ai/halogen-flash-server/blob/v0.27.0/CHANGELOG.md). Since 0.26.0 a request can reconnect the API server to a running engine after their connection drops. The changes for [GPU waits on newer kernels](https://github.com/peonist-ai/halogen-flash-server/issues/337) and LoRA support in 0.27.0 concern Loom. We serve the native models. The Flash-Next, Qwen4 and 27B engine executables had identical SHA-256 hashes in both images. The Loom executable changed.

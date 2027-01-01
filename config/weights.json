@@ -137,7 +137,7 @@
       "adapter": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-LoRA.gguf"
     },
     "qwen4-35b-a3b": {
-      "label": "Qwen4 35B-A3B \u00b7 UD-Q4_K_XL",
+      "label": "Qwen4 35B-A3B \u00b7 UD3.5 Q4_K_XL",
       "served_model": "qwen4-35b-a3b",
       "max_context": 1048576,
       "model": "unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
@@ -147,7 +147,7 @@
       "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     },
     "qwen4-35b-a3b-lora": {
-      "label": "Qwen4 35B-A3B SC117 abliterated LoRA \u00b7 UD-Q4_K_XL",
+      "label": "Qwen4 35B-A3B SC117 abliterated LoRA \u00b7 UD3.5 Q4_K_XL",
       "served_model": "qwen4-35b-a3b",
       "max_context": 1048576,
       "model": "unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
@@ -158,7 +158,7 @@
       "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     },
     "qwen4-35b-a3b-q8": {
-      "label": "Qwen4 35B-A3B \u00b7 UD-Q8_K_XL",
+      "label": "Qwen4 35B-A3B \u00b7 UD3.5 Q8_K_XL",
       "served_model": "qwen4-35b-a3b",
       "max_context": 1048576,
       "model": "unsloth/Qwen4-35B-A3B-GGUF/UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
@@ -168,7 +168,7 @@
       "projector_manifest": "weights/gufo-qwen4-35b-a3b-projector.tsv"
     },
     "qwen4-35b-a3b-q8-lora": {
-      "label": "Qwen4 35B-A3B SC117 abliterated LoRA \u00b7 UD-Q8_K_XL",
+      "label": "Qwen4 35B-A3B SC117 abliterated LoRA \u00b7 UD3.5 Q8_K_XL",
       "served_model": "qwen4-35b-a3b",
       "max_context": 1048576,
       "model": "unsloth/Qwen4-35B-A3B-GGUF/UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
